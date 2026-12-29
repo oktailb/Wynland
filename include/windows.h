@@ -554,6 +554,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define SS_GRAYFRAME       0x0008L
 #define SS_WHITEFRAME      0x0009L
 #define SS_SIMPLE          0x000BL
+#define SS_LEFTNOWORDWRAP  0x000CL
 #define SS_NOPREFIX        0x0080L
 
 #define ES_LEFT            0x0000L
@@ -577,7 +578,10 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define LBS_HASSTRINGS     0x0040L
 #define LBS_USETABSTOPS    0x0080L
 #define LBS_NOINTEGRALHEIGHT 0x0100L
+#define LBS_MULTICOLUMN    0x0200L
+#define LBS_WANTKEYBOARDINPUT 0x0400L
 #define LBS_EXTENDEDSEL    0x0800L
+#define LBS_DISABLENOSCROLL 0x1000L
 #define LBS_STANDARD       (LBS_NOTIFY | LBS_SORT | WS_VSCROLL | WS_BORDER)
 
 #define DS_MODALFRAME      0x0080L
@@ -684,6 +688,62 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_MBUTTONUP       0x0208
 #define WM_MBUTTONDBLCLK   0x0209
 #define WM_MOUSELAST       0x0209
+#define WM_MDICREATE       0x0220
+#define WM_MDIDESTROY      0x0221
+#define WM_MDIACTIVATE     0x0222
+#define WM_MDIRESTORE      0x0223
+#define WM_MDINEXT         0x0224
+#define WM_MDIMAXIMIZE     0x0225
+#define WM_MDITILE         0x0226
+#define WM_MDICASCADE      0x0227
+#define WM_MDIICONARRANGE  0x0228
+#define WM_MDIGETACTIVE    0x0229
+#define WM_MDISETMENU      0x0230
+#define WM_DROPOBJECT      0x022A
+#define WM_QUERYDROPOBJECT 0x022B
+#define WM_CANCELMODE      0x001F
+#define WM_MEASUREITEM     0x002C
+#define WM_DELETEITEM      0x002D
+#define WM_DRAWITEM        0x002B
+#define WM_GETDLGCODE      0x0087
+#define WM_NCACTIVATE      0x0086
+#define WM_NCCALCSIZE      0x0083
+#define WM_NEXTDLGCTL      0x0028
+#define WM_SETHOTKEY       0x0032
+#define WM_GETHOTKEY       0x0033
+#define DM_GETDEFID        (WM_USER + 0)
+#define DM_SETDEFID        (WM_USER + 1)
+#define STM_SETICON        0x0400
+#define CB_GETCURSEL       0x0407
+#define CB_SETCURSEL       0x040E
+#define CB_ADDSTRING       0x0403
+#define CB_GETITEMDATA     0x0410
+#define CB_SETITEMDATA     0x0411
+#define DLGC_WANTARROWS    0x0001
+#define DLGC_WANTCHARS     0x0080
+#define ODS_SELECTED       0x0001
+#define ODS_FOCUS          0x0010
+#define MF_SYSMENU         0x2000
+#define MSGF_DIALOGBOX     0
+#define MSGF_MENU          2
+#define WH_MSGFILTER       (-1)
+#define GCW_HICON          (-14)
+#define RGN_OR             2
+#define DT_CALCRECT        0x0400
+#define SWP_DRAWFRAME      0x0020
+#define SM_CXDOUBLECLK     36
+#define SM_CYDOUBLECLK     37
+#define DRIVE_REMOVABLE    2
+#define DRIVE_FIXED        3
+#define DRIVE_REMOTE       4
+#define GMEM_DISCARDABLE   0x0100
+#define GMEM_NOT_BANKED    0x1000
+#define GMEM_MODIFY        0x0080
+#define SPI_GETICONTITLEWRAP 25
+#define SPI_GETICONTITLELOGFONT 31
+#define SPI_ICONHORIZONTALSPACING 13
+#define SPI_ICONVERTICALSPACING 24
+#define WPF_SETMINPOSITION 0x0001
 #define WM_USER            0x0400
 
 /* Control notifications & messages. */
@@ -1407,6 +1467,58 @@ typedef struct tagMETAFILEPICT {
 } METAFILEPICT, *LPMETAFILEPICT;
 
 typedef HANDLE HPALETTE;
+
+typedef struct tagCLIENTCREATESTRUCT {
+    HANDLE hWindowMenu;
+    UINT   idFirstChild;
+} CLIENTCREATESTRUCT, *LPCLIENTCREATESTRUCT;
+
+typedef struct tagMDICREATESTRUCT {
+    LPCSTR szClass;
+    LPCSTR szTitle;
+    HANDLE hOwner;
+    int    x, y, cx, cy;
+    DWORD  style;
+    LPARAM lParam;
+} MDICREATESTRUCT, *LPMDICREATESTRUCT;
+
+typedef struct tagWINDOWPLACEMENT {
+    UINT  length;
+    UINT  flags;
+    UINT  showCmd;
+    POINT ptMinPosition;
+    POINT ptMaxPosition;
+    RECT  rcNormalPosition;
+} WINDOWPLACEMENT, *LPWINDOWPLACEMENT;
+
+typedef struct tagDRAWITEMSTRUCT {
+    UINT   CtlType;
+    UINT   CtlID;
+    UINT   itemID;
+    UINT   itemAction;
+    UINT   itemState;
+    HWND   hwndItem;
+    HDC    hDC;
+    RECT   rcItem;
+    DWORD  itemData;
+} DRAWITEMSTRUCT, *LPDRAWITEMSTRUCT;
+
+typedef struct tagMEASUREITEMSTRUCT {
+    UINT  CtlType;
+    UINT  CtlID;
+    UINT  itemID;
+    UINT  itemWidth;
+    UINT  itemHeight;
+    DWORD itemData;
+} MEASUREITEMSTRUCT, *LPMEASUREITEMSTRUCT;
+
+typedef struct tagDELETEITEMSTRUCT {
+    UINT  CtlType;
+    UINT  CtlID;
+    UINT  itemID;
+    HWND  hwndItem;
+    DWORD itemData;
+} DELETEITEMSTRUCT, *LPDELETEITEMSTRUCT;
 
 /* ---- Win16 File I/O API ---- */
 HFILE   OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle);

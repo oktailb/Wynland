@@ -22,6 +22,7 @@ LIBWYN_SRCS   := \
 	src/libwyn31/wyn_gdi.c \
 	src/libwyn31/wyn_user.c \
 	src/libwyn31/wyn_ipc_client.c \
+	src/libwyn31/wyn_shell.c \
 	src/libwyn31/backend_sdl3.c
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
 LIBWYN_A      := $(BUILD_DIR)/libwyn31.a
@@ -31,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman compositor clean
 
-all: winmine taskman calc clock notepad clipbrd compositor
+all: winmine taskman calc clock notepad clipbrd progman compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -311,6 +312,55 @@ $(CLIPBRD_BIN): $(CLIPBRD_OBJS) $(CLIPBRD_STUB_O) $(CLIPBRD_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 clipbrd: $(CLIPBRD_BIN)
+
+# --- Win3.1 Program Manager (original source from build/extracted/) ---
+PROGMAN_SRC_DIR  := $(EXTRACTED_DIR)/win31/core/shell/progman
+PROGMAN_WORK_DIR := $(WORK_DIR)/progman
+PROGMAN_SRCS     := progman.c pminit.c pmgroup.c pmgseg.c pmcomman.c pmdde.c pmdlgs.c pmwprocs.c hotkey.c
+PROGMAN_OBJS     := $(patsubst %.c,$(OBJ_DIR)/pm_%.o,$(PROGMAN_SRCS))
+PROGMAN_STUB_O   := $(OBJ_DIR)/pm_stub.o
+PROGMAN_RES_C    := $(GEN_DIR)/progman_res.c
+PROGMAN_RES_O    := $(OBJ_DIR)/pm_res.o
+PROGMAN_BIN      := $(BIN_DIR)/progman
+
+$(PROGMAN_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/progman/*.patch)
+	@rm -rf $(PROGMAN_WORK_DIR)
+	@mkdir -p $(PROGMAN_WORK_DIR)
+	@cp -r $(PROGMAN_SRC_DIR)/* $(PROGMAN_WORK_DIR)/
+	@python3 -c "import glob, os; [((d:=open(p,'rb').read()), (b'\x1a' in d and open(p,'wb').write(d.replace(b'\x1a',b'')))) for p in glob.glob('$(PROGMAN_WORK_DIR)/*') if os.path.isfile(p) and not p.endswith('.ico')]"
+	@for p in patches/progman/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(PROGMAN_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(PROGMAN_RES_C): $(PROGMAN_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(PROGMAN_WORK_DIR)/messages/usa/progman.rc \
+		-I include -I $(PROGMAN_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(PROGMAN_WORK_DIR) -o $@
+
+$(PROGMAN_RES_O): $(PROGMAN_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/pm_%.o: $(PROGMAN_WORK_DIR)/.patched include/windows.h include/wyn_compat.h include/shellapi.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(PROGMAN_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell \
+		-c $(PROGMAN_WORK_DIR)/$*.c -o $@
+
+$(PROGMAN_STUB_O): stubs/progman_compat.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(PROGMAN_BIN): $(PROGMAN_OBJS) $(PROGMAN_STUB_O) $(PROGMAN_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+progman: $(PROGMAN_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm
