@@ -87,9 +87,9 @@ int GetSystemMetrics(int nIndex) {
         case SM_CYSCREEN:     return sh;
         case SM_CXVSCROLL:    return 16;
         case SM_CYHSCROLL:    return 16;
-        case SM_CYCAPTION:    return WYN_CAPTION_HEIGHT;
-        case SM_CXBORDER:     return WYN_BORDER_WIDTH;
-        case SM_CYBORDER:     return WYN_BORDER_WIDTH;
+        case SM_CYCAPTION:    return 0; /* Host WM draws caption in standalone mode */
+        case SM_CXBORDER:     return 0;
+        case SM_CYBORDER:     return 0;
         case SM_CXDLGFRAME:   return 3;
         case SM_CYDLGFRAME:   return 3;
         case SM_CXFRAME:      return 4;
@@ -1318,7 +1318,7 @@ BOOL SetDlgItemInt(HWND hDlg, int nIDDlgItem, UINT uValue, BOOL bSigned) {
 }
 
 UINT GetDlgItemInt(HWND hDlg, int nIDDlgItem, BOOL *lpTranslated, BOOL bSigned) {
-    char buf[64] = {0};
+    char buf[512] = {0};
     GetDlgItemText(hDlg, nIDDlgItem, buf, (int)sizeof(buf));
     char *end = NULL;
     long val = strtol(buf, &end, 10);

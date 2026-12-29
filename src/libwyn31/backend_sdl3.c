@@ -13,6 +13,7 @@ static SDL_Texture  *g_texture = NULL;
 static int           g_tex_w = 0;
 static int           g_tex_h = 0;
 static int           g_dumped = 0;
+static int           g_quit_requested = 0;
 
 int wyn_be_init(void) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -103,10 +104,7 @@ static void maybe_dump_frame(const uint32_t *argb, int w, int h, int stride_byte
     }
     fclose(fp);
     if (getenv("WYN_EXIT_AFTER_DUMP")) {
-        SDL_Event q;
-        memset(&q, 0, sizeof(q));
-        q.type = SDL_EVENT_QUIT;
-        SDL_PushEvent(&q);
+        g_quit_requested = 1;
     }
 }
 
@@ -222,6 +220,12 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
 }
 
 int wyn_be_poll_event(WynBackendEvent *ev) {
+    if (g_quit_requested) {
+        g_quit_requested = 0;
+        memset(ev, 0, sizeof(*ev));
+        ev->type = WYN_BE_QUIT;
+        return 1;
+    }
     SDL_Event sev;
     while (SDL_PollEvent(&sev)) {
         if (convert_event(&sev, ev)) return 1;
@@ -230,6 +234,12 @@ int wyn_be_poll_event(WynBackendEvent *ev) {
 }
 
 int wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms) {
+    if (g_quit_requested) {
+        g_quit_requested = 0;
+        memset(ev, 0, sizeof(*ev));
+        ev->type = WYN_BE_QUIT;
+        return 1;
+    }
     SDL_Event sev;
     if (SDL_WaitEventTimeout(&sev, timeout_ms)) {
         return convert_event(&sev, ev);

@@ -396,7 +396,8 @@ int StartSound(void) { wyn_be_beep(); return 0; }
 int StopSound(void) { return 0; }
 
 BOOL WinHelp(HWND hWndMain, LPCSTR lpszHelp, UINT uCommand, DWORD dwData) {
-    (void)uCommand; (void)dwData;
+    (void)dwData;
+    if (uCommand == HELP_QUIT) return TRUE;
     char msg[256];
     snprintf(msg, sizeof(msg), "Help file not yet integrated: %s", lpszHelp ? lpszHelp : "(none)");
     MessageBox(hWndMain, msg, "Wynland Help", MB_OK | MB_ICONINFORMATION);
