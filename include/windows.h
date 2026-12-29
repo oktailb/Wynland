@@ -94,6 +94,8 @@ typedef HANDLE    HGLOBAL;
 typedef HANDLE    HLOCAL;
 typedef HANDLE    HTASK;
 typedef HANDLE    HFILE;
+typedef HGLOBAL   GLOBALHANDLE;
+typedef HLOCAL    LOCALHANDLE;
 
 typedef WORD      WPARAM;
 typedef LONG      LPARAM;
@@ -288,6 +290,23 @@ typedef struct tagTEXTMETRIC {
     int  tmDigitizedAspectX;
     int  tmDigitizedAspectY;
 } TEXTMETRIC, *PTEXTMETRIC, *LPTEXTMETRIC;
+
+typedef struct tagLOGFONT {
+    int  lfHeight;
+    int  lfWidth;
+    int  lfEscapement;
+    int  lfOrientation;
+    int  lfWeight;
+    BYTE lfItalic;
+    BYTE lfUnderline;
+    BYTE lfStrikeOut;
+    BYTE lfCharSet;
+    BYTE lfOutPrecision;
+    BYTE lfClipPrecision;
+    BYTE lfQuality;
+    BYTE lfPitchAndFamily;
+    CHAR lfFaceName[32];
+} LOGFONT, *PLOGFONT, *LPLOGFONT;
 #endif /* !RC_INVOKED */
 
 #define BI_RGB        0UL
@@ -360,6 +379,36 @@ typedef struct tagTEXTMETRIC {
 #define BS_HOLLOW      BS_NULL
 #define BS_HATCHED     2
 #define BS_PATTERN     3
+
+/* Font weights / charsets / families. */
+#define FW_DONTCARE         0
+#define FW_THIN             100
+#define FW_EXTRALIGHT       200
+#define FW_LIGHT            300
+#define FW_NORMAL           400
+#define FW_MEDIUM           500
+#define FW_SEMIBOLD         600
+#define FW_BOLD             700
+#define FW_EXTRABOLD        800
+#define FW_HEAVY            900
+#define ANSI_CHARSET        0
+#define DEFAULT_CHARSET     1
+#define SYMBOL_CHARSET      2
+#define OEM_CHARSET         255
+#define OUT_DEFAULT_PRECIS  0
+#define CLIP_DEFAULT_PRECIS 0
+#define DEFAULT_QUALITY     0
+#define DRAFT_QUALITY       1
+#define PROOF_QUALITY       2
+#define DEFAULT_PITCH       0
+#define FIXED_PITCH         1
+#define VARIABLE_PITCH      2
+#define FF_DONTCARE         (0<<4)
+#define FF_ROMAN            (1<<4)
+#define FF_SWISS            (2<<4)
+#define FF_MODERN           (3<<4)
+#define FF_SCRIPT           (4<<4)
+#define FF_DECORATIVE       (5<<4)
 
 /* Background modes & DrawText flags. */
 #define TRANSPARENT 1
@@ -471,6 +520,17 @@ typedef struct tagTEXTMETRIC {
 #define ES_NOHIDESEL       0x0100L
 #define ES_READONLY        0x0800L
 
+#define LBS_NOTIFY         0x0001L
+#define LBS_SORT           0x0002L
+#define LBS_NOREDRAW       0x0004L
+#define LBS_MULTIPLESEL    0x0008L
+#define LBS_OWNERDRAWFIXED 0x0010L
+#define LBS_HASSTRINGS     0x0040L
+#define LBS_USETABSTOPS    0x0080L
+#define LBS_NOINTEGRALHEIGHT 0x0100L
+#define LBS_EXTENDEDSEL    0x0800L
+#define LBS_STANDARD       (LBS_NOTIFY | LBS_SORT | WS_VSCROLL | WS_BORDER)
+
 #define DS_MODALFRAME      0x0080L
 #define DS_SETFONT         0x0040L
 #define DS_SYSMODAL        0x0002L
@@ -500,6 +560,14 @@ typedef struct tagTEXTMETRIC {
 #define WM_ENDSESSION      0x0016
 #define WM_SHOWWINDOW      0x0018
 #define WM_CTLCOLOR        0x0019
+#define WM_CTLCOLOR_MSGBOX 0
+#define CTLCOLOR_MSGBOX    0
+#define CTLCOLOR_EDIT      1
+#define CTLCOLOR_LISTBOX   2
+#define CTLCOLOR_BTN       3
+#define CTLCOLOR_DLG       4
+#define CTLCOLOR_SCROLLBAR 5
+#define CTLCOLOR_STATIC    6
 #define WM_WININICHANGE    0x001A
 #define WM_ACTIVATEAPP     0x001C
 #define WM_SETFONT         0x0030
@@ -525,6 +593,12 @@ typedef struct tagTEXTMETRIC {
 #define WM_SYSKEYUP        0x0105
 #define WM_SYSCHAR         0x0106
 #define WM_INITDIALOG      0x0110
+#define WM_CUT             0x0300
+#define WM_COPY            0x0301
+#define WM_PASTE           0x0302
+#define WM_CLEAR           0x0303
+#define WM_UNDO            0x0304
+#define WM_RENDERFORMAT    0x0305
 #define WM_MOUSEFIRST      0x0200
 #define WM_MOUSEMOVE       0x0200
 #define WM_LBUTTONDOWN     0x0201
@@ -547,6 +621,81 @@ typedef struct tagTEXTMETRIC {
 #define EM_SETSEL          0x0401
 #define EM_LIMITTEXT       0x0415
 
+#define BM_GETCHECK        0x0400
+#define BM_SETCHECK        0x0401
+#define BM_GETSTATE        0x0402
+#define BM_SETSTATE        0x0403
+#define BM_SETSTYLE        0x0404
+
+#define LB_ADDSTRING       0x0401
+#define LB_INSERTSTRING    0x0402
+#define LB_DELETESTRING    0x0403
+#define LB_RESETCONTENT    0x0405
+#define LB_SETSEL          0x0406
+#define LB_SETCURSEL       0x0407
+#define LB_GETSEL          0x0408
+#define LB_GETCURSEL       0x0409
+#define LB_GETTEXT         0x040A
+#define LB_GETTEXTLEN      0x040B
+#define LB_GETCOUNT        0x040C
+#define LB_SELECTSTRING    0x040D
+#define LB_FINDSTRING      0x0410
+#define LB_GETTOPINDEX     0x040F
+#define LB_SETTOPINDEX     0x0418
+#define LB_GETITEMDATA     0x041A
+#define LB_SETITEMDATA     0x041B
+#define LB_SETCOLUMNWIDTH  0x0416
+#define LB_ERR             (-1)
+#define LB_ERRSPACE        (-2)
+#define LB_OKAY            0
+#define LBN_SELCHANGE      1
+#define LBN_DBLCLK         2
+#define LBN_SELCANCEL      3
+#define LBN_SETFOCUS       4
+#define LBN_KILLFOCUS      5
+
+#define CF_TEXT            1
+#define CF_BITMAP          2
+#define CF_OEMTEXT         7
+#define CF_DSPTEXT         0x0081
+
+/* WM_SIZE wParam values. */
+#define SIZENORMAL         0
+#define SIZEICONIC         1
+#define SIZEFULLSCREEN     2
+#define SIZEZOOMSHOW       3
+#define SIZEZOOMHIDE       4
+
+/* GetWindow / GetWindowLong / SetWindowPos constants. */
+#define GW_HWNDFIRST       0
+#define GW_HWNDLAST        1
+#define GW_HWNDNEXT        2
+#define GW_HWNDPREV        3
+#define GW_OWNER           4
+#define GW_CHILD           5
+
+#define GWL_WNDPROC        (-4)
+#define GWL_STYLE          (-16)
+#define GWL_EXSTYLE        (-20)
+#define GWW_HINSTANCE      (-6)
+#define GWW_HWNDPARENT     (-8)
+#define GWW_ID             (-12)
+
+#define SWP_NOSIZE         0x0001
+#define SWP_NOMOVE         0x0002
+#define SWP_NOZORDER       0x0004
+#define SWP_NOREDRAW       0x0008
+#define SWP_NOACTIVATE     0x0010
+#define SWP_FRAMECHANGED   0x0020
+#define SWP_SHOWWINDOW     0x0040
+#define SWP_HIDEWINDOW     0x0080
+#define SWP_NOCOPYBITS     0x0100
+#define SWP_NOOWNERZORDER  0x0200
+#define HWND_TOP           ((HWND)0)
+#define HWND_BOTTOM        ((HWND)1)
+#define HWND_TOPMOST       ((HWND)0xFFFF)
+#define HWND_NOTOPMOST     ((HWND)0xFFFE)
+
 /* System commands. */
 #define SC_SIZE       0xF000
 #define SC_MOVE       0xF010
@@ -560,8 +709,23 @@ typedef struct tagTEXTMETRIC {
 #define SC_KEYMENU    0xF100
 #define SC_RESTORE    0xF120
 #define SC_TASKLIST   0xF130
+#define SC_CLOSE_MASK 0xFFF0
 
 /* ShowWindow commands. */
+#define SB_HORZ       0
+#define SB_VERT       1
+#define SB_CTL        2
+#define SB_BOTH       3
+#define SB_LINEUP     0
+#define SB_LINEDOWN   1
+#define SB_PAGEUP     2
+#define SB_PAGEDOWN   3
+#define SB_THUMBPOSITION 4
+#define SB_THUMBTRACK 5
+#define SB_TOP        6
+#define SB_BOTTOM     7
+#define SB_ENDSCROLL  8
+
 #define SW_HIDE            0
 #define SW_SHOWNORMAL      1
 #define SW_NORMAL          1
@@ -656,6 +820,15 @@ typedef struct tagTEXTMETRIC {
 #define SM_CYFULLSCREEN  17
 #define SM_CXFRAME       32
 #define SM_CYFRAME       33
+#define SM_CXSIZE        30
+#define SM_CYSIZE        31
+#define SM_CXMIN         28
+#define SM_CYMIN         29
+#define SM_CXMINTRACK    34
+#define SM_CYMINTRACK    35
+#define SM_CYKANJIWINDOW 18
+#define SM_MOUSEPRESENT  19
+#define SM_SWAPBUTTON    23
 
 /* System colors. */
 #define COLOR_SCROLLBAR       0
@@ -719,6 +892,18 @@ typedef struct tagTEXTMETRIC {
 #define VK_F10     0x79
 #define VK_F11     0x7A
 #define VK_F12     0x7B
+#define VK_NUMLOCK 0x90
+#define VK_CAPITAL 0x14
+#define VK_LBUTTON 0x01
+#define VK_RBUTTON 0x02
+#define VK_MBUTTON 0x04
+#define VK_NUMPAD0 0x60
+#define VK_NUMPAD9 0x69
+#define VK_DECIMAL 0x6E
+#define VK_DIVIDE  0x6F
+#define VK_MULTIPLY 0x6A
+#define VK_SUBTRACT 0x6D
+#define VK_ADD     0x6B
 
 /* Standard cursors & icons. */
 #define IDC_ARROW     MAKEINTRESOURCE(32512)
@@ -741,6 +926,8 @@ typedef struct tagTEXTMETRIC {
 #define GMEM_FIXED    0x0000
 #define GMEM_MOVEABLE 0x0002
 #define GMEM_ZEROINIT 0x0040
+#define GMEM_SHARE    0x2000
+#define GMEM_DDESHARE 0x2000
 #define GHND          (GMEM_MOVEABLE | GMEM_ZEROINIT)
 #define GPTR          (GMEM_FIXED | GMEM_ZEROINIT)
 #define LMEM_FIXED    0x0000
@@ -764,6 +951,8 @@ typedef struct tagTEXTMETRIC {
 #ifndef RC_INVOKED
 /* ---- KERNEL / Utility API ---- */
 HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes);
+HGLOBAL GlobalReAlloc(HGLOBAL hMem, DWORD dwBytes, UINT uFlags);
+DWORD   GlobalSize(HGLOBAL hMem);
 LPVOID  GlobalLock(HGLOBAL hMem);
 BOOL    GlobalUnlock(HGLOBAL hMem);
 HGLOBAL GlobalFree(HGLOBAL hMem);
@@ -793,6 +982,18 @@ UINT    GetPrivateProfileInt(LPCSTR lpAppName, LPCSTR lpKeyName, INT nDefault, L
 int     GetPrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault,
                                 LPSTR lpReturnedString, int nSize, LPCSTR lpFileName);
 BOOL    WritePrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpString, LPCSTR lpFileName);
+UINT    GetProfileInt(LPCSTR lpAppName, LPCSTR lpKeyName, INT nDefault);
+int     GetProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault,
+                         LPSTR lpReturnedString, int nSize);
+BOOL    WriteProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpString);
+int     MulDiv(int nNumber, int nNumerator, int nDenominator);
+FARPROC GetProcAddress(HINSTANCE hModule, LPCSTR lpProcName);
+HMODULE GetModuleHandle(LPCSTR lpModuleName);
+LPSTR   AnsiNext(LPCSTR lpch);
+LPSTR   AnsiUpper(LPSTR lpStr);
+LPSTR   AnsiLower(LPSTR lpStr);
+BOOL    IsDBCSLeadByte(BYTE TestChar);
+BOOL    WINNLSEnableIME(HWND hwnd, BOOL bEnable);
 
 LPSTR   lstrcpy(LPSTR lpDst, LPCSTR lpSrc);
 LPSTR   lstrcat(LPSTR lpDst, LPCSTR lpSrc);
@@ -813,6 +1014,15 @@ BOOL    DestroyWindow(HWND hWnd);
 BOOL    ShowWindow(HWND hWnd, int nCmdShow);
 BOOL    UpdateWindow(HWND hWnd);
 BOOL    MoveWindow(HWND hWnd, int x, int y, int nWidth, int nHeight, BOOL bRepaint);
+BOOL    SetWindowPos(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy, UINT uFlags);
+HWND    GetWindow(HWND hWnd, UINT uCmd);
+LONG    GetWindowLong(HWND hWnd, int nIndex);
+LONG    SetWindowLong(HWND hWnd, int nIndex, LONG dwNewLong);
+WORD    GetWindowWord(HWND hWnd, int nIndex);
+WORD    SetWindowWord(HWND hWnd, int nIndex, WORD wNewWord);
+HTASK   GetWindowTask(HWND hWnd);
+int     GetKeyState(int nVirtKey);
+int     GetAsyncKeyState(int vKey);
 BOOL    BringWindowToTop(HWND hWnd);
 BOOL    IsIconic(HWND hWnd);
 BOOL    IsZoomed(HWND hWnd);
@@ -864,6 +1074,11 @@ DWORD   GetSysColor(int nIndex);
 HMENU   LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName);
 BOOL    SetMenu(HWND hWnd, HMENU hMenu);
 HMENU   GetMenu(HWND hWnd);
+HMENU   GetSubMenu(HMENU hMenu, int nPos);
+HMENU   GetSystemMenu(HWND hWnd, BOOL bRevert);
+BOOL    AppendMenu(HMENU hMenu, UINT uFlags, UINT uIDNewItem, LPCSTR lpNewItem);
+BOOL    ModifyMenu(HMENU hMenu, UINT uPosition, UINT uFlags, UINT uIDNewItem, LPCSTR lpNewItem);
+BOOL    DeleteMenu(HMENU hMenu, UINT uPosition, UINT uFlags);
 BOOL    DestroyMenu(HMENU hMenu);
 DWORD   CheckMenuItem(HMENU hMenu, UINT uIDCheckItem, UINT uCheck);
 BOOL    EnableMenuItem(HMENU hMenu, UINT uIDEnableItem, UINT uEnable);
@@ -878,6 +1093,9 @@ HCURSOR SetCursor(HCURSOR hCursor);
 HBITMAP LoadBitmap(HINSTANCE hInstance, LPCSTR lpBitmapName);
 
 int     DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc);
+HWND    CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc);
+BOOL    IsDialogMessage(HWND hDlg, LPMSG lpMsg);
+LONG    GetDialogBaseUnits(void);
 BOOL    EndDialog(HWND hDlg, int nResult);
 HWND    GetDlgItem(HWND hDlg, int nIDDlgItem);
 BOOL    SetDlgItemText(HWND hDlg, int nIDDlgItem, LPCSTR lpString);
@@ -888,6 +1106,13 @@ LRESULT SendDlgItemMessage(HWND hDlg, int nIDDlgItem, UINT Msg, WPARAM wParam, L
 BOOL    CheckDlgButton(HWND hDlg, int nIDButton, UINT uCheck);
 UINT    IsDlgButtonChecked(HWND hDlg, int nIDButton);
 BOOL    CheckRadioButton(HWND hDlg, int nIDFirstButton, int nIDLastButton, int nIDCheckButton);
+
+BOOL    OpenClipboard(HWND hWndNewOwner);
+BOOL    CloseClipboard(void);
+BOOL    EmptyClipboard(void);
+HANDLE  GetClipboardData(UINT uFormat);
+HANDLE  SetClipboardData(UINT uFormat, HANDLE hMem);
+BOOL    IsClipboardFormatAvailable(UINT format);
 
 int     MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType);
 void    MessageBeep(UINT uType);
@@ -902,10 +1127,14 @@ BOOL    IntersectRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2
 HDC     CreateCompatibleDC(HDC hdc);
 BOOL    DeleteDC(HDC hdc);
 HBITMAP CreateCompatibleBitmap(HDC hdc, int nWidth, int nHeight);
+HBITMAP CreateDiscardableBitmap(HDC hdc, int nWidth, int nHeight);
 HBITMAP CreateDIBitmap(HDC hdc, const BITMAPINFOHEADER *lpbmih, DWORD fdwInit,
                        const void *lpbInit, const BITMAPINFO *lpbmi, UINT fuUsage);
 HPEN    CreatePen(int fnPenStyle, int nWidth, COLORREF crColor);
 HBRUSH  CreateSolidBrush(COLORREF crColor);
+HFONT   CreateFontIndirect(const LOGFONT *lplf);
+COLORREF GetNearestColor(HDC hdc, COLORREF crColor);
+BOOL    RectVisible(HDC hdc, const RECT *lprc);
 HGDIOBJ GetStockObject(int fnObject);
 HGDIOBJ SelectObject(HDC hdc, HGDIOBJ hgdiobj);
 BOOL    DeleteObject(HGDIOBJ hObject);
