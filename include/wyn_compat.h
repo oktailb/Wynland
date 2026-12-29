@@ -27,6 +27,9 @@
 #ifndef WINAPI
 #define WINAPI
 #endif
+#ifndef API
+#define API
+#endif
 #ifndef APIENTRY
 #define APIENTRY
 #endif
