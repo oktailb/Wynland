@@ -430,7 +430,7 @@ static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int
 }
 
 HDC wyn_gdi_create_window_dc(WynWindow *win, int client_only) {
-    if (!win || !win->fb) return 0;
+    if (!win) return 0;
     int ox = 0, oy = 0, w = win->w, h = win->h;
     if (client_only) {
         ox = win->client_x;
@@ -447,6 +447,7 @@ HDC wyn_gdi_create_window_dc(WynWindow *win, int client_only) {
         oy += top->y + p->client_y;
         top = p;
     }
+    if (!top->fb) return 0;
     cairo_surface_reference(top->fb);
     WynDCObj *dc = alloc_dc(top->fb, 1, w, h, ox, oy, win->hwnd);
     return wyn_handle_alloc(WYN_OBJ_DC, dc);
@@ -1279,9 +1280,55 @@ void wyn_draw_icon_at(cairo_t *cr, HICON hIcon, int x, int y) {
 
 BOOL DrawIcon(HDC hDC, int X, int Y, HICON hIcon) {
     WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
-    if (!dc || !wyn_handle_get(hIcon, WYN_OBJ_ICON)) return FALSE;
-    wyn_draw_icon_at(dc->cr, hIcon, X, Y);
-    return TRUE;
+    if (!dc) return FALSE;
+    if (wyn_handle_get(hIcon, WYN_OBJ_ICON)) {
+        wyn_draw_icon_at(dc->cr, hIcon, X, Y);
+        return TRUE;
+    }
+    /* Support Win3.1 CURSORSHAPE global handles (used by progman GetItemIcon). */
+    const unsigned char *p = (const unsigned char *)GlobalLock((HGLOBAL)hIcon);
+    if (!p) return FALSE;
+    DWORD sz = GlobalSize((HGLOBAL)hIcon);
+    if (sz < 12) {
+        GlobalUnlock((HGLOBAL)hIcon);
+        return FALSE;
+    }
+    int cx = p[4] | (p[5] << 8);
+    int cy = p[6] | (p[7] << 8);
+    int cb_width = p[8] | (p[9] << 8);
+    int planes = p[10];
+    int bpp = p[11];
+    if (cx > 0 && cx <= 64 && cy > 0 && cy <= 64 && planes == 1 && bpp == 32 && cb_width == cx * 4) {
+        DWORD and_sz = (DWORD)(((cx + 15) / 16) * 2 * cy);
+        DWORD xor_sz = (DWORD)(cb_width * cy);
+        if (12 + and_sz + xor_sz <= sz) {
+            const unsigned char *andp = p + 12;
+            const unsigned char *xorp = andp + and_sz;
+            int and_stride = ((cx + 15) / 16) * 2;
+            cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, cx, cy);
+            uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(s);
+            int dstride = cairo_image_surface_get_stride(s) / 4;
+            for (int row = 0; row < cy; ++row) {
+                for (int col = 0; col < cx; ++col) {
+                    int masked = (andp[row * and_stride + (col >> 3)] >> (7 - (col & 7))) & 1;
+                    const unsigned char *px = xorp + row * cb_width + col * 4;
+                    uint32_t a = masked ? 0u : 255u;
+                    dst[row * dstride + col] = (a << 24) | ((uint32_t)px[2] << 16) | ((uint32_t)px[1] << 8) | (uint32_t)px[0];
+                }
+            }
+            cairo_surface_mark_dirty(s);
+            cairo_save(dc->cr);
+            cairo_set_source_surface(dc->cr, s, (double)X, (double)Y);
+            cairo_pattern_set_filter(cairo_get_source(dc->cr), CAIRO_FILTER_NEAREST);
+            cairo_paint(dc->cr);
+            cairo_restore(dc->cr);
+            cairo_surface_destroy(s);
+            GlobalUnlock((HGLOBAL)hIcon);
+            return TRUE;
+        }
+    }
+    GlobalUnlock((HGLOBAL)hIcon);
+    return FALSE;
 }
 
 void wyn_draw_bevel(cairo_t *cr, int x, int y, int w, int h, int raised, int thick) {

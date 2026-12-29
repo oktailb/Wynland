@@ -105,11 +105,14 @@ HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes) {
     }
     WynMemObj *obj = calloc(1, sizeof(*obj));
     if (!obj) return 0;
-    obj->ptr = (uFlags & GMEM_ZEROINIT) ? calloc(1, sz) : malloc(sz);
-    if (!obj->ptr) {
+    void *aligned = NULL;
+    size_t alloc_sz = (sz + 15U) & ~15U;
+    if (posix_memalign(&aligned, 65536, alloc_sz ? alloc_sz : 16) != 0 || !aligned) {
         free(obj);
         return 0;
     }
+    if (uFlags & GMEM_ZEROINIT) memset(aligned, 0, sz);
+    obj->ptr = aligned;
     obj->size = sz;
     obj->flags = uFlags;
     return wyn_handle_alloc(WYN_OBJ_MEM, obj);
@@ -128,12 +131,20 @@ HGLOBAL GlobalReAlloc(HGLOBAL hMem, DWORD dwBytes, UINT uFlags) {
     }
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     if (!obj) return GlobalAlloc(uFlags, dwBytes);
+    if (uFlags & GMEM_MODIFY) {
+        obj->flags = uFlags;
+        return hMem;
+    }
     size_t sz = dwBytes ? (size_t)dwBytes : 1;
-    void *np = realloc(obj->ptr, sz);
-    if (!np) return 0;
+    void *np = NULL;
+    size_t alloc_sz = (sz + 15U) & ~15U;
+    if (posix_memalign(&np, 65536, alloc_sz ? alloc_sz : 16) != 0 || !np) return 0;
+    size_t copy_sz = obj->size < sz ? obj->size : sz;
+    if (obj->ptr && copy_sz > 0) memcpy(np, obj->ptr, copy_sz);
     if ((uFlags & GMEM_ZEROINIT) && sz > obj->size) {
         memset((uint8_t *)np + obj->size, 0, sz - obj->size);
     }
+    free(obj->ptr);
     obj->ptr = np;
     obj->size = sz;
     return hMem;
@@ -407,6 +418,40 @@ int GetPrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault
     resolve_ini_path(lpFileName, path, sizeof(path));
 
     FILE *fp = fopen(path, "r");
+    if (fp && lpAppName && !lpKeyName) {
+        /* Enumerate all key names in section (double-NUL terminated). */
+        char line[1024];
+        int in_section = 0;
+        int pos = 0;
+        while (fgets(line, sizeof(line), fp) && pos + 2 < nSize) {
+            trim_crlf(line);
+            if (line[0] == '[') {
+                char *end = strchr(line + 1, ']');
+                if (end) {
+                    *end = '\0';
+                    in_section = (strcasecmp(line + 1, lpAppName) == 0);
+                }
+                continue;
+            }
+            if (!in_section || line[0] == ';' || line[0] == '#') continue;
+            char *eq = strchr(line, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            char *k = line;
+            while (*k == ' ' || *k == '\t') k++;
+            char *kend = eq - 1;
+            while (kend >= k && (*kend == ' ' || *kend == '\t')) *kend-- = '\0';
+            size_t kl = strlen(k);
+            if (kl > 0 && pos + (int)kl + 2 < nSize) {
+                memcpy(lpReturnedString + pos, k, kl + 1);
+                pos += (int)kl + 1;
+            }
+        }
+        fclose(fp);
+        lpReturnedString[pos] = '\0';
+        if (pos + 1 < nSize) lpReturnedString[pos + 1] = '\0';
+        return pos;
+    }
     if (fp && lpAppName && lpKeyName) {
         char line[1024];
         int in_section = 0;
@@ -457,9 +502,15 @@ UINT GetPrivateProfileInt(LPCSTR lpAppName, LPCSTR lpKeyName, INT nDefault, LPCS
 }
 
 BOOL WritePrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpString, LPCSTR lpFileName) {
-    if (!lpAppName || !lpKeyName) return FALSE;
+    if (!lpAppName) return FALSE;
     char path[512];
     resolve_ini_path(lpFileName, path, sizeof(path));
+    if (!lpKeyName) {
+        FILE *t = fopen(path, "a");
+        if (!t) return FALSE;
+        fclose(t);
+        return TRUE;
+    }
 
     char *lines[512];
     int count = 0;

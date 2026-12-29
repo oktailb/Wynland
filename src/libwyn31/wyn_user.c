@@ -840,6 +840,50 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                                     sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
         }
         cairo_restore(cr);
+    } else if (strcasecmp(cls, "mdiclient") == 0) {
+        cairo_save(cr);
+        cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+        cairo_rectangle(cr, x, y, w, h);
+        cairo_fill(cr);
+        cairo_rectangle(cr, x, y, w, h);
+        cairo_clip(cr);
+        for (WynWindow *mc = win->first_child; mc; mc = mc->next_sibling) {
+            if (!mc->visible) continue;
+            int mx = x + mc->x;
+            int my = y + mc->y;
+            int mw = mc->w > 0 ? mc->w : 260;
+            int mh = mc->h > 0 ? mc->h : 180;
+            /* MDI child frame + classic Win3.1 navy caption bar. */
+            cairo_set_source_rgb(cr, 1, 1, 1);
+            cairo_rectangle(cr, mx, my, mw, mh);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0.502);
+            cairo_rectangle(cr, mx + 2, my + 2, mw - 4, 18);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_set_line_width(cr, 1.0);
+            cairo_rectangle(cr, mx + 0.5, my + 0.5, mw - 1, mh - 1);
+            cairo_stroke(cr);
+            cairo_move_to(cr, mx, my + 20.5);
+            cairo_line_to(cr, mx + mw, my + 20.5);
+            cairo_stroke(cr);
+            if (mc->text[0]) {
+                wyn_draw_multiline_text(cr, mc->text, mx + 6, my + 4, mw - 12, 14,
+                                        RGB(255, 255, 255), 11, 1, 1);
+            }
+            /* Repaint MDI child client directly onto the composite surface. */
+            if (g_top_window && g_top_window->fb) {
+                cairo_surface_t *old_fb = g_top_window->fb;
+                g_top_window->fb = cairo_get_target(cr);
+                mc->client_x = 2;
+                mc->client_y = 21;
+                mc->client_w = mw - 4;
+                mc->client_h = mh - 23;
+                SendMessage(mc->hwnd, WM_PAINT, 0, 0);
+                g_top_window->fb = old_fb;
+            }
+        }
+        cairo_restore(cr);
     }
 }
 
@@ -1197,6 +1241,55 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
     }
 
+    if (strcasecmp(cls, "mdiclient") == 0) {
+        if (msg == WM_MDICREATE && lp) {
+            LPMDICREATESTRUCT mcs = (LPMDICREATESTRUCT)(uintptr_t)lp;
+            int nkids = 0;
+            for (WynWindow *k = win->first_child; k; k = k->next_sibling) nkids++;
+            int mx = (mcs->x == CW_USEDEFAULT || mcs->x < 0) ? (8 + (nkids % 4) * 28) : mcs->x;
+            int my = (mcs->y == CW_USEDEFAULT || mcs->y < 0) ? (8 + (nkids % 4) * 28) : mcs->y;
+            int mw = (mcs->cx == CW_USEDEFAULT || mcs->cx <= 0) ? (win->w > 40 ? win->w - 24 : 360) : mcs->cx;
+            int mh = (mcs->cy == CW_USEDEFAULT || mcs->cy <= 0) ? (win->h > 40 ? win->h - 24 : 240) : mcs->cy;
+            HWND hc = CreateWindow(mcs->szClass, mcs->szTitle ? mcs->szTitle : "",
+                                   mcs->style | WS_CHILD | WS_VISIBLE,
+                                   mx, my, mw, mh, hwnd, 0, mcs->hOwner, (LPVOID)mcs);
+            WynWindow *cw = wyn_get_window(hc);
+            if (cw) {
+                cw->client_x = 2;
+                cw->client_y = 21;
+                cw->client_w = mw > 4 ? mw - 4 : 1;
+                cw->client_h = mh > 23 ? mh - 23 : 1;
+                SendMessage(hc, WM_SIZE, SIZENORMAL, MAKELONG(cw->client_w, cw->client_h));
+                win->extra[0] = (LONG)hc;
+            }
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return (LRESULT)hc;
+        }
+        if (msg == WM_MDIGETACTIVE) {
+            return (LRESULT)(win->extra[0] ? (HWND)win->extra[0] : (win->first_child ? win->first_child->hwnd : 0));
+        }
+        if (msg == WM_MDIACTIVATE) {
+            win->extra[0] = (LONG)wp;
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_MDIDESTROY && wp) {
+            DestroyWindow((HWND)wp);
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_MDICASCADE || msg == WM_MDITILE || msg == WM_MDIICONARRANGE) {
+            int i = 0;
+            for (WynWindow *k = win->first_child; k; k = k->next_sibling, ++i) {
+                k->x = 8 + i * 24;
+                k->y = 8 + i * 24;
+            }
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        return 0;
+    }
+
     return DefWindowProc(hwnd, msg, wp, lp);
 }
 
@@ -1217,6 +1310,8 @@ void wyn_user_init(HINSTANCE hinst) {
     wc.lpszClassName = "combobox";
     RegisterClass(&wc);
     wc.lpszClassName = "scrollbar";
+    RegisterClass(&wc);
+    wc.lpszClassName = "mdiclient";
     RegisterClass(&wc);
     wc.lpszClassName = "#32770";
     RegisterClass(&wc);
@@ -1335,6 +1430,7 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
     cs.style = (LONG)dwStyle;
     cs.lpszName = lpWindowName;
     cs.lpszClass = lpClassName;
+    cs.lpCreateParams = lpParam;
     SendMessage(win->hwnd, WM_CREATE, 0, (LPARAM)(uintptr_t)&cs);
     if (win->is_top_level) {
         SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
@@ -1864,6 +1960,21 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     if (bs == BS_AUTOCHECKBOX) c->checked = !c->checked;
                     SendMessage(top->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
                     wyn_present_top_window(top);
+                    return;
+                }
+                if (strcasecmp(cname, "mdiclient") == 0) {
+                    for (WynWindow *mc = c->first_child; mc; mc = mc->next_sibling) {
+                        if (!mc->visible) continue;
+                        int mcx = cx - c->x - mc->x - mc->client_x;
+                        int mcy = cy - c->y - mc->y - mc->client_y;
+                        if (mcx >= 0 && mcx < mc->client_w && mcy >= 0 && mcy < mc->client_h) {
+                            UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
+                            c->extra[0] = (LONG)mc->hwnd;
+                            SendMessage(mc->hwnd, msg, MK_LBUTTON, MAKELONG(mcx, mcy));
+                            wyn_present_top_window(top);
+                            return;
+                        }
+                    }
                     return;
                 }
                 if (strcasecmp(cname, "edit") == 0) {
