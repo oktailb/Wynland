@@ -1,12 +1,86 @@
 #!/usr/bin/env python3
-"""Generate native Windows 3.1 PMCC .grp group files and progman.ini for Wynland."""
+"""Generate authentic Windows 3.1 PMCC .grp group files and progman.ini for Wynland.
+
+Creates:
+  - Classic Windows 3.1 groups: Main (incl. File Manager), Accessories, Games.
+  - Classic Linux desktop category groups from ALL .desktop entries in
+    /usr/share/applications and ~/.local/share/applications (minimized along
+    the bottom of Program Manager, just like authentic Windows 3.1 groups).
+    Default icon planes are shared within each .grp so groups stay compact
+    and well within Win16's 64 KB GROUPDEF segment limit.
+"""
 
 from __future__ import annotations
 
 import glob
 import os
 import struct
+from collections import defaultdict
 from pathlib import Path
+
+SW_SHOWNORMAL = 1
+SW_SHOWMINIMIZED = 7
+
+# Ordered classic desktop categories matching XFCE / MATE / GNOME / KDE menus.
+CATEGORY_ORDER = [
+    "Internet",
+    "Office",
+    "Graphics",
+    "Multimedia",
+    "Development",
+    "Games (Linux)",
+    "System",
+    "Utilities",
+    "Other",
+]
+
+CATEGORY_MAP = {
+    "Network": "Internet",
+    "WebBrowser": "Internet",
+    "Email": "Internet",
+    "InstantMessaging": "Internet",
+    "FileTransfer": "Internet",
+    "RemoteAccess": "Internet",
+    "Office": "Office",
+    "WordProcessor": "Office",
+    "Spreadsheet": "Office",
+    "Presentation": "Office",
+    "Publishing": "Office",
+    "Calendar": "Office",
+    "ContactManagement": "Office",
+    "Graphics": "Graphics",
+    "2DGraphics": "Graphics",
+    "3DGraphics": "Graphics",
+    "RasterGraphics": "Graphics",
+    "VectorGraphics": "Graphics",
+    "Photography": "Graphics",
+    "Viewer": "Graphics",
+    "AudioVideo": "Multimedia",
+    "Audio": "Multimedia",
+    "Video": "Multimedia",
+    "Music": "Multimedia",
+    "Player": "Multimedia",
+    "Recorder": "Multimedia",
+    "Development": "Development",
+    "IDE": "Development",
+    "Debugger": "Development",
+    "Building": "Development",
+    "Game": "Games (Linux)",
+    "Emulator": "Games (Linux)",
+    "System": "System",
+    "Settings": "System",
+    "HardwareSettings": "System",
+    "DesktopSettings": "System",
+    "Monitor": "System",
+    "PackageManager": "System",
+    "TerminalEmulator": "System",
+    "Utility": "Utilities",
+    "Archiving": "Utilities",
+    "Compression": "Utilities",
+    "FileManager": "Utilities",
+    "TextEditor": "Utilities",
+    "Calculator": "Utilities",
+}
 
 
 def make_default_icon_planes() -> tuple[bytes, bytes, bytes]:
@@ -47,7 +121,6 @@ def load_ico_planes(icon_path: str) -> tuple[bytes, bytes, bytes]:
         _res, typ, count = struct.unpack_from("<HHH", data, 0)
         if typ != 1 or count < 1:
             return make_default_icon_planes()
-        # Prefer 32x32 entry, else first entry.
         best_off = 6
         best_score = -1
         for i in range(count):
@@ -64,7 +137,7 @@ def load_ico_planes(icon_path: str) -> tuple[bytes, bytes, bytes]:
             if score > best_score:
                 best_score = score
                 best_off = eo
-        w, h, _cc, _r, _pl, _bpp, _sz, img_off = struct.unpack_from("<BBBBHHII", data, best_off)
+        _w, _h, _cc, _r, _pl, _bpp, _sz, img_off = struct.unpack_from("<BBBBHHII", data, best_off)
         bi_sz, bw, bh_dbl, _bpl, bpp, comp = struct.unpack_from("<IiiHHI", data, img_off)
         if bi_sz < 40 or comp != 0 or bw <= 0 or bh_dbl <= 0:
             return make_default_icon_planes()
@@ -102,23 +175,33 @@ def load_ico_planes(icon_path: str) -> tuple[bytes, bytes, bytes]:
         return make_default_icon_planes()
 
 
-def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect: tuple[int, int, int, int]) -> bytes:
+def build_pmcc_group(
+    group_name: str,
+    items: list[tuple[str, str, str]],
+    rc_rect: tuple[int, int, int, int],
+    n_cmd_show: int = SW_SHOWNORMAL,
+    cols: int = 5,
+    share_default_icon: bool = False,
+) -> bytes:
     """Build a PMCC .grp matching x86_64 LP64 GROUPDEF (52B) & ITEMDEF (28B)."""
     buf = bytearray()
     c_items = len(items)
-    # GROUPDEF header: dwMagic(4) wCheckSum(2) cbGroup(2) nCmdShow(2) pad(2)
-    # rcNormal(16) ptMin(8) pName(2) cxIcon(2) cyIcon(2) wIconFormat(2) wReserved(2)
-    # cItems(2) rgiItems[c_items](2*c_items)
     gd_size = 48 + max(1, c_items) * 2
     buf.extend(bytes(gd_size))
 
     name_off = len(buf)
     buf.extend(group_name.encode("latin-1", errors="replace") + b"\x00")
 
+    shared_planes: tuple[int, int, int, int, int, int] | None = None
+    if share_default_icon:
+        hdr_b, and_b, xor_b = make_default_icon_planes()
+        p_hdr = len(buf); buf.extend(hdr_b)
+        p_and = len(buf); buf.extend(and_b)
+        p_xor = len(buf); buf.extend(xor_b)
+        shared_planes = (len(hdr_b), len(and_b), len(xor_b), p_hdr, p_and, p_xor)
+
     item_offsets: list[int] = []
-    cols = 4
     for idx, (label, cmd, icon_path) in enumerate(items):
-        hdr_b, and_b, xor_b = load_ico_planes(icon_path)
         if len(buf) % 4:
             buf.extend(bytes(4 - (len(buf) % 4)))
         item_off = len(buf)
@@ -128,15 +211,18 @@ def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect
         p_name = len(buf)
         buf.extend(label.encode("latin-1", errors="replace")[:31] + b"\x00")
         p_cmd = len(buf)
-        buf.extend(cmd.encode("latin-1", errors="replace") + b"\x00")
+        buf.extend(cmd.encode("latin-1", errors="replace")[:200] + b"\x00")
         p_icon = len(buf)
-        buf.extend(icon_path.encode("latin-1", errors="replace") + b"\x00")
-        p_hdr = len(buf)
-        buf.extend(hdr_b)
-        p_and = len(buf)
-        buf.extend(and_b)
-        p_xor = len(buf)
-        buf.extend(xor_b)
+        buf.extend(icon_path.encode("latin-1", errors="replace")[:200] + b"\x00")
+
+        if shared_planes and not icon_path:
+            cb_h, cb_a, cb_x, p_hdr, p_and, p_xor = shared_planes
+        else:
+            hdr_b, and_b, xor_b = load_ico_planes(icon_path)
+            cb_h, cb_a, cb_x = len(hdr_b), len(and_b), len(xor_b)
+            p_hdr = len(buf); buf.extend(hdr_b)
+            p_and = len(buf); buf.extend(and_b)
+            p_xor = len(buf); buf.extend(xor_b)
 
         ix = 22 + (idx % cols) * 86
         iy = 14 + (idx // cols) * 68
@@ -146,7 +232,7 @@ def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect
             item_off,
             ix, iy,
             0,
-            len(hdr_b), len(and_b), len(xor_b),
+            cb_h, cb_a, cb_x,
             p_hdr, p_and, p_xor,
             p_name, p_cmd, p_icon,
         )
@@ -154,6 +240,8 @@ def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect
     if len(buf) % 2:
         buf.append(0)
     cb_group = len(buf)
+    if cb_group > 65530:
+        raise ValueError(f"Group {group_name!r} exceeded 64KB Win16 GROUPDEF limit ({cb_group} bytes)")
     l, t, r, b = rc_rect
     struct.pack_into(
         "<4sHHHxxiiiiiiHHHHHH",
@@ -162,7 +250,7 @@ def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect
         b"PMCC",
         0,
         cb_group & 0xFFFF,
-        1,  # SW_SHOWNORMAL
+        n_cmd_show,
         l, t, r, b,
         0, 0,
         name_off,
@@ -174,91 +262,170 @@ def build_pmcc_group(group_name: str, items: list[tuple[str, str, str]], rc_rect
     for i, off in enumerate(item_offsets):
         struct.pack_into("<H", buf, 48 + i * 2, off & 0xFFFF)
 
-    # Adjust checksum so 16-bit LE word sum == 0.
     total = sum(struct.unpack_from("<H", buf, off)[0] for off in range(0, len(buf), 2)) & 0xFFFF
     struct.pack_into("<H", buf, 4, (-total) & 0xFFFF)
     return bytes(buf)
 
 
-def scan_desktop_entries(limit: int = 8) -> list[tuple[str, str, str]]:
-    found: list[tuple[str, str, str]] = []
+def classify_desktop(cats: list[str]) -> str:
+    for c in cats:
+        mapped = CATEGORY_MAP.get(c)
+        if mapped:
+            return mapped
+    return "Other"
+
+
+def scan_desktop_categories() -> dict[str, list[tuple[str, str, str]]]:
+    buckets: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
     seen: set[str] = set()
-    for path in sorted(glob.glob("/usr/share/applications/*.desktop")):
-        name = ""
-        exec_cmd = ""
-        no_display = False
-        in_main = False
-        try:
-            with open(path, "r", encoding="utf-8", errors="replace") as fp:
-                for raw in fp:
-                    line = raw.strip()
-                    if line.startswith("["):
-                        in_main = line == "[Desktop Entry]"
-                        continue
-                    if not in_main or "=" not in line:
-                        continue
-                    k, v = line.split("=", 1)
-                    if k == "Name" and not name:
-                        name = v
-                    elif k == "Exec" and not exec_cmd:
-                        # Strip freedesktop field codes (%u, %F, etc.)
-                        exec_cmd = " ".join(tok for tok in v.split() if not tok.startswith("%"))
-                    elif k == "NoDisplay" and v.lower() == "true":
-                        no_display = True
-                    elif k == "Terminal" and v.lower() == "true":
-                        no_display = True
-        except OSError:
-            continue
-        if no_display or not name or not exec_cmd or name in seen:
-            continue
-        seen.add(name)
-        found.append((name, exec_cmd, ""))
-        if len(found) >= limit:
-            break
-    return found
+    dirs = ["/usr/share/applications", str(Path.home() / ".local/share/applications")]
+    for d in dirs:
+        for path in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+            name = ""
+            exec_cmd = ""
+            cats_raw = ""
+            no_display = False
+            hidden = False
+            terminal = False
+            in_main = False
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as fp:
+                    for raw in fp:
+                        line = raw.strip()
+                        if line.startswith("["):
+                            in_main = line == "[Desktop Entry]"
+                            continue
+                        if not in_main or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        if k == "Name" and not name:
+                            name = v.strip()
+                        elif k == "Exec" and not exec_cmd:
+                            exec_cmd = " ".join(tok for tok in v.split() if not tok.startswith("%"))
+                        elif k == "Categories" and not cats_raw:
+                            cats_raw = v.strip()
+                        elif k == "NoDisplay" and v.strip().lower() == "true":
+                            no_display = True
+                        elif k == "Hidden" and v.strip().lower() == "true":
+                            hidden = True
+                        elif k == "Terminal" and v.strip().lower() == "true":
+                            terminal = True
+            except OSError:
+                continue
+            if no_display or hidden or terminal or not name or not exec_cmd:
+                continue
+            key = name.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            cats = [c.strip() for c in cats_raw.split(";") if c.strip()]
+            group = classify_desktop(cats)
+            buckets[group].append((name, exec_cmd, ""))
+    return buckets
+
+
+def slugify(name: str) -> str:
+    return "".join(ch.lower() if ch.isalnum() else "_" for ch in name).strip("_")
 
 
 def main() -> int:
     repo = Path(__file__).resolve().parent.parent
     cfg_dir = Path.home() / ".config" / "wynland"
     cfg_dir.mkdir(parents=True, exist_ok=True)
+    # Remove stale legacy groups from earlier prototypes.
+    for old in ("wynland.grp", "linux.grp"):
+        p = cfg_dir / old
+        if p.exists():
+            p.unlink()
+
     bin_dir = repo / "build" / "bin"
     ico_dir = repo / "build" / "extracted" / "win31"
 
-    wyn_items = [
-        ("Minesweeper", str(bin_dir / "winmine"), str(ico_dir / "apps/games/winmine/bmp/winmine.ico")),
-        ("Calculator", str(bin_dir / "calc"), str(ico_dir / "apps/calc/calc.ico")),
-        ("Clock", str(bin_dir / "clock"), str(ico_dir / "apps/clock/clock.ico")),
-        ("Notepad", str(bin_dir / "notepad"), str(ico_dir / "apps/notepad/notepad.ico")),
-        ("Clipboard", str(bin_dir / "clipbrd"), str(ico_dir / "apps/clipbrd/clipbrd.ico")),
-        ("Task List", str(bin_dir / "taskman"), str(ico_dir / "core/shell/progman/pmitem.ico")),
-        ("Starfield", f"{bin_dir / 'ssstars'} /s", str(ico_dir / "core/shell/scrnsave/stars/stars.ico")),
-        ("Flying Win", f"{bin_dir / 'ssflywin'} /s", str(ico_dir / "core/shell/scrnsave/flywin/flywin.ico")),
+    win31_groups = [
+        (
+            "Main",
+            [
+                ("File Manager", str(bin_dir / "winfile"), str(ico_dir / "core/shell/winfile/winfile.ico")),
+                ("Clipboard", str(bin_dir / "clipbrd"), str(ico_dir / "apps/clipbrd/clipbrd.ico")),
+                ("Task List", str(bin_dir / "taskman"), str(ico_dir / "core/shell/progman/pmitem.ico")),
+            ],
+            (10, 10, 320, 148),
+            SW_SHOWNORMAL,
+            3,
+        ),
+        (
+            "Accessories",
+            [
+                ("Calculator", str(bin_dir / "calc"), str(ico_dir / "apps/calc/calc.ico")),
+                ("Clock", str(bin_dir / "clock"), str(ico_dir / "apps/clock/clock.ico")),
+                ("Notepad", str(bin_dir / "notepad"), str(ico_dir / "apps/notepad/notepad.ico")),
+                ("Starfield", f"{bin_dir / 'ssstars'} /s", str(ico_dir / "core/shell/scrnsave/stars/stars.ico")),
+                ("Flying Win", f"{bin_dir / 'ssflywin'} /s", str(ico_dir / "core/shell/scrnsave/flywin/flywin.ico")),
+            ],
+            (10, 160, 470, 294),
+            SW_SHOWNORMAL,
+            5,
+        ),
+        (
+            "Games",
+            [
+                ("Minesweeper", str(bin_dir / "winmine"), str(ico_dir / "apps/games/winmine/bmp/winmine.ico")),
+            ],
+            (336, 10, 470, 148),
+            SW_SHOWNORMAL,
+            2,
+        ),
     ]
-    linux_items = scan_desktop_entries(limit=8)
 
-    wyn_grp = cfg_dir / "wynland.grp"
-    wyn_grp.write_bytes(build_pmcc_group("Wynland", wyn_items, (8, 8, 396, 178)))
-    groups = [("Group1", wyn_grp)]
+    groups: list[tuple[str, Path]] = []
+    idx = 1
+    for gname, items, rect, show, cols in win31_groups:
+        gp = cfg_dir / f"{slugify(gname)}.grp"
+        gp.write_bytes(build_pmcc_group(gname, items, rect, n_cmd_show=show, cols=cols, share_default_icon=False))
+        groups.append((f"Group{idx}", gp))
+        idx += 1
 
-    if linux_items:
-        lin_grp = cfg_dir / "linux.grp"
-        lin_grp.write_bytes(build_pmcc_group("Linux Apps", linux_items, (8, 186, 396, 356)))
-        groups.append(("Group2", lin_grp))
+    buckets = scan_desktop_categories()
+    total_linux = 0
+    for cat in CATEGORY_ORDER:
+        items = sorted(buckets.get(cat, []), key=lambda t: t[0].lower())
+        if not items:
+            continue
+        total_linux += len(items)
+        # Split cleanly into chunks of <= 60 items so each .grp stays well below 64 KB.
+        chunk_size = 60
+        for ci in range(0, len(items), chunk_size):
+            chunk = items[ci : ci + chunk_size]
+            gname = cat if len(items) <= chunk_size else f"{cat} {ci // chunk_size + 1}"
+            gp = cfg_dir / f"linux_{slugify(gname)}.grp"
+            gp.write_bytes(
+                build_pmcc_group(
+                    gname,
+                    chunk,
+                    (24, 24, 520, 320),
+                    n_cmd_show=SW_SHOWMINIMIZED,
+                    cols=5,
+                    share_default_icon=True,
+                )
+            )
+            groups.append((f"Group{idx}", gp))
+            idx += 1
 
+    # Put Main active on top (last in Order=).
+    order_ids = list(range(len(groups), 1, -1)) + [1]
     ini_lines = [
         "[Settings]",
-        "Window=20 20 440 420 1",
+        "Window=24 24 680 440 1",
         "AutoArrange=0",
         "SaveSettings=0",
-        "Order=" + " ".join(str(i + 1) for i in reversed(range(len(groups)))),
+        "Order=" + " ".join(str(i) for i in order_ids),
         "",
         "[Groups]",
     ]
     for key, path in groups:
         ini_lines.append(f"{key}={path}")
     (cfg_dir / "progman.ini").write_text("\n".join(ini_lines) + "\n", encoding="utf-8")
-    print(f"[gen_progman_groups] wrote {len(groups)} groups ({len(wyn_items)} Wynland + {len(linux_items)} Linux apps) to {cfg_dir}")
+    print(f"[gen_progman_groups] wrote {len(groups)} groups (3 Win3.1 + {len(groups)-3} Linux categories, {total_linux} Linux apps) to {cfg_dir}")
     return 0
 
 
