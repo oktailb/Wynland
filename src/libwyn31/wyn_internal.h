@@ -124,6 +124,11 @@ typedef struct WynWndClass {
     struct WynWndClass *next;
 } WynWndClass;
 
+typedef struct WynListBoxItem {
+    char *text;
+    DWORD data;
+} WynListBoxItem;
+
 typedef struct WynWindow {
     HWND              hwnd;
     WynWndClass      *wndclass;
@@ -134,6 +139,8 @@ typedef struct WynWindow {
     int               client_x, client_y, client_w, client_h;
     HWND              parent;
     HMENU             hmenu;
+    HMENU             hsysmenu;
+    HFONT             hfont;
     int               ctrl_id;
     HINSTANCE         hinst;
     int               visible;
@@ -147,6 +154,11 @@ typedef struct WynWindow {
     DLGPROC           dlg_proc;
     int               checked;           /* for buttons/checkboxes/radios */
     int               pressed;           /* for button visuals */
+    WynListBoxItem   *lb_items;
+    int               lb_count;
+    int               lb_cap;
+    int               lb_sel;
+    int               lb_top;
     LONG              extra[16];         /* cbWndExtra storage */
     cairo_surface_t  *fb;                /* top-level framebuffer (client + menu bar) */
     struct WynWindow *first_child;

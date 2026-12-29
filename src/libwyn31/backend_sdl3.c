@@ -253,7 +253,8 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
             if (sev->motion.state & SDL_BUTTON_MMASK) out->mods |= MK_MBUTTON;
             return 1;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            out->type = WYN_BE_MOUSE_DOWN;
+            out->type = (sev->button.clicks >= 2 && sev->button.button == SDL_BUTTON_LEFT)
+                      ? WYN_BE_MOUSE_DBLCLK : WYN_BE_MOUSE_DOWN;
             out->is_dialog = is_dlg_win_id(sev->button.windowID);
             out->x = (int)sev->button.x;
             out->y = (int)sev->button.y;
@@ -316,4 +317,28 @@ int wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms) {
 
 void wyn_be_beep(void) {
     /* Audio synth via PipeWire/SDL3 arrives in M4. */
+}
+
+int wyn_be_get_clipboard_text(char *buf, size_t buf_sz) {
+    if (!buf || buf_sz == 0) return 0;
+    buf[0] = '\0';
+    char *txt = SDL_GetClipboardText();
+    if (!txt) return 0;
+    snprintf(buf, buf_sz, "%s", txt);
+    SDL_free(txt);
+    return buf[0] != '\0';
+}
+
+int wyn_be_set_clipboard_text(const char *text) {
+    return SDL_SetClipboardText(text ? text : "") ? 1 : 0;
+}
+
+int wyn_be_get_key_state(int vk) {
+    SDL_Keymod m = SDL_GetModState();
+    if (vk == VK_SHIFT)   return (m & SDL_KMOD_SHIFT) ? 0x8000 : 0;
+    if (vk == VK_CONTROL) return (m & SDL_KMOD_CTRL)  ? 0x8000 : 0;
+    if (vk == VK_MENU)    return (m & SDL_KMOD_ALT)   ? 0x8000 : 0;
+    if (vk == VK_CAPITAL) return (m & SDL_KMOD_CAPS)  ? 0x0001 : 0;
+    if (vk == VK_NUMLOCK) return (m & SDL_KMOD_NUM)   ? 0x0001 : 0;
+    return 0;
 }

@@ -14,6 +14,7 @@ typedef enum WynBackendEventType {
     WYN_BE_MOUSE_MOVE,
     WYN_BE_MOUSE_DOWN,
     WYN_BE_MOUSE_UP,
+    WYN_BE_MOUSE_DBLCLK,
     WYN_BE_KEY_DOWN,
     WYN_BE_KEY_UP,
     WYN_BE_TEXT,
@@ -60,6 +61,9 @@ int  wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms);
 int  wyn_be_poll_event(WynBackendEvent *ev);
 
 void wyn_be_beep(void);
+int  wyn_be_get_clipboard_text(char *buf, size_t buf_sz);
+int  wyn_be_set_clipboard_text(const char *text);
+int  wyn_be_get_key_state(int vk);
 
 #ifdef __cplusplus
 }

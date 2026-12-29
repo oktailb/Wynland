@@ -13,6 +13,7 @@
 
 #include "wyn_internal.h"
 #include "wyn_backend.h"
+#include "commdlg.h"
 
 static const WynResourceTable *g_resources = NULL;
 static char g_exe_path[512] = "wynapp.exe";
@@ -51,6 +52,25 @@ HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes) {
     obj->size = sz;
     obj->flags = uFlags;
     return wyn_handle_alloc(WYN_OBJ_MEM, obj);
+}
+
+HGLOBAL GlobalReAlloc(HGLOBAL hMem, DWORD dwBytes, UINT uFlags) {
+    WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
+    if (!obj) return GlobalAlloc(uFlags, dwBytes);
+    size_t sz = dwBytes ? (size_t)dwBytes : 1;
+    void *np = realloc(obj->ptr, sz);
+    if (!np) return 0;
+    if ((uFlags & GMEM_ZEROINIT) && sz > obj->size) {
+        memset((uint8_t *)np + obj->size, 0, sz - obj->size);
+    }
+    obj->ptr = np;
+    obj->size = sz;
+    return hMem;
+}
+
+DWORD GlobalSize(HGLOBAL hMem) {
+    WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
+    return obj ? (DWORD)obj->size : 0;
 }
 
 LPVOID GlobalLock(HGLOBAL hMem) {
@@ -352,6 +372,71 @@ BOOL WritePrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpStri
     return TRUE;
 }
 
+UINT GetProfileInt(LPCSTR lpAppName, LPCSTR lpKeyName, INT nDefault) {
+    return GetPrivateProfileInt(lpAppName, lpKeyName, nDefault, "win.ini");
+}
+
+int GetProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault,
+                     LPSTR lpReturnedString, int nSize) {
+    return GetPrivateProfileString(lpAppName, lpKeyName, lpDefault, lpReturnedString, nSize, "win.ini");
+}
+
+BOOL WriteProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpString) {
+    return WritePrivateProfileString(lpAppName, lpKeyName, lpString, "win.ini");
+}
+
+int MulDiv(int nNumber, int nNumerator, int nDenominator) {
+    if (nDenominator == 0) return -1;
+    return (int)(((int64_t)nNumber * (int64_t)nNumerator) / (int64_t)nDenominator);
+}
+
+FARPROC GetProcAddress(HINSTANCE hModule, LPCSTR lpProcName) {
+    (void)hModule; (void)lpProcName;
+    return NULL;
+}
+
+HMODULE GetModuleHandle(LPCSTR lpModuleName) {
+    (void)lpModuleName;
+    return 1;
+}
+
+LPSTR AnsiNext(LPCSTR lpch) {
+    return (LPSTR)((lpch && *lpch) ? (lpch + 1) : lpch);
+}
+
+LPSTR AnsiUpper(LPSTR lpStr) {
+    if (!lpStr) return NULL;
+    if (IS_INTRESOURCE(lpStr)) {
+        return (LPSTR)(uintptr_t)toupper((unsigned char)(uintptr_t)lpStr);
+    }
+    for (char *p = lpStr; *p; ++p) *p = (char)toupper((unsigned char)*p);
+    return lpStr;
+}
+
+LPSTR AnsiLower(LPSTR lpStr) {
+    if (!lpStr) return NULL;
+    if (IS_INTRESOURCE(lpStr)) {
+        return (LPSTR)(uintptr_t)tolower((unsigned char)(uintptr_t)lpStr);
+    }
+    for (char *p = lpStr; *p; ++p) *p = (char)tolower((unsigned char)*p);
+    return lpStr;
+}
+
+BOOL IsDBCSLeadByte(BYTE TestChar) {
+    (void)TestChar;
+    return FALSE;
+}
+
+BOOL WINNLSEnableIME(HWND hwnd, BOOL bEnable) {
+    (void)hwnd; (void)bEnable;
+    return FALSE;
+}
+
+BOOL ChooseFont(LPCHOOSEFONT lpcf) {
+    (void)lpcf;
+    return FALSE;
+}
+
 /* ---- Strings ---- */
 LPSTR lstrcpy(LPSTR lpDst, LPCSTR lpSrc) {
     return strcpy(lpDst, lpSrc ? lpSrc : "");
@@ -404,6 +489,6 @@ BOOL WinHelp(HWND hWndMain, LPCSTR lpszHelp, UINT uCommand, DWORD dwData) {
     return TRUE;
 }
 
-int ShellAbout(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon) {
+int ShellAbout(HWND hWnd, LPSTR szApp, LPSTR szOtherStuff, HICON hIcon) {
     return wyn_show_about_dialog(hWnd, szApp, szOtherStuff, hIcon);
 }

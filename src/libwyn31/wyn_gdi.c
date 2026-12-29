@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "wyn_internal.h"
 
 /* Stock objects table. */
@@ -348,6 +349,37 @@ HBITMAP CreateCompatibleBitmap(HDC hdc, int nWidth, int nHeight) {
     b->bpp = 32;
     b->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, nWidth, nHeight);
     return wyn_handle_alloc(WYN_OBJ_BITMAP, b);
+}
+
+HBITMAP CreateDiscardableBitmap(HDC hdc, int nWidth, int nHeight) {
+    return CreateCompatibleBitmap(hdc, nWidth, nHeight);
+}
+
+HFONT CreateFontIndirect(const LOGFONT *lplf) {
+    if (!lplf) return GetStockObject(SYSTEM_FONT);
+    WynFontObj *f = calloc(1, sizeof(*f));
+    const char *face = (lplf->lfFaceName[0]) ? lplf->lfFaceName : "DejaVu Sans";
+    if (strcasecmp(face, "Helv") == 0 || strcasecmp(face, "MS Sans Serif") == 0) {
+        face = "DejaVu Sans";
+    } else if (strcasecmp(face, "Courier") == 0 || strcasecmp(face, "Fixedsys") == 0) {
+        face = "DejaVu Sans Mono";
+    }
+    snprintf(f->family, sizeof(f->family), "%s", face);
+    int h = lplf->lfHeight < 0 ? -lplf->lfHeight : lplf->lfHeight;
+    f->pixel_size = (h > 4) ? h : 12;
+    f->bold = (lplf->lfWeight >= FW_BOLD);
+    f->italic = (lplf->lfItalic != 0);
+    return wyn_handle_alloc(WYN_OBJ_FONT, f);
+}
+
+COLORREF GetNearestColor(HDC hdc, COLORREF crColor) {
+    (void)hdc;
+    return crColor;
+}
+
+BOOL RectVisible(HDC hdc, const RECT *lprc) {
+    (void)hdc; (void)lprc;
+    return TRUE;
 }
 
 HBITMAP CreateDIBitmap(HDC hdc, const BITMAPINFOHEADER *lpbmih, DWORD fdwInit,
@@ -795,6 +827,30 @@ BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
     cairo_set_source_rgb(dc->cr, r, g, b);
     cairo_move_to(dc->cr, (double)nXStart, (double)nYStart + fe.ascent);
     cairo_show_text(dc->cr, buf);
+    return TRUE;
+}
+
+BOOL ExtTextOut(HDC hdc, int X, int Y, UINT fuOptions, const RECT *lprc,
+                LPCSTR lpString, UINT cbCount, const INT *lpDx) {
+    (void)lpDx;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    cairo_save(dc->cr);
+    if (lprc && (fuOptions & ETO_OPAQUE)) {
+        double r, g, b;
+        wyn_colorref_to_rgb(dc->bk_color, &r, &g, &b);
+        cairo_set_source_rgb(dc->cr, r, g, b);
+        cairo_rectangle(dc->cr, lprc->left, lprc->top, lprc->right - lprc->left, lprc->bottom - lprc->top);
+        cairo_fill(dc->cr);
+    }
+    if (lprc && (fuOptions & ETO_CLIPPED)) {
+        cairo_rectangle(dc->cr, lprc->left, lprc->top, lprc->right - lprc->left, lprc->bottom - lprc->top);
+        cairo_clip(dc->cr);
+    }
+    if (lpString && cbCount > 0) {
+        TextOut(hdc, X, Y, lpString, (int)cbCount);
+    }
+    cairo_restore(dc->cr);
     return TRUE;
 }
 
