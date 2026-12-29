@@ -1,9 +1,11 @@
 #ifndef WYN_WINDOWS_H
 #define WYN_WINDOWS_H
 
+#ifndef RC_INVOKED
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
+#endif
 #include "wyn_compat.h"
 
 #ifdef __cplusplus
@@ -30,6 +32,7 @@ extern "C" {
 #define VOID void
 #endif
 
+#ifndef RC_INVOKED
 /* Core scalar types matching Win16 ABI widths for binary structures (DIB/ICO/etc.). */
 typedef uint8_t   BYTE;
 typedef uint16_t  WORD;
@@ -118,6 +121,7 @@ typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 #define IS_INTRESOURCE(p)   (((uintptr_t)(p) >> 16) == 0)
 
 #define DECLARE_HANDLE(name) typedef HANDLE name
+#endif /* !RC_INVOKED */
 
 /* Standard resource types. */
 #define RT_CURSOR       MAKEINTRESOURCE(1)
@@ -134,6 +138,7 @@ typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 #define RT_GROUP_ICON   MAKEINTRESOURCE(14)
 #define RT_VERSION      MAKEINTRESOURCE(16)
 
+#ifndef RC_INVOKED
 /* Geometry & message structures. */
 typedef struct tagPOINT {
     int x;
@@ -283,6 +288,7 @@ typedef struct tagTEXTMETRIC {
     int  tmDigitizedAspectX;
     int  tmDigitizedAspectY;
 } TEXTMETRIC, *PTEXTMETRIC, *LPTEXTMETRIC;
+#endif /* !RC_INVOKED */
 
 #define BI_RGB        0UL
 #define BI_RLE8       1UL
@@ -755,6 +761,7 @@ typedef struct tagTEXTMETRIC {
 #define S_STACCATO 1
 #define S_LEGATO   2
 
+#ifndef RC_INVOKED
 /* ---- KERNEL / Utility API ---- */
 HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes);
 LPVOID  GlobalLock(HGLOBAL hMem);
@@ -937,6 +944,7 @@ int     SetVoiceAccent(int voice, int tempo, int volume, int mode, int pitch);
 int     SetVoiceNote(int voice, int note, int duration, int dots);
 int     StartSound(void);
 int     StopSound(void);
+#endif /* !RC_INVOKED */
 
 #ifdef __cplusplus
 }
