@@ -47,22 +47,54 @@ static void view_send_close(WynView *view) {
     }
 }
 
+static bool view_is_resizable(const WynView *view) {
+    if (!view) return false;
+    if (view->kind == WYN_VIEW_XDG && view->xdg_toplevel) {
+        int min_w = view->xdg_toplevel->current.min_width;
+        int max_w = view->xdg_toplevel->current.max_width;
+        int min_h = view->xdg_toplevel->current.min_height;
+        int max_h = view->xdg_toplevel->current.max_height;
+        if (min_w > 0 && max_w > 0 && min_w == max_w &&
+            min_h > 0 && max_h > 0 && min_h == max_h) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void clamp_view_size(const WynView *view, int *cw, int *ch) {
+    int w = *cw < 80 ? 80 : *cw;
+    int h = *ch < 40 ? 40 : *ch;
+    if (view && view->kind == WYN_VIEW_XDG && view->xdg_toplevel) {
+        int min_w = view->xdg_toplevel->current.min_width;
+        int max_w = view->xdg_toplevel->current.max_width;
+        int min_h = view->xdg_toplevel->current.min_height;
+        int max_h = view->xdg_toplevel->current.max_height;
+        if (min_w > 0 && w < min_w) w = min_w;
+        if (max_w > 0 && w > max_w) w = max_w;
+        if (min_h > 0 && h < min_h) h = min_h;
+        if (max_h > 0 && h > max_h) h = max_h;
+    }
+    *cw = w;
+    *ch = h;
+}
+
 static void view_set_size(WynView *view, int cw, int ch) {
-    if (cw < 80) cw = 80;
-    if (ch < 40) ch = 40;
-    view->content_w = cw;
-    view->content_h = ch;
+    clamp_view_size(view, &cw, &ch);
     if (view->kind == WYN_VIEW_XDG && view->xdg_toplevel && view->xdg_toplevel->base->initialized) {
+        /* Frame size updates in xdg_commit once the client commits its matching geometry. */
         wlr_xdg_toplevel_set_size(view->xdg_toplevel, cw, ch);
     } else if (view->kind == WYN_VIEW_XWAYLAND && view->xwayland_surface) {
+        view->content_w = cw;
+        view->content_h = ch;
         wlr_xwayland_surface_configure(
             view->xwayland_surface,
             (int16_t)(view->x + (view->decorated ? WYN_FRAME_BORDER : 0)),
             (int16_t)(view->y + (view->decorated ? WYN_FRAME_TOP_H : 0)),
             (uint16_t)cw, (uint16_t)ch
         );
+        wyn_deco_update(view);
     }
-    wyn_deco_update(view);
 }
 
 static void view_move(WynView *view, int x, int y) {
@@ -97,6 +129,7 @@ static void view_toggle_maximize(WynView *view) {
         view_move(view, view->saved_x, view->saved_y);
         view_set_size(view, view->saved_w, view->saved_h);
     } else {
+        if (!view_is_resizable(view)) return;
         view->saved_x = view->x;
         view->saved_y = view->y;
         view->saved_w = view->content_w;
@@ -185,9 +218,8 @@ static WynView *view_at(WynServer *server, double lx, double ly,
 
 static void begin_interactive(WynView *view, WynCursorMode mode, uint32_t edges) {
     WynServer *server = view->server;
-    struct wlr_surface *focused = server->seat->pointer_state.focused_surface;
+    if (mode == WYN_CURSOR_RESIZE && !view_is_resizable(view)) return;
     if (mode == WYN_CURSOR_MOVE || mode == WYN_CURSOR_RESIZE) {
-        (void)focused;
         server->grabbed_view = view;
         server->cursor_mode = mode;
         server->grab_x = server->cursor->x - view->x;
@@ -197,6 +229,8 @@ static void begin_interactive(WynView *view, WynCursorMode mode, uint32_t edges)
         server->grab_geobox.width = view->content_w;
         server->grab_geobox.height = view->content_h;
         server->resize_edges = edges;
+        server->resize_right = view->x + view->content_w;
+        server->resize_bottom = view->y + view->content_h;
     }
 }
 
@@ -216,33 +250,28 @@ static void process_cursor_resize(WynServer *server) {
     int dx = (int)(server->cursor->x - (server->grab_geobox.x + server->grab_x));
     int dy = (int)(server->cursor->y - (server->grab_geobox.y + server->grab_y));
 
-    int nx = server->grab_geobox.x;
-    int ny = server->grab_geobox.y;
     int nw = server->grab_geobox.width;
     int nh = server->grab_geobox.height;
 
     if (server->resize_edges & WLR_EDGE_LEFT) {
-        nx += dx;
         nw -= dx;
     } else if (server->resize_edges & WLR_EDGE_RIGHT) {
         nw += dx;
     }
     if (server->resize_edges & WLR_EDGE_TOP) {
-        ny += dy;
         nh -= dy;
     } else if (server->resize_edges & WLR_EDGE_BOTTOM) {
         nh += dy;
     }
 
-    if (nw < 80) {
-        if (server->resize_edges & WLR_EDGE_LEFT) nx -= (80 - nw);
-        nw = 80;
+    clamp_view_size(view, &nw, &nh);
+    if (view->kind == WYN_VIEW_XWAYLAND) {
+        int nx = (server->resize_edges & WLR_EDGE_LEFT)
+               ? (server->resize_right - nw) : server->grab_geobox.x;
+        int ny = (server->resize_edges & WLR_EDGE_TOP)
+               ? (server->resize_bottom - nh) : server->grab_geobox.y;
+        view_move(view, nx, ny);
     }
-    if (nh < 40) {
-        if (server->resize_edges & WLR_EDGE_TOP) ny -= (40 - nh);
-        nh = 40;
-    }
-    view_move(view, nx, ny);
     view_set_size(view, nw, nh);
 }
 
@@ -261,7 +290,11 @@ static void process_cursor_motion(WynServer *server, uint32_t time) {
     WynDecoHit hit = WYN_HIT_NONE;
     WynView *view = view_at(server, server->cursor->x, server->cursor->y, &surface, &sx, &sy, &hit);
     if (!view || hit != WYN_HIT_CLIENT) {
-        wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, wyn_deco_hit_to_cursor(hit));
+        const char *cursor_name = wyn_deco_hit_to_cursor(hit);
+        if (view && wyn_deco_hit_to_edges(hit) != WLR_EDGE_NONE && !view_is_resizable(view)) {
+            cursor_name = "default";
+        }
+        wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, cursor_name);
         wlr_seat_pointer_clear_focus(server->seat);
         return;
     }
@@ -650,6 +683,16 @@ static void xdg_commit(struct wl_listener *listener, void *data) {
     struct wlr_box geo = view->xdg_toplevel->base->geometry;
     if (geo.width > 0 && geo.height > 0 &&
         (geo.width != view->content_w || geo.height != view->content_h)) {
+        WynServer *server = view->server;
+        if (server->cursor_mode == WYN_CURSOR_RESIZE && server->grabbed_view == view) {
+            int nx = (server->resize_edges & WLR_EDGE_LEFT)
+                   ? (server->resize_right - geo.width) : view->x;
+            int ny = (server->resize_edges & WLR_EDGE_TOP)
+                   ? (server->resize_bottom - geo.height) : view->y;
+            if (nx != view->x || ny != view->y) {
+                view_move(view, nx, ny);
+            }
+        }
         view->content_w = geo.width;
         view->content_h = geo.height;
         wyn_deco_update(view);

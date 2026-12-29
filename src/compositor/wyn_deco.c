@@ -268,7 +268,7 @@ void wyn_deco_create(WynView *view) {
 }
 
 void wyn_deco_update(WynView *view) {
-    if (!view->decorated || !view->deco_top) return;
+    if (!view->decorated || !view->deco_top || !view->mapped) return;
     int cw = view->content_w > 0 ? view->content_w : 100;
     int ch = view->content_h > 0 ? view->content_h : 60;
     int total_w = cw + 2 * WYN_FRAME_BORDER;

@@ -162,6 +162,8 @@ struct WynServer {
     double          grab_x, grab_y;
     struct wlr_box  grab_geobox;
     uint32_t        resize_edges;
+    int             resize_right;
+    int             resize_bottom;
 
     /* For double-click on Win3.1 system menu box (close window). */
     uint32_t        last_sysmenu_time;
