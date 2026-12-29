@@ -1,0 +1,29 @@
+--- pmwprocs.c
++++ pmwprocs.c
+@@ -53,7 +53,7 @@
+         if (GetWindow(hwndT, GW_OWNER))
+     	  continue;
+ 
+-      	pGroup = (PGROUP)GetWindowWord(hwndT, GWW_PGROUP);
++      	pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+         for (pItem = pGroup->pItems; pItem; pItem = pItem->pNext)
+ 	    {
+ 	    if (pItem->hLastRun == hInst)
+@@ -94,7 +94,7 @@
+         if (GetWindow(hwndGroup, GW_OWNER))
+ 	    continue;
+ 
+-        pGroup = (PGROUP)GetWindowWord(hwndGroup, GWW_PGROUP);
++        pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+         
+         lpgd = LockGroup(hwndGroup);
+         if (!lpgd)
+@@ -173,7 +173,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-LONG FAR PASCAL ProgmanWndProc(register HWND hWnd, WORD wMsg, register HWND wParam, LONG lParam)
++LONG FAR PASCAL ProgmanWndProc(register HWND hWnd, WORD wMsg, register HWND wParam, LPARAM lParam)
+ {
+   VOID (FAR PASCAL *lpfnRegisterPenApp)(WORD, BOOL);
+ 

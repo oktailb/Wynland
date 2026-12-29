@@ -8,6 +8,24 @@
  	}
  }
  #else
+@@ -159,7 +158,7 @@
+       return;
+     }
+ 
+-  lpgd = (LPGROUPDEF)MAKELONG(0, HIWORD(lpw));
++  lpgd = (LPGROUPDEF)((uintptr_t)lpw & ~(uintptr_t)0xFFFFUL);
+   CheckRange("group name", &lpgd->pName, 0, lp, *lpw, cb, PTR(lpgd->pName));
+ 
+   for (i=0; i<lpgd->cItems; i++)
+@@ -262,7 +261,7 @@
+     WORD cbSeg;
+     WORD cb;
+ 
+-    cbSeg = LOWORD(GlobalSize(HIWORD(lpgd)));
++    return lpgd->cbGroup;
+ 
+     lptag = (LPTAG)((LPSTR)lpgd+lpgd->cbGroup);
+ 
 @@ -276,7 +275,7 @@
  	  {
  	    if (lptag->wID == ID_LASTTAG)
@@ -17,6 +35,145 @@
  	  }
        }
      return lpgd->cbGroup;
+@@ -293,12 +292,12 @@
+ WORD NEAR PASCAL AddUpGroupFile(LPGROUPDEF lpgd)
+ 
+ {
+-  LPINT 	lpW;
++  WORD  *lpW;
+   register WORD wSum = 0;
+   register WORD cbFile;
+ 
+   cbFile = SizeofGroup(lpgd);
+-  for (lpW=(LPINT)lpgd, cbFile >>= 1; cbFile; cbFile--, lpW++)
++  for (lpW=(WORD *)lpgd, cbFile >>= 1; cbFile; cbFile--, lpW++)
+       wSum += *lpW;
+ 
+   return(wSum);
+@@ -327,11 +326,11 @@
+   wLockError = 0;   // No errors.
+ 
+   /* Find the handle and try to lock it. */
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup, GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   CheckBeforeLock(pGroup->hGroup);
+   lpgd = (LPGROUPDEF)GlobalLock(pGroup->hGroup);
+ 
+-  if (HIWORD(lpgd))
++  if (lpgd && lpgd->dwMagic == GROUP_MAGIC)
+       return lpgd;	// group still in memory
+ 
+   NukeIconBitmap(pGroup);	// invalidate the bitmap
+@@ -449,7 +448,7 @@
+ 
+ void FAR PASCAL UnlockGroup(register HWND hwndGroup)
+ {
+-  GlobalUnlock(((PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP))->hGroup);
++  GlobalUnlock(((PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP))->hGroup);
+ }
+ 
+ /*--------------------------------------------------------------------------*/
+@@ -464,7 +463,7 @@
+ 
+   lpgd = LockGroup(pGroup->hwnd);
+ 
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return((LPITEMDEF)NULL);
+ 
+   return ITEM(lpgd,pItem->iItem);
+@@ -489,14 +488,14 @@
+   HANDLE hRet;
+ 
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   if (fKeep)
+     {
+ #ifdef DEBUGLOCKS
+       DBG(("Group being made non-discardable.\n\r"));
+ #endif
+ 
+-      if (HIWORD(LockGroup(hwndGroup)))
++      if (LockGroup(hwndGroup))
+ 	  UnlockGroup(hwndGroup);	// it is still in memory
+       else
+ 	  return NULL;			// failure
+@@ -542,7 +541,7 @@
+   WORD		status = 0;
+   DWORD		dwOldSize;
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+ 
+   if (IsReadOnly(pGroup->szPath))
+     {
+@@ -551,7 +550,7 @@
+     }
+ 
+   lpgd = (LPGROUPDEF)GlobalLock(pGroup->hGroup);
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return FALSE;
+ 
+ #ifdef PARANOID
+@@ -695,7 +694,7 @@
+ 
+   CheckNonDiscard(hGroup);
+ 
+-  lpgd = MAKELP(hGroup, 0);
++  lpgd = (LPGROUPDEF)GlobalLock(hGroup);
+ 
+   // look for open slots
+ 
+@@ -764,16 +763,16 @@
+   LPGROUPDEF lpgd;
+   WORD	     cb;
+ 
+-  lpgd = MAKELP(HIWORD(lpThing), 0);
++  lpgd = (LPGROUPDEF)((uintptr_t)lpThing & ~(uintptr_t)0xFFFFUL);
+ 
+-  iThing = *(LPINT)lpThing;
++  iThing = *(WORD *)lpThing;
+ 
+   if (!iThing)
+        return;
+ 
+-  *(LPINT)lpThing = 0;
++  *(WORD *)lpThing = 0;
+ 
+-  lp1 = MAKELP(HIWORD(lpgd), iThing);
++  lp1 = (LPSTR)((uintptr_t)lpgd + (uintptr_t)(WORD)iThing);
+ 
+   /* If its a string we're removing, the caller can pass 0 as the length
+    * and have it calculated!!!
+@@ -830,7 +829,7 @@
+   if (!cbStuff)
+       cbStuff = 1+lstrlen(lpStuff);
+ 
+-  lpgd = MAKELP(hGroup, 0);
++  lpgd = (LPGROUPDEF)GlobalLock(hGroup);
+   cb = SizeofGroup(lpgd);
+ 
+   // 64k limit!
+@@ -860,7 +859,7 @@
+ 
+   lpgd->cbGroup += cbStuff;
+ 
+-  lpT = (LPSTR)MAKELONG(offset,HIWORD(lpgd));
++  lpT = (LPSTR)((uintptr_t)lpgd + (uintptr_t)(WORD)offset);
+   if (lpStuff)
+       lmemmove(lpT,lpStuff,cbStuff);
+   else {
+@@ -889,7 +888,7 @@
+     WORD cbSeg;
+     WORD cb;
+ 
+-    cbSeg = LOWORD(GlobalSize(HIWORD(lpgd)));
++    return NULL;
+ 
+     lptag = (LPTAG)((LPSTR)lpgd + lpgd->cbGroup);
+ 
 @@ -910,7 +909,7 @@
  	    if (lptag->wID == ID_LASTTAG)
  		return NULL;
@@ -26,6 +183,35 @@
  	  }
        }
      return NULL;
+@@ -955,7 +954,7 @@
+     LPSTR lpend;
+     LPGROUPDEF lpgd;
+ 
+-    lpgd = MAKELP(hGroup, 0);
++    lpgd = (LPGROUPDEF)GlobalLock(hGroup);
+ 
+     lptag = FindTag(lpgd,item,id);
+ 
+@@ -1003,7 +1002,7 @@
+ 
+     DeleteTag(h,item,id);    // remove the old version of the tag, if any
+ 
+-    lpgd = MAKELP(h, 0);
++    lpgd = (LPGROUPDEF)GlobalLock(h);
+ 
+     lptag = FindTag(lpgd,0xFFFF,ID_LASTTAG);
+ 
+@@ -1035,8 +1034,8 @@
+     if (!GlobalReAlloc(h,(DWORD)cbNew,GMEM_MOVEABLE))
+ 	return 0;
+ 
+-    lpgd = MAKELP(h, 0);
+-    lptag = MAKELP(h, LOWORD(lptag));
++    lpgd = (LPGROUPDEF)GlobalLock(h);
++    lptag = (LPTAG)((uintptr_t)lpgd + (uintptr_t)LOWORD(lptag));
+ 
+     if (fAddFirst) {
+ 	// add the first tag
 @@ -1044,7 +1043,7 @@
  	lptag->wItem = 0xFFFF;
  	*(LONG FAR *)lptag->rgb = TAG_MAGIC;
@@ -44,3 +230,216 @@
  
      // add the end tag
  
+@@ -1109,7 +1108,7 @@
+     else if (lptag->cb == sizeof(TAG)-sizeof(lptag->rgb)+1)
+ 	wT = lptag->rgb[0];
+     else if (lptag->cb == sizeof(TAG)-sizeof(lptag->rgb)+2)
+-	wT = *(LPINT)lptag->rgb;
++	wT = *(WORD *)lptag->rgb;
+     UnlockGroup(pGroup->hwnd);
+ 
+     return wT;
+@@ -1329,14 +1328,14 @@
+   PITEM 	*ppItem;
+ 
+   lpgd = LockGroup(hwndGroup);
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return NULL;
+ 
+   pItem = (PITEM)LocalAlloc(LPTR,sizeof(ITEM));
+   if (!pItem)
+       return NULL;
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+ 
+   NukeIconBitmap(pGroup);
+ 
+@@ -1501,7 +1500,7 @@
+      */
+     *lp3 = 0;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwndGroup, GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+ 
+     if (!GroupCheck(pGroup))
+       {
+@@ -1563,7 +1562,7 @@
+   }
+ #endif
+ 
+-    lpgd = MAKELP(pGroup->hGroup, 0);
++    lpgd = (LPGROUPDEF)GlobalLock(pGroup->hGroup);
+ 
+     offset = AddThing(pGroup->hGroup, NULL, sizeof(ITEMDEF));
+     if (!offset)
+@@ -1702,7 +1701,7 @@
+   }
+ 
+   lpgd = LockGroup(pGroup->hwnd);
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return;
+ 
+   NukeIconBitmap(pGroup);
+@@ -1758,7 +1757,7 @@
+ #endif
+ 
+   lpgd = LockGroup(hwndGroup);
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return;
+ 
+   /* Create the items in reverse Z-Order. */
+@@ -1807,7 +1806,7 @@
+   DWORD 	dwT;
+   WORD		wFormat;
+   char          szTemp[MAXITEMPATHLEN+1];
+-  char          szTemp2[40];    // Big enough to hold display driver name.
++  char          szTemp2[40] = "";    // Big enough to hold display driver name.
+ 
+   // make the group moveable instead of discardable so that
+   // our reallocs have a better chance of succeeding.
+@@ -1815,10 +1814,10 @@
+   if (!KeepGroupAround(hwndGroup, TRUE))
+       return;	// failure!
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   hGroup = pGroup->hGroup;
+ 
+-  lpgd = MAKELP(hGroup, 0);
++  lpgd = (LPGROUPDEF)GlobalLock(hGroup);
+ 
+ #ifdef PARANOID
+   VerifyGroup(lpgd);
+@@ -1962,7 +1961,7 @@
+   MSG msg;             // Peek a message.
+   PGROUP pGroup;       // The group.
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwnd, GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwnd, GWW_PGROUP);
+ 
+   // Handle Startup group in icon position order - not Z-order.
+   lpgd = LockGroup(hwnd);
+@@ -2095,7 +2094,7 @@
+ 
+         
+         }
+-
++    return TRUE;
+     }
+ 
+ /*--------------------------------------------------------------------------*/
+@@ -2179,14 +2178,14 @@
+   mdics.szClass = szGroupClass;
+   mdics.style = WM_VSCROLL|WM_HSCROLL;
+   mdics.x = mdics.y = mdics.cx = mdics.cy = CW_USEDEFAULT;
+-  mdics.lParam = MAKELONG(pGroup,0);
++  mdics.lParam = (LPARAM)pGroup;
+ 
+   // REVIEW HACK - Set the auto arranging flag to stop the group being
+   // loaded by ArrangingIcons doing a LockGroup  and then producing
+   // an error if something goes wrong. We're going to do a lock
+   // later on anyway and we don't want two error messages.
+   bAutoArranging = TRUE;
+-  pGroup->hwnd = (HWND)SendMessage(hwndMDIClient, WM_MDICREATE, 0, (DWORD)(LPSTR)&mdics);
++  pGroup->hwnd = (HWND)SendMessage(hwndMDIClient, WM_MDICREATE, 0, (LPARAM)(LPSTR)&mdics);
+   bAutoArranging = FALSE;
+ 
+   if (!pGroup->hwnd)
+@@ -2279,7 +2278,7 @@
+     PGROUP pGroup, *ppGroup;
+     PITEM pItem, pItemNext;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd, GWW_PGROUP);
+     // DBG(("PM.UGW: Unloading group %s\n\r", (LPSTR) pGroup->szPath));
+     // Destroy the window.
+     SendMessage(hwndMDIClient,WM_MDIDESTROY,hwnd,0L);
+@@ -2375,7 +2374,7 @@
+       if (GetWindow(hwndT, GW_OWNER))
+ 	  continue;
+ 
+-      pGroup = (PGROUP)GetWindowWord(hwndT, GWW_PGROUP);
++      pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+       if (!lstrcmpi(pPath, pGroup->szPath))
+         {
+ 	  return(TRUE);
+@@ -2454,7 +2453,7 @@
+       goto Exit;
+   }
+ 
+-  lpgd = MAKELP(hT, 0);
++  lpgd = (LPGROUPDEF)GlobalLock(hT);
+ 
+   lpgd->dwMagic = GROUP_MAGIC;
+   lpgd->wCheckSum = 0;		  /* adjusted later... */
+@@ -2546,7 +2545,7 @@
+ void FAR PASCAL DeleteGroup(HWND hwndGroup)
+ 
+ {
+-  register PGROUP   pGroup = (PGROUP)GetWindowWord(hwndGroup, GWW_PGROUP);
++  register PGROUP   pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   PGROUP	    *ppGroup;
+   PITEM 	    pItem;
+   char		    szT[10];
+@@ -2618,17 +2617,17 @@
+ 
+   SetWindowText(hwndGroup,lpName);
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   hGroup = pGroup->hGroup;
+-  lpgd = MAKELP(hGroup, 0);
++  lpgd = (LPGROUPDEF)GlobalLock(hGroup);
+ 
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return;
+ 
+   DeleteThing(&lpgd->pName,0);  /* Remove the old name. */
+ 
+   /* Insert the new one. */
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   lpgd->pName = AddThing(pGroup->hGroup,lpName,0);
+ 
+   KeepGroupAround(hwndGroup, FALSE);
+@@ -2657,7 +2656,7 @@
+   WINDOWPLACEMENT wp;
+ 
+   lpgd = LockGroup(hwndGroup);
+-  if (!HIWORD(lpgd))
++  if (!lpgd)
+       return;
+ 
+   // lpgd->nCmdShow = GetInternalWindowPos(hwndGroup, (LPRECT)&lpgd->rcNormal, (LPPOINT)&lpgd->ptMin);
+@@ -2668,7 +2667,7 @@
+   lpgd->rcNormal = wp.rcNormalPosition;
+   lpgd->ptMin    = wp.ptMinPosition;
+ 
+-  pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++  pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+   NukeIconBitmap(pGroup);	// invalidate the bitmap
+ 
+   for (pItem=pGroup->pItems; pItem; pItem=pItem->pNext)
+@@ -2744,7 +2743,7 @@
+       if (GetWindow(hwndGroup, GW_OWNER))
+ 	  continue;
+ 
+-      pGroup = (PGROUP)GetWindowWord(hwndGroup, GWW_PGROUP);
++      pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+ 
+       if (!pGroup->szPath || !*pGroup->szPath)
+ 	{
+@@ -2756,7 +2755,7 @@
+ 	      continue;
+ 
+ 	  lpgd = LockGroup(hwndGroup);
+-	  if (!HIWORD(lpgd))
++	  if (!lpgd)
+ 	      continue;
+ 
+ 	  lstrcpy(szT, PTR(lpgd->pName));

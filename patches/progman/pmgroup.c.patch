@@ -34,6 +34,123 @@
  }
  
  void NEAR PASCAL PaintGroup(register HWND hwnd)
+@@ -222,7 +213,7 @@
+     ProfStart();
+ #endif
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     hdc = BeginPaint(hwnd,&ps);
+ 
+@@ -580,7 +571,7 @@
+     PGROUP pGroup;
+     PITEM pItem;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     pItem = ItemHitTest(pGroup,pt);
+     if (!pItem)
+@@ -602,7 +593,7 @@
+     PGROUP pGroup;
+     PITEM pItem;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+     pItem = pGroup->pItems;
+ 
+     if (!pItem || hwndDrag != hwnd)
+@@ -680,7 +671,7 @@
+     // Stop re-entrance of this routine.
+     bNoScrollCalc = TRUE;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     if (!pGroup->pItems)
+       {
+@@ -844,7 +835,7 @@
+ 	ScrollGroup(pGroup, xMove, yMove,TRUE);
+ }
+ 
+-BOOL FAR PASCAL CheckHotKey(WORD wParam, LONG lParam)
++BOOL FAR PASCAL CheckHotKey(WORD wParam, LPARAM lParam)
+ {
+     HWND hwndT;
+     PGROUP pGroup;
+@@ -890,7 +881,7 @@
+ 	if (GetWindow(hwndT,GW_OWNER))
+ 	    continue;
+ 
+-	pGroup = (PGROUP)GetWindowWord(hwndT,GWW_PGROUP);
++	pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+ 
+ 	for (pItem = pGroup->pItems; pItem; pItem = pItem->pNext)
+ 	  {
+@@ -919,7 +910,7 @@
+     PGROUP	pGroup;
+     PITEM	pItem, pItemNext;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     if (!pGroup->pItems)
+ 	return;
+@@ -989,7 +980,7 @@
+     PGROUP pGroup;
+     PITEM pItem, pItemLast;
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     if (!pGroup->pItems)
+ 	return;
+@@ -1018,7 +1009,7 @@
+     UnlockGroup(hwnd);
+ }
+ 
+-void NEAR PASCAL ScrollMessage(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam)
++void NEAR PASCAL ScrollMessage(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+     int 	wMin;
+     int 	wMax;
+@@ -1111,7 +1102,7 @@
+ 	xMove = wPos - wNewPos;
+       }
+ 
+-    ScrollGroup((PGROUP)GetWindowWord(hwnd,GWW_PGROUP),xMove,yMove,FALSE);
++    ScrollGroup((PGROUP)GetWindowLong(hwnd,GWW_PGROUP),xMove,yMove,FALSE);
+ }
+ 
+ void NEAR PASCAL OfficialRect(HWND hwnd, LPRECT lprc, int x, int y, 
+@@ -1423,7 +1414,7 @@
+        * point.
+        */
+       fOk = DuplicateItem(pGroup,pItem,
+-		  (PGROUP)GetWindowWord(hWnd,GWW_PGROUP),lppt) != NULL;
++		  (PGROUP)GetWindowLong(hWnd, GWW_PGROUP),lppt) != NULL;
+       
+       
+       // Re-Arrange items within the destination group.
+@@ -1512,7 +1503,7 @@
+     HWND hwnd,
+     WORD wMsg,
+     WORD wParam,
+-    LONG lParam)
++    LPARAM lParam)
+ {
+     switch (wMsg)
+       {
+@@ -1521,7 +1512,7 @@
+ 	LPMDICREATESTRUCT lpmdics;
+ 
+ 	lpmdics = (LPMDICREATESTRUCT)(((LPCREATESTRUCT)lParam)->lpCreateParams);
+-	SetWindowWord(hwnd, GWW_PGROUP, LOWORD(lpmdics->lParam));
++	SetWindowLong(hwnd, GWW_PGROUP, (LONG)(uintptr_t)lpmdics->lParam);
+ 	DragAcceptFiles(hwnd,TRUE);
+         SetFocus(hwnd);
+ 	break;
 @@ -1532,11 +1523,11 @@
  	break;
  
@@ -48,12 +165,50 @@
              && !fNoFileMenu && wEditLevel<2)
  	  {
  	    SetRect(&rcDrag,0,0,0,0);
-@@ -1557,7 +1548,7 @@
+@@ -1556,8 +1547,8 @@
+ 	break;
  
      case WM_LBUTTONDBLCLK:
- 	if (ItemHitTest((PGROUP)GetWindowWord(hwnd,GWW_PGROUP),
+-	if (ItemHitTest((PGROUP)GetWindowWord(hwnd,GWW_PGROUP),
 -			MAKEPOINT(lParam)))
++	if (ItemHitTest((PGROUP)GetWindowLong(hwnd,GWW_PGROUP),
 +			(POINT){MAKEPOINT(lParam).x,MAKEPOINT(lParam).y}))
  	  {
  	    if (GetKeyState(VK_MENU) < 0)
                {
+@@ -1673,7 +1664,7 @@
+       {
+         PGROUP pGroup;
+ 
+-        pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++        pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+         if (pGroup->fRO)
+             {
+@@ -1697,7 +1688,7 @@
+ 
+     case WM_NCACTIVATE:
+       {
+-	PGROUP pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++	PGROUP pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 	InvalidateRect(hwnd,&pGroup->pItems->rcTitle,TRUE);
+ 	goto DefProc;
+       }
+@@ -1727,7 +1718,7 @@
+ 	  }
+ 	else if (!wParam)
+ 	    /* Update pCurrentGroup to the node being activated. */
+-	    pCurrentGroup = (PGROUP)GetWindowWord((HWND)LOWORD(lParam), GWW_PGROUP);
++	    pCurrentGroup = (PGROUP)GetWindowLong((HWND)LOWORD(lParam), GWW_PGROUP);
+ 	else
+ 	    SetFocus(hwnd);
+ 
+@@ -1776,7 +1767,7 @@
+     DBG(("PM.AI: Arranging %x\n\r", hwnd));
+ #endif
+ 
+-    pGroup = (PGROUP)GetWindowWord(hwnd,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwnd,GWW_PGROUP);
+ 
+     if (!pGroup)
+ 	return;

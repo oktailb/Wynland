@@ -9,3 +9,12 @@
  
  #define CBCUSTFILTER 40         // Max size of custom filter.
  
+@@ -126,7 +126,7 @@
+         if (GetWindow(hwndT, GW_OWNER))
+     	  continue;
+ 
+-      	pGroup = (PGROUP)GetWindowWord(hwndT, GWW_PGROUP);
++      	pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+         for (pItem = pGroup->pItems; pItem; pItem = pItem->pNext)
+ 	    {
+ 	    pItem->hLastRun = 0;

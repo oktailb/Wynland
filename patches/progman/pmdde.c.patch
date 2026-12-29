@@ -1,0 +1,29 @@
+--- pmdde.c
++++ pmdde.c
+@@ -908,7 +908,7 @@
+ 
+ 		      /* we found the group.  Unload and reload it.
+ 		       */
+-		      pGroup = (PGROUP)GetWindowWord(hwndT,GWW_PGROUP);
++		      pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+ 		      lstrcpy(szT,pGroup->szPath);
+ 		      idGroup = pGroup->wIndex;
+ 		      UnloadGroupWindow(hwndT);
+@@ -1094,7 +1094,7 @@
+         if (GetWindow(hwndT, GW_OWNER))
+     	  continue;
+ 
+-      	pGroup = (PGROUP)GetWindowWord(hwndT, GWW_PGROUP);
++      	pGroup = (PGROUP)GetWindowLong(hwndT, GWW_PGROUP);
+ 
+ 	for (pItem = pGroup->pItems; pItem; pItem = pItem->pNext)
+ 	  {
+@@ -1310,7 +1310,7 @@
+     return;
+ 
+ FoundGroup:
+-    pGroup = (PGROUP)GetWindowWord(hwndGroup,GWW_PGROUP);
++    pGroup = (PGROUP)GetWindowLong(hwndGroup, GWW_PGROUP);
+ 
+     cb = 2 * sizeof(WORD) + 2;
+     hT = GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE, cb);

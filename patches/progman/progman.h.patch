@@ -1,11 +1,28 @@
 --- progman.h
 +++ progman.h
-@@ -255,13 +255,13 @@
+@@ -100,12 +100,12 @@
+  * PTR(k) is obviously wrong as it will use either SS or DS for its segment,
+  * depending on the storage class of k.
+  */
+-#define PTR(wd) ((LPSTR)MAKELONG((wd),HIWORD((LPSTR)&wd)))
++#define PTR(wd) ((LPSTR)(((uintptr_t)&(wd) & ~(uintptr_t)0xFFFFUL) + (uintptr_t)(WORD)(wd)))
+ 
+ /* PTR2 is used for those cases where a variable already contains an offset
+  * (The "case that doesn't work", above)
+  */
+-#define PTR2(lp,offset) ((LPSTR)MAKELONG(offset,HIWORD(lp)))
++#define PTR2(lp,offset) ((LPSTR)(((uintptr_t)(lp) & ~(uintptr_t)0xFFFFUL) + (uintptr_t)(WORD)(offset)))
+ 
+ /* this macro is used to retrieve the i-th item in the group segment.  Note
+  * that this pointer will NOT be NULL for an unused slot.
+@@ -254,14 +254,14 @@
+ 
  BOOL  FAR PASCAL RegisterHotKey(HANDLE);
  
- LONG  FAR PASCAL GroupWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG  FAR PASCAL GroupWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
 -LONG  FAR PASCAL ProgmanWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
-+LONG  FAR PASCAL ProgmanWndProc(HWND hWnd, WORD wMsg, HWND wParam, LONG lParam);
++LONG  FAR PASCAL GroupWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG  FAR PASCAL ProgmanWndProc(HWND hWnd, WORD wMsg, HWND wParam, LPARAM lParam);
  
  WORD  FAR PASCAL MyDialogBox(WORD idDialog, HWND hwndOwner, FARPROC lpfnDlg);
  

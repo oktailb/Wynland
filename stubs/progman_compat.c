@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,7 +37,15 @@ DWORD FileTime(int fh) {
 
 int IsReadOnly(LPSTR path) {
     if (!path) return 0;
-    return (access(path, W_OK) != 0) ? 1 : 0;
+    char buf[512];
+    snprintf(buf, sizeof(buf), "%s", path);
+    for (char *p = buf; *p; ++p) if (*p == '\\') *p = '/';
+    if (access(buf, W_OK) == 0) return 0;
+    char *base = strrchr(buf, '/');
+    if (base) {
+        for (char *p = base + 1; *p; ++p) *p = (char)tolower((unsigned char)*p);
+    }
+    return (access(buf, W_OK) != 0) ? 1 : 0;
 }
 
 int GetDOSErrorCode(void) { return g_dos_err; }
