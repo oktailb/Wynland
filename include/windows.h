@@ -307,6 +307,41 @@ typedef struct tagLOGFONT {
     BYTE lfPitchAndFamily;
     CHAR lfFaceName[32];
 } LOGFONT, *PLOGFONT, *LPLOGFONT;
+
+typedef struct tagOUTLINETEXTMETRIC {
+    UINT       otmSize;
+    TEXTMETRIC otmTextMetrics;
+    BYTE       otmFiller;
+    BYTE       otmPanoseNumber[10];
+    UINT       otmfsSelection;
+    UINT       otmfsType;
+    int        otmsCharSlopeRise;
+    int        otmsCharSlopeRun;
+    int        otmItalicAngle;
+    UINT       otmEMSquare;
+    int        otmAscent;
+    int        otmDescent;
+    UINT       otmLineGap;
+    UINT       otmsCapEmHeight;
+    UINT       otmsXHeight;
+    RECT       otmrcFontBox;
+    int        otmMacAscent;
+    int        otmMacDescent;
+    UINT       otmMacLineGap;
+    UINT       otmusMinimumPPEM;
+    POINT      otmptSubscriptSize;
+    POINT      otmptSubscriptOffset;
+    POINT      otmptSuperscriptSize;
+    POINT      otmptSuperscriptOffset;
+    UINT       otmsStrikeoutSize;
+    int        otmsStrikeoutPosition;
+    int        otmsUnderscorePosition;
+    int        otmsUnderscoreSize;
+    PSTR       otmpFamilyName;
+    PSTR       otmpFaceName;
+    PSTR       otmpStyleName;
+    PSTR       otmpFullName;
+} OUTLINETEXTMETRIC, *POUTLINETEXTMETRIC, *LPOUTLINETEXTMETRIC;
 #endif /* !RC_INVOKED */
 
 #define BI_RGB        0UL
@@ -696,6 +731,14 @@ typedef struct tagLOGFONT {
 #define HWND_TOPMOST       ((HWND)0xFFFF)
 #define HWND_NOTOPMOST     ((HWND)0xFFFE)
 
+#define MDITILE_VERTICAL   0x0000
+#define MDITILE_HORIZONTAL 0x0001
+#define DLGWINDOWEXTRA     30
+
+#define ETO_GRAYED         0x0001
+#define ETO_OPAQUE         0x0002
+#define ETO_CLIPPED        0x0004
+
 /* System commands. */
 #define SC_SIZE       0xF000
 #define SC_MOVE       0xF010
@@ -829,6 +872,7 @@ typedef struct tagLOGFONT {
 #define SM_CYKANJIWINDOW 18
 #define SM_MOUSEPRESENT  19
 #define SM_SWAPBUTTON    23
+#define SM_PENWINDOWS    41
 
 /* System colors. */
 #define COLOR_SCROLLBAR       0
@@ -1158,6 +1202,8 @@ int     FillRect(HDC hDC, const RECT *lprc, HBRUSH hbr);
 int     FrameRect(HDC hDC, const RECT *lprc, HBRUSH hbr);
 BOOL    InvertRect(HDC hDC, const RECT *lprc);
 BOOL    TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString);
+BOOL    ExtTextOut(HDC hdc, int X, int Y, UINT fuOptions, const RECT *lprc,
+                   LPCSTR lpString, UINT cbCount, const INT *lpDx);
 int     DrawText(HDC hDC, LPCSTR lpString, int nCount, LPRECT lpRect, UINT uFormat);
 COLORREF SetTextColor(HDC hdc, COLORREF crColor);
 COLORREF SetBkColor(HDC hdc, COLORREF crColor);

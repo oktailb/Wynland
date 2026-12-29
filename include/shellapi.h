@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-int ShellAbout(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon);
+int ShellAbout(HWND hWnd, LPSTR szApp, LPSTR szOtherStuff, HICON hIcon);
 
 #ifdef __cplusplus
 }

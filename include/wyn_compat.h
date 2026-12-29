@@ -65,4 +65,36 @@
 #define min(a, b) (((a) < (b)) ? (a) : (b))
 #endif
 
+/* Legacy SVID/MSVC matherr() support (removed in glibc >= 2.27). */
+#ifndef RC_INVOKED
+#ifndef _EXCEPTION_DEFINED
+#define _EXCEPTION_DEFINED
+struct exception {
+    int    type;
+    char  *name;
+    double arg1;
+    double arg2;
+    double retval;
+};
+#endif
+#ifndef DOMAIN
+#define DOMAIN    1
+#endif
+#ifndef SING
+#define SING      2
+#endif
+#ifndef OVERFLOW
+#define OVERFLOW  3
+#endif
+#ifndef UNDERFLOW
+#define UNDERFLOW 4
+#endif
+#ifndef TLOSS
+#define TLOSS     5
+#endif
+#ifndef PLOSS
+#define PLOSS     6
+#endif
+#endif /* !RC_INVOKED */
+
 #endif /* WYN_COMPAT_H */
