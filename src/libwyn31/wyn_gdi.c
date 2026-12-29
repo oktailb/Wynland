@@ -1194,21 +1194,110 @@ int DrawText(HDC hDC, LPCSTR lpString, int nCount, LPRECT lpRect, UINT uFormat) 
     buf[len] = '\0';
 
     cairo_font_extents_t fe;
-    cairo_text_extents_t te;
     cairo_font_extents(dc->cr, &fe);
-    cairo_text_extents(dc->cr, buf, &te);
+    int line_h = (int)ceil(fe.height);
+    if (line_h < 1) line_h = 12;
 
-    int x = lpRect->left;
-    int y = lpRect->top;
     int rw = lpRect->right - lpRect->left;
     int rh = lpRect->bottom - lpRect->top;
-    if (uFormat & DT_CENTER)  x = lpRect->left + (rw - (int)te.x_advance) / 2;
-    else if (uFormat & DT_RIGHT) x = lpRect->right - (int)te.x_advance;
-    if (uFormat & DT_VCENTER) y = lpRect->top + (rh - (int)fe.height) / 2;
-    else if (uFormat & DT_BOTTOM) y = lpRect->bottom - (int)fe.height;
 
-    TextOut(hDC, x, y, buf, len);
-    return (int)fe.height;
+    /* Split into wrapped lines (respecting DT_SINGLELINE, explicit \n, and DT_WORDBREAK). */
+    char lines[32][256];
+    int line_w[32];
+    int nlines = 0;
+    int max_w = 0;
+
+    if (uFormat & DT_SINGLELINE) {
+        snprintf(lines[0], sizeof(lines[0]), "%.255s", buf);
+        for (char *p = lines[0]; *p; ++p) if (*p == '\r' || *p == '\n') *p = ' ';
+        cairo_text_extents_t te;
+        cairo_text_extents(dc->cr, lines[0], &te);
+        line_w[0] = (int)ceil(te.x_advance);
+        max_w = line_w[0];
+        nlines = 1;
+    } else {
+        const char *p = buf;
+        while (*p && nlines < 32) {
+            if (*p == '\r') { p++; continue; }
+            if (*p == '\n') {
+                lines[nlines][0] = '\0';
+                line_w[nlines] = 0;
+                nlines++;
+                p++;
+                continue;
+            }
+            const char *nl = strchr(p, '\n');
+            int seg_len = nl ? (int)(nl - p) : (int)strlen(p);
+            while (seg_len > 0 && p[seg_len - 1] == '\r') seg_len--;
+            if (seg_len > 255) seg_len = 255;
+
+            if ((uFormat & DT_WORDBREAK) && rw > 8) {
+                /* Greedy word wrap within rw pixels. */
+                int used = 0;
+                while (used < seg_len && nlines < 32) {
+                    int fit = seg_len - used;
+                    int last_sp = -1;
+                    int cur_len = 0;
+                    char tmp[256];
+                    for (int k = 1; k <= fit; ++k) {
+                        if (p[used + k - 1] == ' ') last_sp = k - 1;
+                        memcpy(tmp, p + used, (size_t)k);
+                        tmp[k] = '\0';
+                        cairo_text_extents_t te;
+                        cairo_text_extents(dc->cr, tmp, &te);
+                        if ((int)ceil(te.x_advance) > rw && k > 1) {
+                            cur_len = (last_sp > 0) ? last_sp : (k - 1);
+                            break;
+                        }
+                        cur_len = k;
+                    }
+                    if (cur_len < 1) cur_len = 1;
+                    memcpy(lines[nlines], p + used, (size_t)cur_len);
+                    lines[nlines][cur_len] = '\0';
+                    cairo_text_extents_t te;
+                    cairo_text_extents(dc->cr, lines[nlines], &te);
+                    line_w[nlines] = (int)ceil(te.x_advance);
+                    if (line_w[nlines] > max_w) max_w = line_w[nlines];
+                    nlines++;
+                    used += cur_len;
+                    while (used < seg_len && p[used] == ' ') used++;
+                }
+            } else {
+                memcpy(lines[nlines], p, (size_t)seg_len);
+                lines[nlines][seg_len] = '\0';
+                cairo_text_extents_t te;
+                cairo_text_extents(dc->cr, lines[nlines], &te);
+                line_w[nlines] = (int)ceil(te.x_advance);
+                if (line_w[nlines] > max_w) max_w = line_w[nlines];
+                nlines++;
+            }
+            p = nl ? (nl + 1) : (p + strlen(p));
+        }
+        if (nlines == 0) {
+            lines[0][0] = '\0';
+            line_w[0] = 0;
+            nlines = 1;
+        }
+    }
+
+    int total_h = nlines * line_h;
+    if (uFormat & DT_CALCRECT) {
+        lpRect->right = lpRect->left + max_w;
+        lpRect->bottom = lpRect->top + total_h;
+        return total_h;
+    }
+
+    int y0 = lpRect->top;
+    if (uFormat & DT_VCENTER) y0 = lpRect->top + (rh - total_h) / 2;
+    else if (uFormat & DT_BOTTOM) y0 = lpRect->bottom - total_h;
+
+    for (int i = 0; i < nlines; ++i) {
+        int x = lpRect->left;
+        if (uFormat & DT_CENTER) x = lpRect->left + (rw - line_w[i]) / 2;
+        else if (uFormat & DT_RIGHT) x = lpRect->right - line_w[i];
+        TextOut(hDC, x, y0 + i * line_h, lines[i], (int)strlen(lines[i]));
+    }
+    return total_h;
 }
 
 COLORREF SetTextColor(HDC hdc, COLORREF crColor) {
