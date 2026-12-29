@@ -1,0 +1,11 @@
+--- npmisc.c
++++ npmisc.c
+@@ -177,7 +177,7 @@
+ 
+     DestroyWindow(hwndEdit);
+     hwndEdit = hwndT1;
+-    SendMessage(hwndEdit, EM_SETHANDLE, (WORD)hEdit = hT1, 0L);
++    SendMessage(hwndEdit, EM_SETHANDLE, hEdit = hT1, 0L);
+     /* limit text to 16k for safety's sake. */
+     /* added 01-Jul-1987 by davidhab. */
+     PostMessage(hwndEdit, EM_LIMITTEXT, (WORD)CCHNPMAX, 0L);

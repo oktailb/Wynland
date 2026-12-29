@@ -1,0 +1,14 @@
+--- npinit.c
++++ npinit.c
+@@ -181,10 +181,7 @@
+   /* The xchg instruction puts major version in hibyte, minor in lobyte  */
+   /* Used to check if IsDBCSLeadByte is supported.  25 Sep 1991  clarkc  */
+     GetVersion();
+-    _asm {
+-      xchg  ah, al
+-      mov wWinVer, ax
+-      }
++    wWinVer = (WORD)(((GetVersion() & 0xFF) << 8) | ((GetVersion() >> 8) & 0xFF));
+ 
+     /* Go load strings */
+     if (!InitStrings(hInstance))

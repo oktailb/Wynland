@@ -31,9 +31,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd compositor clean
 
-all: winmine taskman calc clock compositor
+all: winmine taskman calc clock notepad clipbrd compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -215,6 +215,102 @@ $(CLOCK_BIN): $(CLOCK_OBJS) $(CLOCK_STUB_O) $(CLOCK_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 clock: $(CLOCK_BIN)
+
+# --- Win3.1 Notepad (original source from build/extracted/) ---
+NOTEPAD_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/notepad
+NOTEPAD_WORK_DIR := $(WORK_DIR)/notepad
+NOTEPAD_SRCS     := notepad.c npdate.c npfile.c npinit.c npmisc.c npprint.c
+NOTEPAD_OBJS     := $(patsubst %.c,$(OBJ_DIR)/notepad_%.o,$(NOTEPAD_SRCS))
+NOTEPAD_STUB_O   := $(OBJ_DIR)/notepad_stub.o
+NOTEPAD_RES_C    := $(GEN_DIR)/notepad_res.c
+NOTEPAD_RES_O    := $(OBJ_DIR)/notepad_res.o
+NOTEPAD_BIN      := $(BIN_DIR)/notepad
+
+$(NOTEPAD_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/notepad/*.patch)
+	@rm -rf $(NOTEPAD_WORK_DIR)
+	@mkdir -p $(NOTEPAD_WORK_DIR)
+	@cp -r $(NOTEPAD_SRC_DIR)/* $(NOTEPAD_WORK_DIR)/
+	@for p in patches/notepad/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(NOTEPAD_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(NOTEPAD_RES_C): $(NOTEPAD_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(NOTEPAD_WORK_DIR)/messages/usa/notepad.rc \
+		-I include -I $(NOTEPAD_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(NOTEPAD_WORK_DIR) -o $@
+
+$(NOTEPAD_RES_O): $(NOTEPAD_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/notepad_%.o: $(NOTEPAD_WORK_DIR)/.patched include/windows.h include/wyn_compat.h include/commdlg.h include/winexp.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(NOTEPAD_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/apps/common \
+		-c $(NOTEPAD_WORK_DIR)/$*.c -o $@
+
+$(NOTEPAD_STUB_O): stubs/notepad_compat.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(NOTEPAD_BIN): $(NOTEPAD_OBJS) $(NOTEPAD_STUB_O) $(NOTEPAD_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+notepad: $(NOTEPAD_BIN)
+
+# --- Win3.1 Clipboard Viewer (original source from build/extracted/) ---
+CLIPBRD_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/clipbrd
+CLIPBRD_WORK_DIR := $(WORK_DIR)/clipbrd
+CLIPBRD_SRCS     := clipbrd.c clipfile.c
+CLIPBRD_OBJS     := $(patsubst %.c,$(OBJ_DIR)/clipbrd_%.o,$(CLIPBRD_SRCS))
+CLIPBRD_STUB_O   := $(OBJ_DIR)/clipbrd_stub.o
+CLIPBRD_RES_C    := $(GEN_DIR)/clipbrd_res.c
+CLIPBRD_RES_O    := $(OBJ_DIR)/clipbrd_res.o
+CLIPBRD_BIN      := $(BIN_DIR)/clipbrd
+
+$(CLIPBRD_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/clipbrd/*.patch)
+	@rm -rf $(CLIPBRD_WORK_DIR)
+	@mkdir -p $(CLIPBRD_WORK_DIR)
+	@cp -r $(CLIPBRD_SRC_DIR)/* $(CLIPBRD_WORK_DIR)/
+	@for p in patches/clipbrd/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CLIPBRD_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(CLIPBRD_RES_C): $(CLIPBRD_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CLIPBRD_WORK_DIR)/messages/usa/clipbrd.rc \
+		-I include -I $(CLIPBRD_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(CLIPBRD_WORK_DIR) -o $@
+
+$(CLIPBRD_RES_O): $(CLIPBRD_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/clipbrd_%.o: $(CLIPBRD_WORK_DIR)/.patched include/windows.h include/wyn_compat.h include/commdlg.h include/winexp.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CLIPBRD_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc \
+		-c $(CLIPBRD_WORK_DIR)/$*.c -o $@
+
+$(CLIPBRD_STUB_O): stubs/clipbrd_compat.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(CLIPBRD_BIN): $(CLIPBRD_OBJS) $(CLIPBRD_STUB_O) $(CLIPBRD_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+clipbrd: $(CLIPBRD_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm
