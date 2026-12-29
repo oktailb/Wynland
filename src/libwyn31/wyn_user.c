@@ -672,19 +672,37 @@ static int mdi_load_rect(WynWindow *mc, int *x, int *y, int *w, int *h) {
     return 0;
 }
 
+static int g_in_mdi_activate = 0;
+
 static void mdi_raise_child(WynWindow *client, WynWindow *mc) {
     if (!client || !mc) return;
+    HWND prev = client->extra[0] ? (HWND)client->extra[0] : 0;
     client->extra[0] = (LONG)mc->hwnd;
-    if (!mc->next_sibling) return; /* already on top (tail) */
-    WynWindow **pp = &client->first_child;
-    while (*pp && *pp != mc) pp = &(*pp)->next_sibling;
-    if (!*pp) return;
-    *pp = mc->next_sibling;
-    mc->next_sibling = NULL;
-    WynWindow *tail = client->first_child;
-    if (!tail) { client->first_child = mc; return; }
-    while (tail->next_sibling) tail = tail->next_sibling;
-    tail->next_sibling = mc;
+    if (mc->next_sibling) {
+        WynWindow **pp = &client->first_child;
+        while (*pp && *pp != mc) pp = &(*pp)->next_sibling;
+        if (*pp) {
+            *pp = mc->next_sibling;
+            mc->next_sibling = NULL;
+            WynWindow *tail = client->first_child;
+            if (!tail) {
+                client->first_child = mc;
+            } else {
+                while (tail->next_sibling) tail = tail->next_sibling;
+                tail->next_sibling = mc;
+            }
+        }
+    }
+    /* Notify both old and new MDI children so apps (progman/winfile) update pCurrentGroup. */
+    if (!g_in_mdi_activate && prev != mc->hwnd) {
+        g_in_mdi_activate = 1;
+        LPARAM act_lp = MAKELONG(mc->hwnd, prev);
+        if (prev && wyn_get_window(prev)) {
+            SendMessage(prev, WM_MDIACTIVATE, FALSE, act_lp);
+        }
+        SendMessage(mc->hwnd, WM_MDIACTIVATE, TRUE, act_lp);
+        g_in_mdi_activate = 0;
+    }
 }
 
 static void mdi_layout_icons(WynWindow *client) {
@@ -712,6 +730,7 @@ static void mdi_toggle_maximize(WynWindow *client, WynWindow *mc) {
     } else {
         if (!(mc->style & WS_MINIMIZE)) mdi_save_rect(mc);
         mc->style &= ~WS_MINIMIZE;
+        mc->iconic = 0;
         mc->style |= WS_MAXIMIZE;
         mc->x = 0; mc->y = 0;
         mc->w = client->w > 4 ? client->w : 320;
@@ -729,12 +748,14 @@ static void mdi_minimize_child(WynWindow *client, WynWindow *mc) {
     if (!(mc->style & (WS_MINIMIZE | WS_MAXIMIZE))) mdi_save_rect(mc);
     mc->style &= ~WS_MAXIMIZE;
     mc->style |= WS_MINIMIZE;
+    mc->iconic = 1;
     mdi_layout_icons(client);
 }
 
 static void mdi_restore_child(WynWindow *client, WynWindow *mc) {
     if (mc->style & WS_MINIMIZE) {
         mc->style &= ~WS_MINIMIZE;
+        mc->iconic = 0;
         int rx = 12, ry = 12, rw = 380, rh = 200;
         mdi_load_rect(mc, &rx, &ry, &rw, &rh);
         mc->x = rx; mc->y = ry; mc->w = rw; mc->h = rh;
@@ -1521,8 +1542,9 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == WM_MDIGETACTIVE) {
             return (LRESULT)(win->extra[0] ? (HWND)win->extra[0] : (win->first_child ? win->first_child->hwnd : 0));
         }
-        if (msg == WM_MDIACTIVATE) {
-            win->extra[0] = (LONG)wp;
+        if (msg == WM_MDIACTIVATE && wp) {
+            WynWindow *target = wyn_get_window((HWND)wp);
+            if (target) mdi_raise_child(win, target);
             if (g_top_window) wyn_present_top_window(g_top_window);
             return 0;
         }
@@ -2390,12 +2412,55 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         wyn_present_top_window(top);
                         return;
                     }
-                    /* Client area click / double-click forwarded to original Win3.1 WndProc. */
+                    /* Client area click / double-click: hit-test nested children first (e.g. winfile panes). */
                     int mcx = lx - hit->client_x;
                     int mcy = ly - hit->client_y;
                     if (mcx >= 0 && mcx < hit->client_w && mcy >= 0 && mcy < hit->client_h) {
                         UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
-                        SendMessage(hit->hwnd, msg, MK_LBUTTON, MAKELONG(mcx, mcy));
+                        WynWindow *target = hit;
+                        int tx = mcx, ty = mcy;
+                        /* Walk down visible child windows so clicks reach listboxes/panes, not WFS_Tree splitter. */
+                        for (int depth = 0; depth < 8; ++depth) {
+                            WynWindow *sub = NULL;
+                            int sx = 0, sy = 0;
+                            for (WynWindow *ch = target->first_child; ch; ch = ch->next_sibling) {
+                                if (!ch->visible) continue;
+                                int rx = tx - ch->x;
+                                int ry = ty - ch->y;
+                                if (rx >= 0 && rx < ch->w && ry >= 0 && ry < ch->h) {
+                                    sub = ch;
+                                    sx = rx;
+                                    sy = ry;
+                                }
+                            }
+                            if (!sub) break;
+                            target = sub;
+                            tx = sx - sub->client_x;
+                            ty = sy - sub->client_y;
+                        }
+                        const char *tcls = target->wndclass ? target->wndclass->name : "";
+                        if (strcasecmp(tcls, "listbox") == 0) {
+                            int row = (ty - 2) / 16 + target->lb_top;
+                            if (row >= 0 && row < target->lb_count) {
+                                target->lb_sel = row;
+                                UINT notif = (ev->type == WYN_BE_MOUSE_DBLCLK) ? LBN_DBLCLK : LBN_SELCHANGE;
+                                if (target->parent) {
+                                    SendMessage(target->parent, WM_COMMAND, (WPARAM)target->ctrl_id,
+                                                MAKELONG(target->hwnd, notif));
+                                }
+                            }
+                        } else if (strcasecmp(tcls, "edit") == 0) {
+                            g_focus_hwnd = target->hwnd;
+                        } else if (strcasecmp(tcls, "button") == 0) {
+                            DWORD bs = target->style & 0x0FL;
+                            if (bs == BS_AUTOCHECKBOX) target->checked = !target->checked;
+                            if (target->parent) {
+                                SendMessage(target->parent, WM_COMMAND, (WPARAM)target->ctrl_id,
+                                            MAKELONG(target->hwnd, BN_CLICKED));
+                            }
+                        } else {
+                            SendMessage(target->hwnd, msg, MK_LBUTTON, MAKELONG(tx, ty));
+                        }
                     }
                     wyn_present_top_window(top);
                     return;
@@ -2419,6 +2484,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         }
     }
 
+    HWND mouse_dst = g_capture_hwnd ? g_capture_hwnd : top->hwnd;
     if (ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) {
         UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK
                  : (ev->button == 3) ? WM_RBUTTONDOWN
@@ -2426,13 +2492,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         if (ev->button == 1) mods |= MK_LBUTTON;
         if (ev->button == 3) mods |= MK_RBUTTON;
         if (ev->button == 2) mods |= MK_MBUTTON;
-        queue_push(top->hwnd, msg, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, msg, mods, MAKELONG(cx, cy));
     } else if (ev->type == WYN_BE_MOUSE_UP) {
         UINT msg = (ev->button == 3) ? WM_RBUTTONUP
                  : (ev->button == 2) ? WM_MBUTTONUP : WM_LBUTTONUP;
-        queue_push(top->hwnd, msg, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, msg, mods, MAKELONG(cx, cy));
     } else if (ev->type == WYN_BE_MOUSE_MOVE) {
-        queue_push(top->hwnd, WM_MOUSEMOVE, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, WM_MOUSEMOVE, mods, MAKELONG(cx, cy));
     }
 }
 
