@@ -314,6 +314,15 @@
  
  #ifdef PARANOID
    VerifyGroup(lpgd);
+@@ -1828,7 +1827,7 @@
+   szTemp[0]='\0';
+   GetPrivateProfileString(szSystemBoot, szSystemDisplay, szTemp, szTemp, sizeof(szTemp), szSystemIni);
+   GetPrivateProfileString(szSettings, szSystemDisplay, szTemp2, szTemp2, sizeof(szTemp2), szINIFile);
+-  if (lstrcmp(szTemp, szTemp2) != 0)
++  if (szTemp[0] && lstrcmp(szTemp, szTemp2) != 0)
+     {
+ //      DBG(("pm.cir: disp driver name change.\n\r"));
+       fGottaDoIt = TRUE;
 @@ -1962,7 +1961,7 @@
    MSG msg;             // Peek a message.
    PGROUP pGroup;       // The group.

@@ -1,0 +1,14 @@
+--- pminit.c
++++ pminit.c
+@@ -494,8 +494,10 @@
+     bAutoArrange = bRealArrange;
+ 
+     // Record the current display driver.
++    szPath[0] = '\0';
+     GetPrivateProfileString(szSystemBoot, szSystemDisplay, szPath, szPath, sizeof(szPath), szSystemIni);
+-    WritePrivateProfileString(szSettings, szSystemDisplay, szPath, szINIFile);
++    if (szPath[0])
++        WritePrivateProfileString(szSettings, szSystemDisplay, szPath, szINIFile);
+     
+     // Check to see if there was any trouble. 
+     if (fErrorOnExtract)
