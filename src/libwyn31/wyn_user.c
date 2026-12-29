@@ -1827,8 +1827,8 @@ HICON LoadIcon(HINSTANCE hInstance, LPCSTR lpIconName) {
 }
 
 HCURSOR LoadCursor(HINSTANCE hInstance, LPCSTR lpCursorName) {
-    (void)hInstance; (void)lpCursorName;
-    return 0;
+    (void)hInstance;
+    return lpCursorName ? (IS_INTRESOURCE(lpCursorName) ? (HCURSOR)(uintptr_t)lpCursorName : 1) : 1;
 }
 
 HCURSOR SetCursor(HCURSOR hCursor) {
@@ -2362,4 +2362,101 @@ int main(int argc, char **argv) {
     wyn_gdi_shutdown();
     wyn_be_shutdown();
     return rc;
+}
+
+/* ---- Clipboard viewer & CommDlg shims ---- */
+#include "commdlg.h"
+
+static HWND g_cb_viewer = 0;
+
+HWND SetClipboardViewer(HWND hWndNewViewer) {
+    HWND prev = g_cb_viewer;
+    g_cb_viewer = hWndNewViewer;
+    return prev;
+}
+
+BOOL ChangeClipboardChain(HWND hWndRemove, HWND hWndNewNext) {
+    if (g_cb_viewer == hWndRemove) g_cb_viewer = hWndNewNext;
+    return TRUE;
+}
+
+HWND GetClipboardOwner(void) { return g_top_window ? g_top_window->hwnd : 0; }
+HWND GetClipboardViewer(void) { return g_cb_viewer; }
+
+UINT EnumClipboardFormats(UINT format) {
+    if (format == 0 && IsClipboardFormatAvailable(CF_TEXT)) return CF_TEXT;
+    return 0;
+}
+
+int GetClipboardFormatName(UINT format, LPSTR lpszFormatName, int cchMaxCount) {
+    (void)format;
+    if (!lpszFormatName || cchMaxCount <= 0) return 0;
+    lpszFormatName[0] = '\0';
+    return 0;
+}
+
+UINT RegisterClipboardFormat(LPCSTR lpszFormat) {
+    (void)lpszFormat;
+    return 0;
+}
+
+UINT CountClipboardFormats(void) {
+    return IsClipboardFormatAvailable(CF_TEXT) ? 1 : 0;
+}
+
+BOOL GetOpenFileName(LPOPENFILENAME lpofn) { (void)lpofn; return FALSE; }
+BOOL GetSaveFileName(LPOPENFILENAME lpofn) { (void)lpofn; return FALSE; }
+short GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, WORD cbBuf) {
+    if (!lpszFile || !lpszTitle || cbBuf == 0) return -1;
+    const char *base = strrchr(lpszFile, '/');
+    base = base ? (base + 1) : lpszFile;
+    snprintf(lpszTitle, (size_t)cbBuf, "%s", base);
+    return 0;
+}
+HWND FindText(LPFINDREPLACE lpfr) { (void)lpfr; return 0; }
+HWND ReplaceText(LPFINDREPLACE lpfr) { (void)lpfr; return 0; }
+BOOL PrintDlg(LPPRINTDLG lppd) { (void)lppd; return FALSE; }
+DWORD CommDlgExtendedError(void) { return 0; }
+
+BOOL CopyRect(LPRECT lprcDst, const RECT *lprcSrc) {
+    if (!lprcDst || !lprcSrc) return FALSE;
+    *lprcDst = *lprcSrc;
+    return TRUE;
+}
+
+int GetMenuItemCount(HMENU hMenu) {
+    WynMenuObj *m = wyn_get_menu_obj(hMenu);
+    if (!m) return -1;
+    int c = 0;
+    for (WynMenuNode *n = m->items; n; n = n->next) c++;
+    return c;
+}
+
+BOOL ChangeMenu(HMENU hMenu, UINT cmd, LPCSTR lpszNewItem, UINT cmdInsert, UINT flags) {
+    if (flags & MF_DELETE) return DeleteMenu(hMenu, cmd, flags);
+    if (flags & MF_CHANGE) return ModifyMenu(hMenu, cmd, flags, cmdInsert, lpszNewItem);
+    return AppendMenu(hMenu, flags, cmdInsert, lpszNewItem);
+}
+
+int  GetScrollPos(HWND hWnd, int nBar) { (void)hWnd; (void)nBar; return 0; }
+BOOL GetScrollRange(HWND hWnd, int nBar, LPINT lpMin, LPINT lpMax) {
+    (void)hWnd; (void)nBar;
+    if (lpMin) *lpMin = 0;
+    if (lpMax) *lpMax = 0;
+    return TRUE;
+}
+int  SetScrollPos(HWND hWnd, int nBar, int nPos, BOOL bRedraw) { (void)hWnd; (void)nBar; (void)nPos; (void)bRedraw; return 0; }
+void SetScrollRange(HWND hWnd, int nBar, int nMin, int nMax, BOOL bRedraw) {
+    (void)hWnd; (void)nBar; (void)nMin; (void)nMax; (void)bRedraw;
+}
+BOOL ScrollWindow(HWND hWnd, int XAmount, int YAmount, const RECT *lpRect, const RECT *lpClipRect) {
+    (void)XAmount; (void)YAmount; (void)lpRect; (void)lpClipRect;
+    InvalidateRect(hWnd, NULL, TRUE);
+    return TRUE;
+}
+
+UINT RegisterWindowMessage(LPCSTR lpString) {
+    static UINT next_msg = 0xC000;
+    (void)lpString;
+    return next_msg++;
 }

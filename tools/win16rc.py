@@ -597,6 +597,9 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             continue
         kw = toks[0][1].upper()
         parts = split_top_level_commas(toks[1:])
+        # Tolerate Win16 RC syntax omitting comma between text string and control ID.
+        if parts and len(parts[0]) >= 2 and parts[0][0][0] == "string":
+            parts = [[parts[0][0]], parts[0][1:]] + parts[1:]
         WS_CHILD = 0x40000000
         WS_VISIBLE = 0x10000000
         WS_TABSTOP = 0x00010000
@@ -606,7 +609,12 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             text = unquote_rc_string(parts[0][0][1]) if parts[0][0][0] == "string" else ""
             cid = eval_signed_int(parts[1])
             cls_tok = parts[2][0]
-            cls_name = unquote_rc_string(cls_tok[1]).lower() if cls_tok[0] == "string" else "static"
+            if cls_tok[0] == "string":
+                cls_name = unquote_rc_string(cls_tok[1]).lower()
+            elif cls_tok[0] == "ident":
+                cls_name = cls_tok[1].lower()
+            else:
+                cls_name = "static"
             style = eval_int_expr(parts[3]) | WS_CHILD | WS_VISIBLE
             x = eval_signed_int(parts[4])
             y = eval_signed_int(parts[5])

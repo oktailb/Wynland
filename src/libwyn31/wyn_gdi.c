@@ -1292,5 +1292,78 @@ void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w,
     cairo_restore(cr);
 }
 
+/* ---- Mapping mode, palette, metafile, and printer Escape shims ---- */
+BOOL SetWindowOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
+BOOL SetWindowExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
+BOOL SetViewportOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
+BOOL SetViewportExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
+int  SetMapMode(HDC hdc, int fnMapMode) { (void)hdc; (void)fnMapMode; return MM_TEXT; }
+HPALETTE CreatePalette(const LOGPALETTE *lplgpl) { (void)lplgpl; return 0; }
+HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) { (void)hdc; (void)hpal; (void)bForceBackground; return 0; }
+UINT RealizePalette(HDC hdc) { (void)hdc; return 0; }
+int  Escape(HDC hdc, int nEscape, int cbInput, LPCSTR lpvInData, void *lpvOutData) {
+    (void)hdc; (void)nEscape; (void)cbInput; (void)lpvInData; (void)lpvOutData;
+    return SP_ERROR;
+}
+BOOL PlayMetaFile(HDC hdc, HMETAFILE hmf) { (void)hdc; (void)hmf; return FALSE; }
+HMETAFILE CopyMetaFile(HMETAFILE hmfSrc, LPCSTR lpszFile) { (void)hmfSrc; (void)lpszFile; return 0; }
+BOOL DeleteMetaFile(HMETAFILE hmf) { (void)hmf; return TRUE; }
+HMETAFILE SetMetaFileBits(HGLOBAL hMem) { (void)hMem; return 0; }
+HGLOBAL GetMetaFileBits(HMETAFILE hmf) { (void)hmf; return 0; }
+
+int SaveDC(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    cairo_save(dc->cr);
+    return 1;
+}
+
+BOOL RestoreDC(HDC hdc, int nSavedDC) {
+    (void)nSavedDC;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    cairo_restore(dc->cr);
+    return TRUE;
+}
+
+int IntersectClipRect(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    cairo_rectangle(dc->cr, nLeftRect, nTopRect, nRightRect - nLeftRect, nBottomRect - nTopRect);
+    cairo_clip(dc->cr);
+    return 2; /* SIMPLEREGION */
+}
+
+DWORD SetBrushOrg(HDC hdc, int nXOrg, int nYOrg) { (void)hdc; (void)nXOrg; (void)nYOrg; return 0; }
+UINT GetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, LPPALETTEENTRY lppe) {
+    (void)hpal; (void)iStart; (void)cEntries; (void)lppe;
+    return 0;
+}
+UINT UpdateColors(HDC hdc) { (void)hdc; return 0; }
+COLORREF PALETTEINDEX(int i) { return RGB((i * 17) & 255, (i * 53) & 255, (i * 97) & 255); }
+
+HBITMAP CreateBitmapIndirect(const BITMAP *lpbm) {
+    if (!lpbm) return 0;
+    return CreateCompatibleBitmap(0, lpbm->bmWidth > 0 ? lpbm->bmWidth : 1,
+                                  lpbm->bmHeight > 0 ? lpbm->bmHeight : 1);
+}
+
+LONG GetBitmapBits(HBITMAP hbmp, LONG cbBuffer, void *lpvBits) {
+    (void)hbmp; (void)cbBuffer; (void)lpvBits;
+    return 0;
+}
+
+HDC CreateDC(LPCSTR lpszDriver, LPCSTR lpszDevice, LPCSTR lpszOutput, const void *lpInitData) {
+    (void)lpszDriver; (void)lpszDevice; (void)lpszOutput; (void)lpInitData;
+    return CreateCompatibleDC(0);
+}
+
+LONG TabbedTextOut(HDC hdc, int X, int Y, LPCSTR lpString, int nCount,
+                   int nTabPositions, const INT *lpnTabStopPositions, int nTabOrigin) {
+    (void)nTabPositions; (void)lpnTabStopPositions; (void)nTabOrigin;
+    TextOut(hdc, X, Y, lpString, nCount);
+    return (LONG)GetTextExtent(hdc, lpString, nCount);
+}
+
 /* Keep unused static helper silence-free until needed. */
 static inline uint32_t _wyn_unused_colorref_to_argb(COLORREF c) { return colorref_to_argb(c); }

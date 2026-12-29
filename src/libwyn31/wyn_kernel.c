@@ -645,3 +645,107 @@ BOOL WinHelp(HWND hWndMain, LPCSTR lpszHelp, UINT uCommand, DWORD dwData) {
 int ShellAbout(HWND hWnd, LPSTR szApp, LPSTR szOtherStuff, HICON hIcon) {
     return wyn_show_about_dialog(hWnd, szApp, szOtherStuff, hIcon);
 }
+
+/* ---- Win16 File I/O shims backed by POSIX ---- */
+#include <fcntl.h>
+#include <unistd.h>
+
+HFILE _lopen(LPCSTR lpPathName, int iReadWrite) {
+    if (!lpPathName) return (HFILE)-1;
+    int flags = O_RDONLY;
+    if ((iReadWrite & 3) == WRITE) flags = O_WRONLY;
+    else if ((iReadWrite & 3) == READ_WRITE) flags = O_RDWR;
+    return (HFILE)open(lpPathName, flags);
+}
+
+HFILE _lcreat(LPCSTR lpPathName, int iAttribute) {
+    (void)iAttribute;
+    if (!lpPathName) return (HFILE)-1;
+    return (HFILE)open(lpPathName, O_CREAT | O_TRUNC | O_RDWR, 0644);
+}
+
+int _lclose(HFILE hFile) {
+    return close((int)hFile);
+}
+
+UINT _lread(HFILE hFile, void *lpBuffer, UINT uBytes) {
+    ssize_t n = read((int)hFile, lpBuffer, (size_t)uBytes);
+    return (n < 0) ? (UINT)-1 : (UINT)n;
+}
+
+UINT _lwrite(HFILE hFile, const char *lpBuffer, UINT uBytes) {
+    ssize_t n = write((int)hFile, lpBuffer, (size_t)uBytes);
+    return (n < 0) ? (UINT)-1 : (UINT)n;
+}
+
+LONG _llseek(HFILE hFile, LONG lOffset, int iOrigin) {
+    return (LONG)lseek((int)hFile, (off_t)lOffset, iOrigin);
+}
+
+HFILE OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle) {
+    if (!lpFileName) return (HFILE)-1;
+    if (lpReOpenBuff) {
+        memset(lpReOpenBuff, 0, sizeof(*lpReOpenBuff));
+        lpReOpenBuff->cBytes = (BYTE)sizeof(*lpReOpenBuff);
+        snprintf(lpReOpenBuff->szPathName, sizeof(lpReOpenBuff->szPathName), "%s", lpFileName);
+    }
+    if (uStyle & OF_DELETE) {
+        return (unlink(lpFileName) == 0) ? 0 : (HFILE)-1;
+    }
+    if (uStyle & OF_PARSE) {
+        return 0;
+    }
+    if (uStyle & OF_EXIST) {
+        return (access(lpFileName, F_OK) == 0) ? 0 : (HFILE)-1;
+    }
+    int flags = O_RDONLY;
+    if (uStyle & OF_CREATE) {
+        flags = O_CREAT | O_TRUNC | O_RDWR;
+    } else if ((uStyle & 3) == OF_WRITE) {
+        flags = O_WRONLY;
+    } else if ((uStyle & 3) == OF_READWRITE) {
+        flags = O_RDWR;
+    }
+    int fd = open(lpFileName, flags, 0644);
+    if (fd < 0 && lpReOpenBuff) lpReOpenBuff->nErrCode = 2;
+    return (HFILE)fd;
+}
+
+LPSTR lstrbscan(LPSTR lpString, LPSTR lpChars) {
+    if (!lpString || !lpChars) return NULL;
+    return strpbrk(lpString, lpChars);
+}
+
+LPSTR lstrbskip(LPSTR lpString, LPSTR lpChars) {
+    if (!lpString || !lpChars) return lpString;
+    return lpString + strspn(lpString, lpChars);
+}
+
+/* ---- Misc Win16 kernel/shell shims (version, OEM, drag-drop, data lock) ---- */
+DWORD GetVersion(void) { return 0x00030A00U; /* Windows 3.10 */ }
+HANDLE LockData(int dummy) { (void)dummy; return 1; }
+HANDLE UnlockData(int dummy) { (void)dummy; return 1; }
+
+LPSTR AnsiPrev(LPCSTR lpStart, LPCSTR lpCurrentChar) {
+    if (!lpStart || !lpCurrentChar || lpCurrentChar <= lpStart) return (LPSTR)lpStart;
+    return (LPSTR)(lpCurrentChar - 1);
+}
+
+BOOL AnsiToOem(LPCSTR lpszSrc, LPSTR lpszDst) {
+    if (!lpszSrc || !lpszDst) return FALSE;
+    strcpy(lpszDst, lpszSrc);
+    return TRUE;
+}
+
+BOOL OemToAnsi(LPCSTR lpszSrc, LPSTR lpszDst) {
+    if (!lpszSrc || !lpszDst) return FALSE;
+    strcpy(lpszDst, lpszSrc);
+    return TRUE;
+}
+
+void DragAcceptFiles(HWND hWnd, BOOL fAccept) { (void)hWnd; (void)fAccept; }
+void DragFinish(HANDLE hDrop) { (void)hDrop; }
+UINT DragQueryFile(HANDLE hDrop, UINT iFile, LPSTR lpszFile, UINT cch) {
+    (void)hDrop; (void)iFile; (void)lpszFile; (void)cch;
+    return 0;
+}

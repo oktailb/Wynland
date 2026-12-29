@@ -87,6 +87,7 @@ typedef HANDLE    HPALETTE;
 typedef HANDLE    HRGN;
 typedef HANDLE    HICON;
 typedef HANDLE    HCURSOR;
+typedef HANDLE    HMETAFILE;
 typedef HANDLE    HMENU;
 typedef HANDLE    HACCEL;
 typedef HANDLE    HRSRC;
@@ -114,6 +115,10 @@ typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 #define HIWORD(l)           ((WORD)(((DWORD)(l) >> 16) & 0xffffU))
 #define LOBYTE(w)           ((BYTE)((WORD)(w) & 0xffU))
 #define HIBYTE(w)           ((BYTE)(((WORD)(w) >> 8) & 0xffU))
+#ifndef RC_INVOKED
+typedef struct tagWYNPOINTS { short x; short y; } _WYN_POINTS;
+#define MAKEPOINT(l)        (*(_WYN_POINTS *)(&(l)))
+#endif
 #define RGB(r, g, b)        ((COLORREF)(((BYTE)(r) | ((WORD)((BYTE)(g)) << 8)) | (((DWORD)(BYTE)(b)) << 16)))
 #define PALETTERGB(r, g, b) (0x02000000UL | RGB(r, g, b))
 #define GetRValue(rgb)      ((BYTE)(rgb))
@@ -561,6 +566,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define ES_AUTOVSCROLL     0x0040L
 #define ES_AUTOHSCROLL     0x0080L
 #define ES_NOHIDESEL       0x0100L
+#define ES_OEMCONVERT      0x0400L
 #define ES_READONLY        0x0800L
 
 #define LBS_NOTIFY         0x0001L
@@ -653,6 +659,19 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_CLEAR           0x0303
 #define WM_UNDO            0x0304
 #define WM_RENDERFORMAT    0x0305
+#define WM_RENDERALLFORMATS 0x0306
+#define WM_DESTROYCLIPBOARD 0x0307
+#define WM_DRAWCLIPBOARD   0x0308
+#define WM_PAINTCLIPBOARD  0x0309
+#define WM_VSCROLLCLIPBOARD 0x030A
+#define WM_SIZECLIPBOARD   0x030B
+#define WM_ASKCBFORMATNAME 0x030C
+#define WM_CHANGECBCHAIN   0x030D
+#define WM_HSCROLLCLIPBOARD 0x030E
+#define WM_QUERYNEWPALETTE 0x030F
+#define WM_PALETTEISCHANGING 0x0310
+#define WM_PALETTECHANGED  0x0311
+#define WM_DROPFILES       0x0233
 #define WM_MOUSEFIRST      0x0200
 #define WM_MOUSEMOVE       0x0200
 #define WM_LBUTTONDOWN     0x0201
@@ -669,11 +688,37 @@ typedef struct tagOUTLINETEXTMETRIC {
 
 /* Control notifications & messages. */
 #define BN_CLICKED         0
-#define EN_CHANGE          0x0300
 #define EN_SETFOCUS        0x0100
 #define EN_KILLFOCUS       0x0200
+#define EN_CHANGE          0x0300
+#define EN_UPDATE          0x0400
+#define EN_ERRSPACE        0x0500
+#define EN_MAXTEXT         0x0501
+#define EN_HSCROLL         0x0601
+#define EN_VSCROLL         0x0602
+#define EM_GETSEL          0x0400
 #define EM_SETSEL          0x0401
+#define EM_GETRECT         0x0402
+#define EM_SETRECT         0x0403
+#define EM_SETRECTNP       0x0404
+#define EM_SCROLL          0x0405
+#define EM_LINESCROLL      0x0406
+#define EM_GETMODIFY       0x0408
+#define EM_SETMODIFY       0x0409
+#define EM_GETLINECOUNT    0x040A
+#define EM_LINEINDEX       0x040B
+#define EM_SETHANDLE       0x040C
+#define EM_GETHANDLE       0x040D
+#define EM_GETTHUMB        0x040E
+#define EM_LINELENGTH      0x0411
+#define EM_REPLACESEL      0x0412
+#define EM_GETLINE         0x0414
 #define EM_LIMITTEXT       0x0415
+#define EM_CANUNDO         0x0416
+#define EM_UNDO            0x0417
+#define EM_FMTLINES        0x0418
+#define EM_LINEFROMCHAR    0x0419
+#define EM_SETTABSTOPS     0x041B
 
 #define BM_GETCHECK        0x0400
 #define BM_SETCHECK        0x0401
@@ -710,8 +755,78 @@ typedef struct tagOUTLINETEXTMETRIC {
 
 #define CF_TEXT            1
 #define CF_BITMAP          2
+#define CF_METAFILEPICT    3
+#define CF_SYLK            4
+#define CF_DIF             5
+#define CF_TIFF            6
 #define CF_OEMTEXT         7
+#define CF_DIB             8
+#define CF_PALETTE         9
+#define CF_PENDATA         10
+#define CF_RIFF            11
+#define CF_WAVE            12
+#define CF_OWNERDISPLAY    0x0080
 #define CF_DSPTEXT         0x0081
+#define CF_DSPBITMAP       0x0082
+#define CF_DSPMETAFILEPICT 0x0083
+#define CF_PRIVATEFIRST    0x0200
+#define CF_PRIVATELAST     0x02FF
+#define CF_GDIOBJFIRST     0x0300
+#define CF_GDIOBJLAST      0x03FF
+
+/* Mapping modes */
+#define MM_TEXT            1
+#define MM_LOMETRIC        2
+#define MM_HIMETRIC        3
+#define MM_LOENGLISH       4
+#define MM_HIENGLISH       5
+#define MM_TWIPS           6
+#define MM_ISOTROPIC       7
+#define MM_ANISOTROPIC     8
+
+/* OpenFile flags & _lopen modes */
+#define OF_READ            0x0000
+#define OF_WRITE           0x0001
+#define OF_READWRITE       0x0002
+#define OF_SHARE_COMPAT    0x0000
+#define OF_SHARE_EXCLUSIVE 0x0010
+#define OF_SHARE_DENY_WRITE 0x0020
+#define OF_SHARE_DENY_READ 0x0030
+#define OF_SHARE_DENY_NONE 0x0040
+#define OF_PARSE           0x0100
+#define OF_DELETE          0x0200
+#define OF_VERIFY          0x0400
+#define OF_CANCEL          0x0800
+#define OF_CREATE          0x1000
+#define OF_PROMPT          0x2000
+#define OF_EXIST           0x4000
+#define OF_REOPEN          0x8000
+#define READ               0
+#define WRITE              1
+#define READ_WRITE         2
+
+/* Spooler / Escape constants */
+#define NEWFRAME           1
+#define ABORTDOC           2
+#define NEXTBAND           3
+#define SETCOLORTABLE      4
+#define GETCOLORTABLE      5
+#define FLUSHOUTPUT        6
+#define DRAFTMODE          7
+#define QUERYESCSUPPORT    8
+#define SETABORTPROC       9
+#define STARTDOC           10
+#define ENDDOC             11
+#define GETPHYSPAGESIZE    12
+#define SP_NOTREPORTED     0x4000
+#define SP_ERROR           (-1)
+#define SP_APPABORT        (-2)
+#define SP_USERABORT       (-3)
+#define SP_OUTOFDISK       (-4)
+#define SP_OUTOFMEMORY     (-5)
+
+#define GMEM_LOWER         0x1000
+#define OFS_MAXPATHNAME    128
 
 /* WM_SIZE wParam values. */
 #define SIZENORMAL         0
@@ -1247,6 +1362,82 @@ UINT    SetTextAlign(HDC hdc, UINT fMode);
 DWORD   GetTextExtent(HDC hdc, LPCSTR lpString, int cbString);
 BOOL    GetTextMetrics(HDC hdc, LPTEXTMETRIC lptm);
 BOOL    DrawIcon(HDC hDC, int X, int Y, HICON hIcon);
+
+/* ---- Win16 structs for file I/O, DIB core, palettes, metafiles ---- */
+typedef struct tagOFSTRUCT {
+    BYTE cBytes;
+    BYTE fFixedDisk;
+    WORD nErrCode;
+    BYTE reserved[4];
+    char szPathName[OFS_MAXPATHNAME];
+} OFSTRUCT, *POFSTRUCT, *LPOFSTRUCT;
+
+typedef struct tagRGBTRIPLE {
+    BYTE rgbtBlue;
+    BYTE rgbtGreen;
+    BYTE rgbtRed;
+} RGBTRIPLE, *LPRGBTRIPLE;
+
+typedef struct tagBITMAPCOREHEADER {
+    DWORD bcSize;
+    WORD  bcWidth;
+    WORD  bcHeight;
+    WORD  bcPlanes;
+    WORD  bcBitCount;
+} BITMAPCOREHEADER, *LPBITMAPCOREHEADER;
+
+typedef struct tagPALETTEENTRY {
+    BYTE peRed;
+    BYTE peGreen;
+    BYTE peBlue;
+    BYTE peFlags;
+} PALETTEENTRY, *PPALETTEENTRY, *LPPALETTEENTRY;
+
+typedef struct tagLOGPALETTE {
+    WORD         palVersion;
+    WORD         palNumEntries;
+    PALETTEENTRY palPalEntry[1];
+} LOGPALETTE, *PLOGPALETTE, *LPLOGPALETTE;
+
+typedef struct tagMETAFILEPICT {
+    int       mm;
+    int       xExt;
+    int       yExt;
+    HMETAFILE hMF;
+} METAFILEPICT, *LPMETAFILEPICT;
+
+typedef HANDLE HPALETTE;
+
+/* ---- Win16 File I/O API ---- */
+HFILE   OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle);
+HFILE   _lopen(LPCSTR lpPathName, int iReadWrite);
+HFILE   _lcreat(LPCSTR lpPathName, int iAttribute);
+int     _lclose(HFILE hFile);
+UINT    _lread(HFILE hFile, void *lpBuffer, UINT uBytes);
+UINT    _lwrite(HFILE hFile, const char *lpBuffer, UINT uBytes);
+LONG    _llseek(HFILE hFile, LONG lOffset, int iOrigin);
+
+/* ---- Win16 Clipboard viewer & metafile/palette stubs ---- */
+HWND    SetClipboardViewer(HWND hWndNewViewer);
+BOOL    ChangeClipboardChain(HWND hWndRemove, HWND hWndNewNext);
+HWND    GetClipboardOwner(void);
+HWND    GetClipboardViewer(void);
+UINT    EnumClipboardFormats(UINT format);
+int     GetClipboardFormatName(UINT format, LPSTR lpszFormatName, int cchMaxCount);
+UINT    RegisterClipboardFormat(LPCSTR lpszFormat);
+UINT    CountClipboardFormats(void);
+BOOL    SetWindowOrg(HDC hdc, int X, int Y);
+BOOL    SetWindowExt(HDC hdc, int nXExtent, int nYExtent);
+BOOL    SetViewportOrg(HDC hdc, int X, int Y);
+BOOL    SetViewportExt(HDC hdc, int nXExtent, int nYExtent);
+int     SetMapMode(HDC hdc, int fnMapMode);
+HPALETTE CreatePalette(const LOGPALETTE *lplgpl);
+HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground);
+UINT    RealizePalette(HDC hdc);
+int     Escape(HDC hdc, int nEscape, int cbInput, LPCSTR lpvInData, void *lpvOutData);
+BOOL    PlayMetaFile(HDC hdc, HMETAFILE hmf);
+HMETAFILE CopyMetaFile(HMETAFILE hmfSrc, LPCSTR lpszFile);
+BOOL    DeleteMetaFile(HMETAFILE hmf);
 
 /* ---- Win16 Sound API (MMSound) ---- */
 int     OpenSound(void);
