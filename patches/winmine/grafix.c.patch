@@ -1,0 +1,15 @@
+--- grafix.c
++++ grafix.c
+@@ -62,2 +62,2 @@
+ #define SetDibClr(lpDib,iclr,co) \
+-	(((DWORD) (((LPBITMAPINFO) lpDib)->bmiColors[iclr].rgbBlue)) = co)
++	(*(DWORD *)&(((LPBITMAPINFO) lpDib)->bmiColors[iclr]) = (DWORD)(co))
+@@ -371,3 +371,5 @@
+ 	DrawBorder(hDC, dxLeftBomb-1, dyTopLed-1, dxLeftBomb+dxLed*3, y=dyTopLed+dyLed, 1, 0);
+-	DrawBorder(hDC, x =dxWindow-(dxRightTime+3*dxLed+dxpBorder+1), dyTopLed-1, x+(dxLed*3+1), y, 1, 0);
+-	DrawBorder(hDC, x = ((dxWindow-dxButton)>>1)-1, dyTopLed-1, x+dxButton+1, dyTopLed+dyButton, 1, 2);
++	x = dxWindow-(dxRightTime+3*dxLed+dxpBorder+1);
++	DrawBorder(hDC, x, dyTopLed-1, x+(dxLed*3+1), y, 1, 0);
++	x = ((dxWindow-dxButton)>>1)-1;
++	DrawBorder(hDC, x, dyTopLed-1, x+dxButton+1, dyTopLed+dyButton, 1, 2);
+
