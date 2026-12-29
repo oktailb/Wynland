@@ -372,24 +372,43 @@ def preprocess_rc(rc_path: Path, include_dirs: list[Path], defines: list[str]) -
 
 
 def eval_int_expr(tokens: list[tuple[str, str]]) -> int:
-    """Safely evaluate integer expressions (including Win16 NOT <flag>)."""
+    """Safely evaluate integer expressions (including Win16 NOT <flag> and implicit |)."""
     converted: list[str] = []
+    prev_was_val = False
     i = 0
     while i < len(tokens):
         kind, val = tokens[i]
         if kind == "ident" and val.upper() == "NOT":
+            if prev_was_val:
+                converted.append("|")
             converted.append("~")
+            prev_was_val = False
         elif kind == "ident" and val in WIN_STYLE_FALLBACKS:
+            if prev_was_val:
+                converted.append("|")
             converted.append(str(WIN_STYLE_FALLBACKS[val]))
+            prev_was_val = True
         elif kind == "hex":
+            if prev_was_val:
+                converted.append("|")
             converted.append(val.rstrip("lLuU"))
+            prev_was_val = True
         elif kind == "num":
+            if prev_was_val:
+                converted.append("|")
             converted.append(val.rstrip("lLuU"))
+            prev_was_val = True
         elif kind == "char":
+            if prev_was_val:
+                converted.append("|")
             s = unquote_rc_string(val)
             converted.append(str(ord(s[0]) if s else 0))
+            prev_was_val = True
         elif kind == "punct":
+            if val == "(" and prev_was_val:
+                converted.append("|")
             converted.append(val)
+            prev_was_val = (val == ")")
         elif kind == "ident":
             raise ValueError(f"Unresolved RC symbol in expression: {val!r} (tokens={tokens})")
         i += 1
@@ -577,7 +596,7 @@ def parse_stringtable_block(lines: list[str]) -> list[tuple[int, str]]:
 
 def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
     items: list[DialogItem] = []
-    # Join continuation lines ending with '|' or ','.
+    # Join continuation lines ending with '|', ',', operators, or Win16 'NOT'.
     logical_lines: list[str] = []
     buf = ""
     for line in lines:
@@ -585,7 +604,8 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
         if not s:
             continue
         buf = (buf + " " + s).strip() if buf else s
-        if not buf.endswith((",", "|")):
+        last_tok = buf.split()[-1].upper() if buf.split() else ""
+        if not (buf.endswith((",", "|", "~", "&", "+", "-", "(")) or last_tok == "NOT"):
             logical_lines.append(buf)
             buf = ""
     if buf:

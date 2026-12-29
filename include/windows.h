@@ -117,8 +117,7 @@ typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 #define LOBYTE(w)           ((BYTE)((WORD)(w) & 0xffU))
 #define HIBYTE(w)           ((BYTE)(((WORD)(w) >> 8) & 0xffU))
 #ifndef RC_INVOKED
-typedef struct tagWYNPOINTS { short x; short y; } _WYN_POINTS;
-#define MAKEPOINT(l)        (*(_WYN_POINTS *)(&(l)))
+#define MAKEPOINT(l)        ((POINT){ (short)LOWORD(l), (short)HIWORD(l) })
 #endif
 #define RGB(r, g, b)        ((COLORREF)(((BYTE)(r) | ((WORD)((BYTE)(g)) << 8)) | (((DWORD)(BYTE)(b)) << 16)))
 #define PALETTERGB(r, g, b) (0x02000000UL | RGB(r, g, b))
@@ -577,6 +576,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define LBS_NOREDRAW       0x0004L
 #define LBS_MULTIPLESEL    0x0008L
 #define LBS_OWNERDRAWFIXED 0x0010L
+#define LBS_OWNERDRAWVARIABLE 0x0020L
 #define LBS_HASSTRINGS     0x0040L
 #define LBS_USETABSTOPS    0x0080L
 #define LBS_NOINTEGRALHEIGHT 0x0100L
@@ -624,7 +624,17 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CTLCOLOR_SCROLLBAR 5
 #define CTLCOLOR_STATIC    6
 #define WM_WININICHANGE    0x001A
+#define WM_NCDESTROY       0x0082
 #define WM_TIMECHANGE      0x001E
+#define WM_ICONERASEBKGND  0x0027
+#define WM_COMPAREITEM     0x0039
+#define WM_CHARTOITEM      0x002F
+#define WM_VKEYTOITEM      0x002E
+#define WM_LBTRACKPOINT    0x0131
+#define WM_DRAGLOOP        0x022D
+#define WM_DRAGSELECT      0x022E
+#define WM_DRAGMOVE        0x022F
+#define WM_FILESYSCHANGE   0x0034
 #define WM_MOUSEACTIVATE   0x0021
 #define WM_QUERYDRAGICON   0x0037
 #define WM_NCHITTEST       0x0084
@@ -727,10 +737,16 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CB_GETCURSEL       0x0407
 #define CB_SETCURSEL       0x040E
 #define CB_ADDSTRING       0x0403
+#define CB_INSERTSTRING    0x040A
+#define CB_RESETCONTENT    0x040B
 #define CB_GETITEMDATA     0x0410
 #define CB_SETITEMDATA     0x0411
+#define CBN_SELCHANGE      1
 #define DLGC_WANTARROWS    0x0001
 #define DLGC_WANTCHARS     0x0080
+#define ODA_DRAWENTIRE     0x0001
+#define ODA_SELECT         0x0002
+#define ODA_FOCUS          0x0004
 #define ODS_SELECTED       0x0001
 #define ODS_FOCUS          0x0010
 #define MF_SYSMENU         0x2000
@@ -814,9 +830,44 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define LB_GETITEMDATA     0x041A
 #define LB_SETITEMDATA     0x041B
 #define LB_SETCOLUMNWIDTH  0x0416
+#define LB_GETSELCOUNT     0x0411
+#define LB_GETITEMRECT     0x0419
+#define LB_SELITEMRANGE    0x041C
+#define LB_SETANCHORINDEX  0x041D
+#define LB_GETANCHORINDEX  0x041E
+#define LB_SETCARETINDEX   0x041F
+#define LB_GETCARETINDEX   0x0420
+#define LB_SETITEMHEIGHT   0x0421
+#define LB_SETHORIZONTALEXTENT 0x0415
+#define LB_GETHORIZONTALEXTENT 0x0414
 #define LB_ERR             (-1)
 #define LB_ERRSPACE        (-2)
 #define LB_OKAY            0
+
+/* Registry & drag/drop & owner-draw types (Win3.1 winfile) */
+typedef DWORD HKEY;
+#define HKEY_CLASSES_ROOT   ((HKEY)1)
+#define REG_SZ              1
+#define ERROR_SUCCESS       0L
+#define SEM_FAILCRITICALERRORS 0x0001
+#define SEM_NOOPENFILEERRORBOX 0x8000
+
+typedef struct tagCOMPAREITEMSTRUCT {
+    UINT  CtlType;
+    UINT  CtlID;
+    HWND  hwndItem;
+    UINT  itemID1;
+    DWORD itemData1;
+    UINT  itemID2;
+    DWORD itemData2;
+} COMPAREITEMSTRUCT, *PCOMPAREITEMSTRUCT, *LPCOMPAREITEMSTRUCT;
+
+typedef struct tagDROPFILESTRUCT {
+    WORD  pFiles;
+    POINT pt;
+    BOOL  fNC;
+    BOOL  fWide;
+} DROPFILESTRUCT, *PDROPFILESTRUCT, *LPDROPFILESTRUCT;
 #define LBN_SELCHANGE      1
 #define LBN_DBLCLK         2
 #define LBN_SELCANCEL      3
