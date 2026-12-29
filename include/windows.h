@@ -98,12 +98,12 @@ typedef HGLOBAL   GLOBALHANDLE;
 typedef HLOCAL    LOCALHANDLE;
 
 typedef WORD      WPARAM;
-typedef LONG      LPARAM;
+typedef intptr_t  LPARAM;
 typedef long      LRESULT;
 typedef DWORD     COLORREF;
 
-typedef long      (*WNDPROC)(HWND, unsigned int, WORD, LONG);
-typedef BOOL      (*DLGPROC)(HWND, unsigned int, WORD, LONG);
+typedef long      (*WNDPROC)(HWND, unsigned int, WORD, LPARAM);
+typedef BOOL      (*DLGPROC)(HWND, unsigned int, WORD, LPARAM);
 typedef long      (*FARPROC)(void);
 typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 

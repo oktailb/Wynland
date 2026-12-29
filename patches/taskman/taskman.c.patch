@@ -1,0 +1,11 @@
+--- taskman.c
++++ taskman.c
+@@ -147,7 +147,7 @@
+ 			  }
+ 		      }
+ #endif
+- 		      nIndex = (int)SendMessage(hwndLB, LB_ADDSTRING, 0, (DWORD)(LPSTR)szTempField);
++ 		      nIndex = (int)SendMessage(hwndLB, LB_ADDSTRING, 0, (LPARAM)(LPSTR)szTempField);
+ 		      SendMessage(hwndLB, LB_SETITEMDATA, nIndex, (DWORD)hwndNext);
+                     }
+ 		}
