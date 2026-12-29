@@ -3,9 +3,11 @@
 #include <cairo.h>
 #include <drm_fourcc.h>
 #include <getopt.h>
+#include <libgen.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <wlr/types/wlr_buffer.h>
@@ -44,6 +46,75 @@ static void view_send_close(WynView *view) {
         wlr_xdg_toplevel_send_close(view->xdg_toplevel);
     } else if (view->kind == WYN_VIEW_XWAYLAND && view->xwayland_surface) {
         wlr_xwayland_surface_close(view->xwayland_surface);
+    }
+}
+
+void wyn_close_view(WynView *view) {
+    view_send_close(view);
+}
+
+WynView *wyn_find_view_by_id(WynServer *server, uint32_t id) {
+    WynView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (v->id == id && v->mapped) return v;
+    }
+    return NULL;
+}
+
+void wyn_get_primary_output_size(WynServer *server, int *w, int *h) {
+    int ow = 1280, oh = 720;
+    if (!wl_list_empty(&server->outputs)) {
+        WynOutput *wo = wl_container_of(server->outputs.next, wo, link);
+        struct wlr_box box;
+        wlr_output_layout_get_box(server->output_layout, wo->wlr_output, &box);
+        if (box.width > 0 && box.height > 0) {
+            ow = box.width;
+            oh = box.height;
+        }
+    }
+    if (w) *w = ow;
+    if (h) *h = oh;
+}
+
+void wyn_arrange_icons(WynServer *server) {
+    int ow = 1280, oh = 720;
+    wyn_get_primary_output_size(server, &ow, &oh);
+    int idx = 0;
+    WynView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (!v->mapped || !v->minimized) {
+            if (v->icon_node) wlr_scene_node_set_enabled(&v->icon_node->node, false);
+            continue;
+        }
+        wyn_render_minimized_icon(v);
+        int per_row = (ow - 24) / 108;
+        if (per_row < 1) per_row = 1;
+        int col = idx % per_row;
+        int row = idx / per_row;
+        v->icon_x = 12 + col * 108;
+        v->icon_y = oh - 58 - row * 56;
+        if (v->icon_node) {
+            wlr_scene_node_set_position(&v->icon_node->node, v->icon_x, v->icon_y);
+            wlr_scene_node_set_enabled(&v->icon_node->node, true);
+        }
+        idx++;
+    }
+}
+
+static void launch_taskman(WynServer *server) {
+    if (fork() == 0) {
+        if (server->self_dir[0]) {
+            char bin[1024];
+            snprintf(bin, sizeof(bin), "%s/taskman", server->self_dir);
+            if (access(bin, X_OK) == 0) {
+                setenv("SDL_VIDEODRIVER", "wayland", 1);
+                execl(bin, bin, (char *)NULL);
+                _exit(127);
+            }
+        }
+        setenv("SDL_VIDEODRIVER", "wayland", 1);
+        execlp("taskman", "taskman", (char *)NULL);
+        _exit(127);
     }
 }
 
@@ -145,8 +216,56 @@ static void view_toggle_maximize(WynView *view) {
 }
 
 static void view_toggle_minimize(WynView *view) {
-    view->minimized = !view->minimized;
+    wyn_set_view_minimized(view, !view->minimized);
+}
+
+void wyn_set_view_minimized(WynView *view, bool minimized) {
+    if (!view) return;
+    view->minimized = minimized;
     wlr_scene_node_set_enabled(&view->scene_tree->node, !view->minimized);
+    wyn_arrange_icons(view->server);
+}
+
+void wyn_tile_views(WynServer *server) {
+    int ow = 1280, oh = 720;
+    wyn_get_primary_output_size(server, &ow, &oh);
+    int count = 0;
+    WynView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (v->mapped && !v->minimized) count++;
+    }
+    if (count == 0) return;
+    int cols = 1;
+    while (cols * cols < count) cols++;
+    int rows = (count + cols - 1) / cols;
+    int cell_w = ow / cols;
+    int cell_h = (oh - 60) / rows;
+    if (cell_h < 80) cell_h = oh / rows;
+
+    int i = 0;
+    wl_list_for_each(v, &server->views, link) {
+        if (!v->mapped || v->minimized) continue;
+        int r = i / cols;
+        int c = i % cols;
+        v->maximized = false;
+        view_move(v, c * cell_w, r * cell_h);
+        if (view_is_resizable(v)) {
+            view_set_size(v, cell_w - 2 * WYN_FRAME_BORDER,
+                          cell_h - WYN_FRAME_TOP_H - WYN_FRAME_BORDER);
+        }
+        i++;
+    }
+}
+
+void wyn_cascade_views(WynServer *server) {
+    int i = 0;
+    WynView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (!v->mapped || v->minimized) continue;
+        v->maximized = false;
+        view_move(v, 24 + (i % 8) * 32, 24 + (i % 8) * 32);
+        i++;
+    }
 }
 
 static void focus_view(WynView *view, struct wlr_surface *surface) {
@@ -181,6 +300,10 @@ static void focus_view(WynView *view, struct wlr_surface *surface) {
         wlr_seat_keyboard_notify_enter(seat, surface,
                                        kb->keycodes, kb->num_keycodes, &kb->modifiers);
     }
+}
+
+void wyn_focus_view(WynView *view, struct wlr_surface *surface) {
+    focus_view(view, surface);
 }
 
 static WynView *focused_view(WynServer *server) {
@@ -367,6 +490,25 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
             begin_interactive(view, WYN_CURSOR_RESIZE, edges);
             return;
         }
+    } else {
+        /* Check minimized desktop icon bar before treating click as empty background. */
+        WynView *mv;
+        wl_list_for_each(mv, &server->views, link) {
+            if (!mv->mapped || !mv->minimized || !mv->icon_node) continue;
+            if (server->cursor->x >= mv->icon_x && server->cursor->x < mv->icon_x + mv->icon_w &&
+                server->cursor->y >= mv->icon_y && server->cursor->y < mv->icon_y + mv->icon_h) {
+                wyn_set_view_minimized(mv, false);
+                focus_view(mv, NULL);
+                return;
+            }
+        }
+        /* Classic Win3.1: double-click empty desktop background launches Task List. */
+        if (ev->time_msec - server->last_bg_click_time < 400) {
+            server->last_bg_click_time = 0;
+            launch_taskman(server);
+            return;
+        }
+        server->last_bg_click_time = ev->time_msec;
     }
 
     wlr_seat_pointer_notify_button(server->seat, ev->time_msec, ev->button, ev->state);
@@ -420,6 +562,10 @@ static bool handle_compositor_keybinding(WynServer *server, uint32_t mods, xkb_k
     }
     if ((mods & WLR_MODIFIER_LOGO) && sym == XKB_KEY_Escape) {
         wl_display_terminate(server->wl_display);
+        return true;
+    }
+    if ((mods & WLR_MODIFIER_CTRL) && sym == XKB_KEY_Escape) {
+        launch_taskman(server);
         return true;
     }
     return false;
@@ -584,6 +730,12 @@ static void handle_output_request_state(struct wl_listener *listener, void *data
         struct wlr_box box;
         wlr_output_layout_get_box(wo->server->output_layout, wo->wlr_output, &box);
         wlr_scene_rect_set_size(wo->server->bg_rect, box.width, box.height);
+        wlr_scene_node_set_position(&wo->server->bg_rect->node, box.x, box.y);
+        if (wo->server->wallpaper_path[0]) {
+            wyn_wallpaper_apply(wo->server, wo->server->wallpaper_path,
+                                wo->server->wallpaper_tile, box.width, box.height);
+        }
+        wyn_arrange_icons(wo->server);
     }
 }
 
@@ -632,6 +784,10 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
         wlr_output_layout_get_box(server->output_layout, wlr_output, &box);
         wlr_scene_rect_set_size(server->bg_rect, box.width, box.height);
         wlr_scene_node_set_position(&server->bg_rect->node, box.x, box.y);
+        if (server->wallpaper_path[0]) {
+            wyn_wallpaper_apply(server, server->wallpaper_path,
+                                server->wallpaper_tile, box.width, box.height);
+        }
     }
 }
 
@@ -639,8 +795,8 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
 static void place_new_view(WynView *view) {
     static int cascade = 0;
     int slot = cascade++;
-    int x = 40 + (slot % 4) * 260;
-    int y = 40 + (slot % 4) * 36;
+    int x = 24 + (slot % 3) * 320;
+    int y = 24 + (slot % 3) * 36;
     view_move(view, x, y);
 }
 
@@ -663,9 +819,12 @@ static void xdg_map(struct wl_listener *listener, void *data) {
 static void xdg_unmap(struct wl_listener *listener, void *data) {
     (void)data;
     WynView *view = wl_container_of(listener, view, unmap);
+    WynServer *server = view->server;
     view->mapped = false;
+    view->minimized = false;
     wl_list_remove(&view->link);
     wl_list_init(&view->link);
+    wyn_arrange_icons(server);
 }
 
 static void xdg_commit(struct wl_listener *listener, void *data) {
@@ -705,6 +864,7 @@ static void xdg_set_title(struct wl_listener *listener, void *data) {
     snprintf(view->title, sizeof(view->title), "%s",
              view->xdg_toplevel->title ? view->xdg_toplevel->title : "");
     wyn_deco_update(view);
+    if (view->minimized) wyn_render_minimized_icon(view);
 }
 
 static void xdg_request_move(struct wl_listener *listener, void *data) {
@@ -759,6 +919,7 @@ static void handle_new_xdg_toplevel(struct wl_listener *listener, void *data) {
     struct wlr_xdg_toplevel *toplevel = data;
 
     WynView *view = calloc(1, sizeof(*view));
+    view->id = ++server->next_view_id;
     view->server = server;
     view->kind = WYN_VIEW_XDG;
     view->xdg_toplevel = toplevel;
@@ -862,9 +1023,12 @@ static void xw_map(struct wl_listener *listener, void *data) {
 static void xw_unmap(struct wl_listener *listener, void *data) {
     (void)data;
     WynView *view = wl_container_of(listener, view, unmap);
+    WynServer *server = view->server;
     view->mapped = false;
+    view->minimized = false;
     wl_list_remove(&view->link);
     wl_list_init(&view->link);
+    wyn_arrange_icons(server);
 }
 
 static void xw_associate(struct wl_listener *listener, void *data) {
@@ -899,6 +1063,7 @@ static void xw_set_title(struct wl_listener *listener, void *data) {
     snprintf(view->title, sizeof(view->title), "%s",
              view->xwayland_surface->title ? view->xwayland_surface->title : "");
     wyn_deco_update(view);
+    if (view->minimized) wyn_render_minimized_icon(view);
 }
 
 static void xw_request_configure(struct wl_listener *listener, void *data) {
@@ -930,6 +1095,7 @@ static void handle_new_xwayland_surface(struct wl_listener *listener, void *data
     struct wlr_xwayland_surface *xs = data;
 
     WynView *view = calloc(1, sizeof(*view));
+    view->id = ++server->next_view_id;
     view->server = server;
     view->kind = WYN_VIEW_XWAYLAND;
     view->xwayland_surface = xs;
@@ -954,6 +1120,38 @@ static void handle_xwayland_ready(struct wl_listener *listener, void *data) {
     wlr_xwayland_set_seat(server->xwayland, server->seat);
 }
 
+static void load_wallpaper_config(WynServer *server) {
+    server->wallpaper_tile = true;
+    const char *env_wp = getenv("WYN_WALLPAPER");
+    if (env_wp && env_wp[0]) {
+        snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%s", env_wp);
+        return;
+    }
+    const char *home = getenv("HOME");
+    if (!home) return;
+    char ini[512];
+    snprintf(ini, sizeof(ini), "%s/.config/wynland/win.ini", home);
+    FILE *fp = fopen(ini, "r");
+    if (!fp) return;
+    char line[512];
+    bool in_desktop = false;
+    while (fgets(line, sizeof(line), fp)) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
+        if (line[0] == '[') {
+            in_desktop = (strcasecmp(line, "[Desktop]") == 0);
+            continue;
+        }
+        if (!in_desktop) continue;
+        if (strncasecmp(line, "Wallpaper=", 10) == 0) {
+            snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%s", line + 10);
+        } else if (strncasecmp(line, "TileWallpaper=", 14) == 0) {
+            server->wallpaper_tile = (atoi(line + 14) != 0);
+        }
+    }
+    fclose(fp);
+}
+
 int main(int argc, char **argv) {
     const char *startup_cmd = NULL;
     int opt;
@@ -976,6 +1174,16 @@ int main(int argc, char **argv) {
     wl_list_init(&server.views);
     wl_list_init(&server.outputs);
     wl_list_init(&server.keyboards);
+    server.ipc_fd = -1;
+    {
+        char exe_copy[512];
+        ssize_t len = readlink("/proc/self/exe", exe_copy, sizeof(exe_copy) - 1);
+        if (len > 0) {
+            exe_copy[len] = '\0';
+            snprintf(server.self_dir, sizeof(server.self_dir), "%s", dirname(exe_copy));
+        }
+    }
+    load_wallpaper_config(&server);
 
     server.wl_display = wl_display_create();
     server.backend = wlr_backend_autocreate(wl_display_get_event_loop(server.wl_display), NULL);
@@ -996,8 +1204,9 @@ int main(int argc, char **argv) {
     server.scene = wlr_scene_create();
     server.scene_layout = wlr_scene_attach_output_layout(server.scene, server.output_layout);
 
-    /* Classic Windows 3.1 teal desktop (#008080). */
+    /* Classic Windows 3.1 teal desktop (#008080) + optional BMP wallpaper + icon bar. */
     server.bg_layer = wlr_scene_tree_create(&server.scene->tree);
+    server.icon_layer = wlr_scene_tree_create(&server.scene->tree);
     server.view_layer = wlr_scene_tree_create(&server.scene->tree);
     const float teal[4] = { 0.0f, 0.502f, 0.502f, 1.0f };
     server.bg_rect = wlr_scene_rect_create(server.bg_layer, 1920, 1080, teal);
@@ -1061,6 +1270,7 @@ int main(int argc, char **argv) {
     }
 
     setenv("WAYLAND_DISPLAY", socket, 1);
+    wyn_ipc_init(&server);
     wlr_log(WLR_INFO, "Wynland compositor running on WAYLAND_DISPLAY=%s", socket);
 
     if (startup_cmd && startup_cmd[0]) {
@@ -1072,6 +1282,7 @@ int main(int argc, char **argv) {
 
     wl_display_run(server.wl_display);
 
+    wyn_ipc_destroy(&server);
     if (server.xwayland) wlr_xwayland_destroy(server.xwayland);
     wl_display_destroy_clients(server.wl_display);
     wlr_scene_node_destroy(&server.scene->tree.node);

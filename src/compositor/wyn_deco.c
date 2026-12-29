@@ -2,8 +2,10 @@
 
 #include <cairo.h>
 #include <drm_fourcc.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <wlr/interfaces/wlr_buffer.h>
 
 #include "wyn_compositor.h"
@@ -303,7 +305,219 @@ void wyn_deco_destroy(WynView *view) {
     if (view->deco_left)   wlr_scene_node_destroy(&view->deco_left->node);
     if (view->deco_right)  wlr_scene_node_destroy(&view->deco_right->node);
     if (view->deco_bottom) wlr_scene_node_destroy(&view->deco_bottom->node);
+    if (view->icon_node)   wlr_scene_node_destroy(&view->icon_node->node);
     view->deco_top = view->deco_left = view->deco_right = view->deco_bottom = NULL;
+    view->icon_node = NULL;
+}
+
+void wyn_render_minimized_icon(WynView *view) {
+    if (!view || !view->server || !view->server->icon_layer) return;
+    if (!view->icon_node) {
+        view->icon_node = wlr_scene_buffer_create(view->server->icon_layer, NULL);
+    }
+    const int iw = 96;
+    const int ih = 50;
+    view->icon_w = iw;
+    view->icon_h = ih;
+
+    cairo_t *cr = NULL;
+    struct wlr_buffer *buf = create_cairo_buffer(iw, ih, &cr);
+    if (!buf) return;
+
+    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
+    cairo_paint(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+    /* Mini classic Win3.1 window icon tile (32x32 centered at top). */
+    int tx = (iw - 32) / 2;
+    int ty = 1;
+    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    cairo_rectangle(cr, tx, ty, 32, 28);
+    cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.0, 0.0, 0.502);
+    cairo_rectangle(cr, tx + 3, ty + 3, 26, 6);
+    cairo_fill(cr);
+    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    cairo_rectangle(cr, tx + 3, ty + 9, 26, 16);
+    cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    cairo_set_line_width(cr, 1.0);
+    cairo_rectangle(cr, tx + 0.5, ty + 0.5, 31, 27);
+    cairo_stroke(cr);
+    cairo_rectangle(cr, tx + 3.5, ty + 3.5, 25, 21);
+    cairo_stroke(cr);
+
+    /* Title badge with subtle dark backdrop for readability over any wallpaper. */
+    const char *label = view->title[0] ? view->title : "App";
+    char short_label[24];
+    snprintf(short_label, sizeof(short_label), "%.23s", label);
+    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, 11.0);
+    cairo_text_extents_t te;
+    cairo_font_extents_t fe;
+    cairo_text_extents(cr, short_label, &te);
+    cairo_font_extents(cr, &fe);
+    int bw = (int)te.x_advance + 8;
+    if (bw > iw - 2) bw = iw - 2;
+    int bx = (iw - bw) / 2;
+    int by = 32;
+    cairo_set_source_rgb(cr, 0.0, 0.0, 0.502);
+    cairo_rectangle(cr, bx, by, bw, 16);
+    cairo_fill(cr);
+    cairo_save(cr);
+    cairo_rectangle(cr, bx + 2, by, bw - 4, 16);
+    cairo_clip(cr);
+    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    double lx = bx + (bw - te.x_advance) / 2.0;
+    if (lx < bx + 3) lx = bx + 3;
+    cairo_move_to(cr, lx, by + fe.ascent + (16 - fe.height) / 2.0);
+    cairo_show_text(cr, short_label);
+    cairo_restore(cr);
+
+    cairo_destroy(cr);
+    wlr_scene_buffer_set_buffer(view->icon_node, buf);
+    wlr_buffer_drop(buf);
+}
+
+static uint32_t read_u16le(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8); }
+static uint32_t read_u32le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static cairo_surface_t *load_bmp_surface(const char *path, int *out_w, int *out_h) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    fseek(fp, 0, SEEK_END);
+    long sz = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (sz < 54 || sz > 16 * 1024 * 1024) { fclose(fp); return NULL; }
+    uint8_t *buf = malloc((size_t)sz);
+    if (!buf) { fclose(fp); return NULL; }
+    if (fread(buf, 1, (size_t)sz, fp) != (size_t)sz) { free(buf); fclose(fp); return NULL; }
+    fclose(fp);
+
+    if (buf[0] != 'B' || buf[1] != 'M') { free(buf); return NULL; }
+    uint32_t pixel_off = read_u32le(buf + 10);
+    uint32_t dib_sz = read_u32le(buf + 14);
+    if (dib_sz < 40 || pixel_off >= (uint32_t)sz) { free(buf); return NULL; }
+    int w = (int32_t)read_u32le(buf + 18);
+    int raw_h = (int32_t)read_u32le(buf + 22);
+    int h = raw_h < 0 ? -raw_h : raw_h;
+    int bpp = (int)read_u16le(buf + 28);
+    uint32_t comp = read_u32le(buf + 30);
+    uint32_t clr_used = read_u32le(buf + 46);
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || comp != 0) { free(buf); return NULL; }
+    if (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32) { free(buf); return NULL; }
+
+    int ncolors = (bpp <= 8) ? (clr_used ? (int)clr_used : (1 << bpp)) : 0;
+    const uint8_t *pal = buf + 14 + dib_sz;
+    const uint8_t *bits = buf + pixel_off;
+    int row_bytes = ((w * bpp + 31) / 32) * 4;
+    if ((size_t)pixel_off + (size_t)row_bytes * (size_t)h > (size_t)sz) { free(buf); return NULL; }
+
+    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_surface_flush(surf);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(surf);
+    int stride_px = cairo_image_surface_get_stride(surf) / 4;
+    int flip = (raw_h > 0);
+
+    for (int y = 0; y < h; ++y) {
+        int srow = flip ? (h - 1 - y) : y;
+        const uint8_t *sr = bits + (size_t)srow * (size_t)row_bytes;
+        uint32_t *dr = dst + (size_t)y * (size_t)stride_px;
+        for (int x = 0; x < w; ++x) {
+            uint32_t px = 0xFF000000U;
+            if (bpp == 1 || bpp == 4 || bpp == 8) {
+                int idx = 0;
+                if (bpp == 1) idx = (sr[x >> 3] >> (7 - (x & 7))) & 1;
+                else if (bpp == 4) idx = (x & 1) ? (sr[x >> 1] & 0x0F) : ((sr[x >> 1] >> 4) & 0x0F);
+                else idx = sr[x];
+                if (idx >= 0 && idx < ncolors && pal + idx * 4 + 3 <= buf + sz) {
+                    const uint8_t *q = pal + idx * 4;
+                    px = 0xFF000000U | ((uint32_t)q[2] << 16) | ((uint32_t)q[1] << 8) | q[0];
+                }
+            } else if (bpp == 24) {
+                const uint8_t *p = sr + x * 3;
+                px = 0xFF000000U | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
+            } else if (bpp == 32) {
+                const uint8_t *p = sr + x * 4;
+                px = 0xFF000000U | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
+            }
+            dr[x] = px;
+        }
+    }
+    cairo_surface_mark_dirty(surf);
+    free(buf);
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
+    return surf;
+}
+
+bool wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h) {
+    if (!server || !server->bg_layer || out_w <= 0 || out_h <= 0) return false;
+    if (!path || !path[0] || strcasecmp(path, "(none)") == 0 || strcasecmp(path, "none") == 0) {
+        if (server->bg_wallpaper) {
+            wlr_scene_node_set_enabled(&server->bg_wallpaper->node, false);
+        }
+        return true;
+    }
+
+    char resolved[1024];
+    resolved[0] = '\0';
+    if (strchr(path, '/')) {
+        snprintf(resolved, sizeof(resolved), "%s", path);
+    } else {
+        const char *candidates[] = {
+            "build/extracted/win31/apps/wallpape",
+            "/usr/share/wynland/wallpapers",
+            NULL
+        };
+        for (int i = 0; candidates[i]; ++i) {
+            snprintf(resolved, sizeof(resolved), "%s/%s", candidates[i], path);
+            FILE *t = fopen(resolved, "rb");
+            if (t) { fclose(t); break; }
+            resolved[0] = '\0';
+        }
+        if (!resolved[0] && server->self_dir[0]) {
+            snprintf(resolved, sizeof(resolved), "%s/../../build/extracted/win31/apps/wallpape/%s",
+                     server->self_dir, path);
+        }
+    }
+
+    int bw = 0, bh = 0;
+    cairo_surface_t *bmp = load_bmp_surface(resolved, &bw, &bh);
+    if (!bmp) return false;
+
+    cairo_t *cr = NULL;
+    struct wlr_buffer *buf = create_cairo_buffer(out_w, out_h, &cr);
+    if (!buf) {
+        cairo_surface_destroy(bmp);
+        return false;
+    }
+    cairo_set_source_rgb(cr, 0.0, 0.502, 0.502);
+    cairo_paint(cr);
+    if (tile) {
+        for (int y = 0; y < out_h; y += bh) {
+            for (int x = 0; x < out_w; x += bw) {
+                cairo_set_source_surface(cr, bmp, (double)x, (double)y);
+                cairo_paint(cr);
+            }
+        }
+    } else {
+        cairo_set_source_surface(cr, bmp, (double)((out_w - bw) / 2), (double)((out_h - bh) / 2));
+        cairo_paint(cr);
+    }
+    cairo_destroy(cr);
+    cairo_surface_destroy(bmp);
+
+    if (!server->bg_wallpaper) {
+        server->bg_wallpaper = wlr_scene_buffer_create(server->bg_layer, NULL);
+    }
+    wlr_scene_buffer_set_buffer(server->bg_wallpaper, buf);
+    wlr_scene_node_set_position(&server->bg_wallpaper->node, 0, 0);
+    wlr_scene_node_set_enabled(&server->bg_wallpaper->node, true);
+    wlr_buffer_drop(buf);
+    return true;
 }
 
 WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly) {

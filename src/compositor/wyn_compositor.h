@@ -67,6 +67,7 @@ typedef enum WynViewKind {
 typedef struct WynServer WynServer;
 
 typedef struct WynView {
+    uint32_t       id;
     struct wl_list link;
     WynServer     *server;
     WynViewKind    kind;
@@ -84,6 +85,9 @@ typedef struct WynView {
     struct wlr_scene_buffer *deco_left;
     struct wlr_scene_buffer *deco_right;
     struct wlr_scene_buffer *deco_bottom;
+    /* Minimized desktop icon node (placed along bottom edge of output). */
+    struct wlr_scene_buffer *icon_node;
+    int                      icon_x, icon_y, icon_w, icon_h;
 
     int  x, y;
     int  content_w, content_h;
@@ -140,9 +144,18 @@ struct WynServer {
     struct wlr_compositor          *compositor;
     struct wlr_scene               *scene;
     struct wlr_scene_rect          *bg_rect;
+    struct wlr_scene_buffer        *bg_wallpaper;
     struct wlr_scene_tree          *bg_layer;
+    struct wlr_scene_tree          *icon_layer;
     struct wlr_scene_tree          *view_layer;
     struct wlr_scene_output_layout *scene_layout;
+    uint32_t                        next_view_id;
+    int                             ipc_fd;
+    char                            ipc_path[128];
+    struct wl_event_source         *ipc_source;
+    char                            wallpaper_path[512];
+    bool                            wallpaper_tile;
+    char                            self_dir[512];
 
     struct wlr_xdg_shell                 *xdg_shell;
     struct wlr_xdg_decoration_manager_v1 *deco_mgr;
@@ -165,9 +178,10 @@ struct WynServer {
     int             resize_right;
     int             resize_bottom;
 
-    /* For double-click on Win3.1 system menu box (close window). */
+    /* For double-click on Win3.1 system menu box (close window) or empty desktop (taskman). */
     uint32_t        last_sysmenu_time;
     WynView        *last_sysmenu_view;
+    uint32_t        last_bg_click_time;
 
     /* Listeners */
     struct wl_listener new_output;
@@ -186,12 +200,26 @@ struct WynServer {
     struct wl_listener request_set_selection;
 };
 
-/* Decoration helpers (src/compositor/wyn_deco.c) */
+/* Decoration & wallpaper helpers (src/compositor/wyn_deco.c) */
 void       wyn_deco_create(WynView *view);
 void       wyn_deco_update(WynView *view);
 void       wyn_deco_destroy(WynView *view);
 WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly);
 uint32_t   wyn_deco_hit_to_edges(WynDecoHit hit);
 const char *wyn_deco_hit_to_cursor(WynDecoHit hit);
+void       wyn_render_minimized_icon(WynView *view);
+bool       wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h);
+
+/* Compositor view actions & IPC (src/compositor/wyn_main.c & wyn_ipc.c) */
+WynView *wyn_find_view_by_id(WynServer *server, uint32_t id);
+void     wyn_focus_view(WynView *view, struct wlr_surface *surface);
+void     wyn_set_view_minimized(WynView *view, bool minimized);
+void     wyn_close_view(WynView *view);
+void     wyn_tile_views(WynServer *server);
+void     wyn_cascade_views(WynServer *server);
+void     wyn_arrange_icons(WynServer *server);
+void     wyn_get_primary_output_size(WynServer *server, int *w, int *h);
+void     wyn_ipc_init(WynServer *server);
+void     wyn_ipc_destroy(WynServer *server);
 
 #endif /* WYN_COMPOSITOR_H */

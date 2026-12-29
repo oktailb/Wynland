@@ -222,7 +222,7 @@ COMP_LIBS   := $(shell pkg-config --libs $(COMP_PKGS))
 XDG_XML     := $(shell pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
 XDG_HDR     := $(GEN_DIR)/xdg-shell-protocol.h
 COMP_BIN    := $(BIN_DIR)/wynland
-COMP_OBJS   := $(OBJ_DIR)/comp_wyn_deco.o $(OBJ_DIR)/comp_wyn_main.o
+COMP_OBJS   := $(OBJ_DIR)/comp_wyn_deco.o $(OBJ_DIR)/comp_wyn_ipc.o $(OBJ_DIR)/comp_wyn_main.o
 
 $(XDG_HDR):
 	@mkdir -p $(GEN_DIR)
