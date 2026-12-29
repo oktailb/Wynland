@@ -95,6 +95,15 @@ struct exception {
 #ifndef PLOSS
 #define PLOSS     6
 #endif
+#ifndef FPE_ZERODIVIDE
+#define FPE_ZERODIVIDE 0x83
+#endif
+#ifndef FPE_OVERFLOW
+#define FPE_OVERFLOW   0x84
+#endif
+#ifndef FPE_UNDERFLOW
+#define FPE_UNDERFLOW  0x85
+#endif
 #endif /* !RC_INVOKED */
 
 #endif /* WYN_COMPAT_H */
