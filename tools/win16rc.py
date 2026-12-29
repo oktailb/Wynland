@@ -109,12 +109,26 @@ WIN_STYLE_FALLBACKS = {
     "DS_ABSALIGN": 0x0001,
     "LBS_NOTIFY": 0x0001,
     "LBS_SORT": 0x0002,
+    "LBS_NOREDRAW": 0x0004,
+    "LBS_MULTIPLESEL": 0x0008,
+    "LBS_OWNERDRAWFIXED": 0x0010,
+    "LBS_OWNERDRAWVARIABLE": 0x0020,
+    "LBS_HASSTRINGS": 0x0040,
+    "LBS_USETABSTOPS": 0x0080,
+    "LBS_NOINTEGRALHEIGHT": 0x0100,
+    "LBS_MULTICOLUMN": 0x0200,
     "LBS_STANDARD": 0x00A00003,
     "CBS_SIMPLE": 0x0001,
     "CBS_DROPDOWN": 0x0002,
     "CBS_DROPDOWNLIST": 0x0003,
+    "CBS_OWNERDRAWFIXED": 0x0010,
+    "CBS_OWNERDRAWVARIABLE": 0x0020,
     "CBS_AUTOHSCROLL": 0x0040,
+    "CBS_OEMCONVERT": 0x0080,
     "CBS_SORT": 0x0100,
+    "CBS_HASSTRINGS": 0x0200,
+    "CBS_NOINTEGRALHEIGHT": 0x0400,
+    "CBS_DISABLENOSCROLL": 0x0800,
     "SBS_HORZ": 0x0000,
     "SBS_VERT": 0x0001,
     "VK_BACK": 0x08,
@@ -122,7 +136,28 @@ WIN_STYLE_FALLBACKS = {
     "VK_RETURN": 0x0D,
     "VK_ESCAPE": 0x1B,
     "VK_SPACE": 0x20,
+    "VK_PRIOR": 0x21,
+    "VK_NEXT": 0x22,
+    "VK_END": 0x23,
+    "VK_HOME": 0x24,
+    "VK_LEFT": 0x25,
+    "VK_UP": 0x26,
+    "VK_RIGHT": 0x27,
+    "VK_DOWN": 0x28,
+    "VK_INSERT": 0x2D,
     "VK_DELETE": 0x2E,
+    "VK_SHIFT": 0x10,
+    "VK_CONTROL": 0x11,
+    "VK_MENU": 0x12,
+    "VK_PAUSE": 0x13,
+    "VK_CAPITAL": 0x14,
+    "VK_MULTIPLY": 0x6A,
+    "VK_ADD": 0x6B,
+    "VK_SEPARATOR": 0x6C,
+    "VK_SUBTRACT": 0x6D,
+    "VK_DECIMAL": 0x6E,
+    "VK_DIVIDE": 0x6F,
+    "VK_NUMLOCK": 0x90,
     "VK_F1": 0x70,
     "VK_F2": 0x71,
     "VK_F3": 0x72,
@@ -204,6 +239,7 @@ class DialogRes:
     y: int
     cx: int
     cy: int
+    class_name: str | None = None
     font_size: int = 0
     font_name: str = ""
     items: list[DialogItem] = field(default_factory=list)
@@ -264,6 +300,23 @@ def normalize_asset_path(raw: str, search_dirs: list[Path]) -> Path:
     raise FileNotFoundError(f"Asset referenced by RC not found: {raw} (searched: {[str(d) for d in search_dirs]})")
 
 
+def _strip_rc_semicolon_comment(line: str) -> str:
+    """Strip Win16 ';' comment outside string literals."""
+    in_str = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == "\\" and in_str and i + 1 < len(line):
+            i += 2
+            continue
+        if ch == '"':
+            in_str = not in_str
+        elif ch == ";" and not in_str:
+            return line[:i]
+        i += 1
+    return line
+
+
 def preprocess_rc(rc_path: Path, include_dirs: list[Path], defines: list[str]) -> str:
     """Preprocess an RC file using gcc -E, neutralizing Win16 resource comments/escapes."""
     raw_lines = rc_path.read_bytes().decode("latin-1").splitlines()
@@ -272,6 +325,9 @@ def preprocess_rc(rc_path: Path, include_dirs: list[Path], defines: list[str]) -
     res_asset_re = re.compile(r"^(\s*\S+\s+(?:BITMAP|ICON|CURSOR|RCDATA|FONT)\b)(.*)$", re.IGNORECASE)
     rcinclude_re = re.compile(r"^\s*rcinclude\s+(.+?)\s*$", re.IGNORECASE)
     for line in raw_lines:
+        if line.lstrip().startswith(";"):
+            sanitized_lines.append("")
+            continue
         mc = rcinclude_re.match(line)
         if mc:
             inc_target = mc.group(1).strip().strip('"').replace("\\", "/").lower()
@@ -498,8 +554,9 @@ def parse_accel_block(lines: list[str]) -> list[AccelEntry]:
 
 def parse_stringtable_block(lines: list[str]) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
+    raw_lines = [_strip_rc_semicolon_comment(ln) for ln in lines]
     # Re-tokenize across lines so multi-line string entries work cleanly.
-    toks = tokenize("\n".join(lines))
+    toks = tokenize("\n".join(raw_lines))
     i = 0
     while i < len(toks):
         expr_toks: list[tuple[str, str]] = []
@@ -664,6 +721,7 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
             x, y, cx, cy = [eval_signed_int(coords[k]) for k in range(4)]
             style = 0x80C00000  # WS_POPUP | WS_CAPTION default
             caption = ""
+            class_name = None
             font_size = 0
             font_name = ""
             while i < len(lines):
@@ -679,6 +737,8 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
                     style = eval_int_expr(htoks[1:])
                 elif hkw == "CAPTION":
                     caption = unquote_rc_string(htoks[1][1])
+                elif hkw == "CLASS":
+                    class_name = unquote_rc_string(htoks[1][1]) if htoks[1][0] == "string" else htoks[1][1]
                 elif hkw == "FONT":
                     fp = split_top_level_commas(htoks[1:])
                     if len(fp) >= 2:
@@ -689,7 +749,7 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
                         font_name = unquote_rc_string(htoks[2][1])
                 i += 1
             block, i = read_block(lines, i)
-            dialogs.append(DialogRes(res_id, res_name, caption, style, x, y, cx, cy, font_size, font_name, parse_dialog_items(block)))
+            dialogs.append(DialogRes(res_id, res_name, caption, style, x, y, cx, cy, class_name, font_size, font_name, parse_dialog_items(block)))
         elif rtype == "VERSIONINFO":
             # Skip VERSIONINFO block cleanly.
             while i < len(lines) and lines[i].strip().upper() not in ("BEGIN", "{"):
@@ -791,8 +851,9 @@ def emit_c(
     out.append("static const WynDialogResource wyn_dlg_table[] = {")
     for didx, d in enumerate(dialogs):
         name_c = c_escape(d.name) if d.name is not None else "NULL"
+        cls_c = c_escape(d.class_name) if d.class_name is not None else "NULL"
         out.append(
-            f"    {{ {d.res_id}, {name_c}, {c_escape(d.caption)}, 0x{d.style:08x}UL, "
+            f"    {{ {d.res_id}, {name_c}, {cls_c}, {c_escape(d.caption)}, 0x{d.style:08x}UL, "
             f"{d.x}, {d.y}, {d.cx}, {d.cy}, {d.font_size}, {c_escape(d.font_name)}, "
             f"wyn_dlg_items_{didx}, sizeof(wyn_dlg_items_{didx}) / sizeof(wyn_dlg_items_{didx}[0]) }},"
         )

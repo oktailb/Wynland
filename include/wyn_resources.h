@@ -60,6 +60,7 @@ typedef struct WynDialogItemDef {
 typedef struct WynDialogResource {
     WORD                    id;
     const char             *name;
+    const char             *class_name; /* NULL for default "#32770" */
     const char             *caption;
     DWORD                   style;
     int                     x;
