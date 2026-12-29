@@ -1,9 +1,115 @@
+#include <cairo-ft.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include "wyn_internal.h"
+
+/* FreeType / Cairo TrueType font cache (loads real Win3.1 TTFs when present). */
+static FT_Library g_ft_lib = NULL;
+
+typedef struct TtfCacheEntry {
+    char              file[64];
+    FT_Face           ft_face;
+    cairo_font_face_t *cairo_face;
+    int               is_symbol;
+} TtfCacheEntry;
+
+static TtfCacheEntry g_ttf_cache[16];
+static int           g_ttf_count = 0;
+
+static const char *resolve_ttf_filename(const char *family, int bold, int italic, int *out_symbol) {
+    if (out_symbol) *out_symbol = 0;
+    if (!family || !family[0]) return NULL;
+    if (strcasecmp(family, "Wingdings") == 0) {
+        if (out_symbol) *out_symbol = 1;
+        return "wingding.ttf";
+    }
+    if (strcasecmp(family, "Symbol") == 0) {
+        if (out_symbol) *out_symbol = 1;
+        return "symbol.ttf";
+    }
+    if (strcasecmp(family, "Arial") == 0 || strcasecmp(family, "Helv") == 0 ||
+        strcasecmp(family, "MS Sans Serif") == 0) {
+        if (bold && italic) return "arialbi.ttf";
+        if (bold) return "arialbd.ttf";
+        if (italic) return "ariali.ttf";
+        return "arial.ttf";
+    }
+    if (strcasecmp(family, "Courier") == 0 || strcasecmp(family, "Courier New") == 0 ||
+        strcasecmp(family, "Fixedsys") == 0) {
+        if (bold && italic) return "courbi.ttf";
+        if (bold) return "courbd.ttf";
+        if (italic) return "couri.ttf";
+        return "cour.ttf";
+    }
+    if (strcasecmp(family, "Times") == 0 || strcasecmp(family, "Times New Roman") == 0) {
+        if (bold && italic) return "timesbi.ttf";
+        if (bold) return "timesbd.ttf";
+        if (italic) return "timesi.ttf";
+        return "times.ttf";
+    }
+    return NULL;
+}
+
+static TtfCacheEntry *load_ttf_entry(const char *filename, int is_symbol) {
+    if (!filename) return NULL;
+    for (int i = 0; i < g_ttf_count; ++i) {
+        if (strcasecmp(g_ttf_cache[i].file, filename) == 0) {
+            return &g_ttf_cache[i];
+        }
+    }
+    if (g_ttf_count >= 16) return NULL;
+    if (!g_ft_lib) {
+        if (FT_Init_FreeType(&g_ft_lib) != 0) return NULL;
+    }
+
+    char path[1024];
+    path[0] = '\0';
+    const char *dirs[] = {
+        "build/extracted/win31/core/fonts/truetype",
+        "/usr/share/wynland/fonts",
+        NULL
+    };
+    for (int i = 0; dirs[i]; ++i) {
+        snprintf(path, sizeof(path), "%s/%s", dirs[i], filename);
+        FILE *t = fopen(path, "rb");
+        if (t) { fclose(t); break; }
+        path[0] = '\0';
+    }
+    if (!path[0]) {
+        const char *self = wyn_get_app_exe_path();
+        if (self && self[0]) {
+            char dir[512];
+            snprintf(dir, sizeof(dir), "%s", self);
+            char *sl = strrchr(dir, '/');
+            if (sl) {
+                *sl = '\0';
+                snprintf(path, sizeof(path), "%s/../../build/extracted/win31/core/fonts/truetype/%s", dir, filename);
+                FILE *t = fopen(path, "rb");
+                if (t) fclose(t);
+                else path[0] = '\0';
+            }
+        }
+    }
+    if (!path[0]) return NULL;
+
+    FT_Face face = NULL;
+    if (FT_New_Face(g_ft_lib, path, 0, &face) != 0) return NULL;
+    if (is_symbol) {
+        FT_Select_Charmap(face, FT_ENCODING_MS_SYMBOL);
+    }
+    cairo_font_face_t *cface = cairo_ft_font_face_create_for_ft_face(face, 0);
+    TtfCacheEntry *e = &g_ttf_cache[g_ttf_count++];
+    snprintf(e->file, sizeof(e->file), "%s", filename);
+    e->ft_face = face;
+    e->cairo_face = cface;
+    e->is_symbol = is_symbol;
+    return e;
+}
 
 /* Stock objects table. */
 static HBRUSH g_stock_brushes[6];
@@ -253,13 +359,39 @@ cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int d
 }
 
 /* ---- DCs & GDI objects ---- */
+static TtfCacheEntry *dc_symbol_entry(const WynDCObj *dc) {
+    if (!dc) return NULL;
+    WynFontObj *f = wyn_handle_get(dc->selected_font, WYN_OBJ_FONT);
+    if (!f) return NULL;
+    int is_sym = 0;
+    const char *ttf = resolve_ttf_filename(f->family, f->bold, f->italic, &is_sym);
+    if (!ttf || !is_sym) return NULL;
+    return load_ttf_entry(ttf, 1);
+}
+
 static void apply_font(cairo_t *cr, HFONT hfont) {
     WynFontObj *f = wyn_handle_get(hfont, WYN_OBJ_FONT);
     if (!f) f = wyn_handle_get(g_stock_fonts[3], WYN_OBJ_FONT);
     if (!f) return;
+    int is_sym = 0;
+    const char *ttf = resolve_ttf_filename(f->family, f->bold, f->italic, &is_sym);
+    if (ttf) {
+        TtfCacheEntry *e = load_ttf_entry(ttf, is_sym);
+        if (e && e->cairo_face) {
+            cairo_set_font_face(cr, e->cairo_face);
+            cairo_set_font_size(cr, (double)f->pixel_size);
+            return;
+        }
+    }
+    const char *fallback = f->family;
+    if (strcasecmp(fallback, "Helv") == 0 || strcasecmp(fallback, "MS Sans Serif") == 0) {
+        fallback = "DejaVu Sans";
+    } else if (strcasecmp(fallback, "Courier") == 0 || strcasecmp(fallback, "Fixedsys") == 0) {
+        fallback = "DejaVu Sans Mono";
+    }
     cairo_select_font_face(
         cr,
-        f->family,
+        fallback,
         f->italic ? CAIRO_FONT_SLANT_ITALIC : CAIRO_FONT_SLANT_NORMAL,
         f->bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL
     );
@@ -358,12 +490,7 @@ HBITMAP CreateDiscardableBitmap(HDC hdc, int nWidth, int nHeight) {
 HFONT CreateFontIndirect(const LOGFONT *lplf) {
     if (!lplf) return GetStockObject(SYSTEM_FONT);
     WynFontObj *f = calloc(1, sizeof(*f));
-    const char *face = (lplf->lfFaceName[0]) ? lplf->lfFaceName : "DejaVu Sans";
-    if (strcasecmp(face, "Helv") == 0 || strcasecmp(face, "MS Sans Serif") == 0) {
-        face = "DejaVu Sans";
-    } else if (strcasecmp(face, "Courier") == 0 || strcasecmp(face, "Fixedsys") == 0) {
-        face = "DejaVu Sans Mono";
-    }
+    const char *face = (lplf->lfFaceName[0]) ? lplf->lfFaceName : "Arial";
     snprintf(f->family, sizeof(f->family), "%s", face);
     int h = lplf->lfHeight < 0 ? -lplf->lfHeight : lplf->lfHeight;
     f->pixel_size = (h > 0) ? h : 12;
@@ -974,6 +1101,39 @@ BOOL InvertRect(HDC hDC, const RECT *lprc) {
 BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc || !lpString || cbString <= 0) return FALSE;
+    TtfCacheEntry *sym = dc_symbol_entry(dc);
+    if (sym && sym->ft_face) {
+        int count = cbString < 256 ? cbString : 256;
+        cairo_glyph_t glyphs[256];
+        cairo_font_extents_t fe;
+        cairo_font_extents(dc->cr, &fe);
+        double gx = (double)nXStart;
+        double gy = (double)nYStart + fe.ascent;
+        double total_adv = 0.0;
+        for (int i = 0; i < count; ++i) {
+            unsigned long cp = 0xF000UL | (unsigned char)lpString[i];
+            glyphs[i].index = FT_Get_Char_Index(sym->ft_face, cp);
+            glyphs[i].x = gx;
+            glyphs[i].y = gy;
+            cairo_text_extents_t ge;
+            cairo_glyph_extents(dc->cr, &glyphs[i], 1, &ge);
+            gx += ge.x_advance;
+            total_adv += ge.x_advance;
+        }
+        if (dc->bk_mode == OPAQUE) {
+            double r, g, b;
+            wyn_colorref_to_rgb(dc->bk_color, &r, &g, &b);
+            cairo_set_source_rgb(dc->cr, r, g, b);
+            cairo_rectangle(dc->cr, nXStart, nYStart, total_adv, fe.height);
+            cairo_fill(dc->cr);
+        }
+        double r, g, b;
+        wyn_colorref_to_rgb(dc->text_color, &r, &g, &b);
+        cairo_set_source_rgb(dc->cr, r, g, b);
+        cairo_show_glyphs(dc->cr, glyphs, count);
+        return TRUE;
+    }
+
     char buf[1024];
     int len = cbString < (int)sizeof(buf) - 1 ? cbString : (int)sizeof(buf) - 1;
     memcpy(buf, lpString, (size_t)len);

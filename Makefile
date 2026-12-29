@@ -4,7 +4,7 @@ PYTHON     ?= python3
 CC         ?= gcc
 AR         ?= ar
 
-PKGS       := cairo sdl3
+PKGS       := cairo cairo-ft freetype2 sdl3
 PKG_CFLAGS := $(shell pkg-config --cflags $(PKGS))
 PKG_LIBS   := $(shell pkg-config --libs $(PKGS)) -lm
 
