@@ -1,0 +1,1587 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#include "wyn_internal.h"
+#include "wyn_backend.h"
+
+extern int PASCAL WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow);
+
+/* Classic Windows 3.1 metrics & palette. */
+#define WYN_MENU_HEIGHT    19
+#define WYN_CAPTION_HEIGHT 20
+#define WYN_BORDER_WIDTH   1
+#define WYN_MAX_TIMERS     32
+#define WYN_MAX_QUEUE      256
+
+typedef struct WynTimer {
+    int       active;
+    HWND      hwnd;
+    UINT      id;
+    UINT      interval_ms;
+    DWORD     next_fire;
+    TIMERPROC proc;
+} WynTimer;
+
+typedef struct WynAccelObj {
+    const WynAccelResource *res;
+} WynAccelObj;
+
+static HINSTANCE    g_hinst = 1;
+static WynWndClass *g_classes = NULL;
+static WynWindow   *g_top_window = NULL;
+static WynWindow   *g_modal_dialog = NULL;
+static HWND         g_capture_hwnd = 0;
+static HWND         g_focus_hwnd = 0;
+static int          g_quit_posted = 0;
+static int          g_quit_code = 0;
+static int          g_active_menu_idx = -1;
+static int          g_menu_hover_idx = -1;
+static int          g_menu_popup_x = 0;
+static int          g_menu_popup_y = 0;
+static int          g_menu_popup_w = 140;
+static int          g_menu_popup_h = 0;
+
+static MSG          g_queue[WYN_MAX_QUEUE];
+static int          g_q_head = 0;
+static int          g_q_tail = 0;
+static WynTimer     g_timers[WYN_MAX_TIMERS];
+
+/* ---- System colors & metrics ---- */
+DWORD GetSysColor(int nIndex) {
+    switch (nIndex) {
+        case COLOR_SCROLLBAR:           return RGB(192, 192, 192);
+        case COLOR_BACKGROUND:          return RGB(0, 128, 128);
+        case COLOR_ACTIVECAPTION:       return RGB(0, 0, 128);
+        case COLOR_INACTIVECAPTION:     return RGB(255, 255, 255);
+        case COLOR_MENU:                return RGB(255, 255, 255);
+        case COLOR_WINDOW:              return RGB(255, 255, 255);
+        case COLOR_WINDOWFRAME:         return RGB(0, 0, 0);
+        case COLOR_MENUTEXT:            return RGB(0, 0, 0);
+        case COLOR_WINDOWTEXT:          return RGB(0, 0, 0);
+        case COLOR_CAPTIONTEXT:         return RGB(255, 255, 255);
+        case COLOR_ACTIVEBORDER:        return RGB(192, 192, 192);
+        case COLOR_INACTIVEBORDER:      return RGB(192, 192, 192);
+        case COLOR_APPWORKSPACE:        return RGB(192, 192, 192);
+        case COLOR_HIGHLIGHT:           return RGB(0, 0, 128);
+        case COLOR_HIGHLIGHTTEXT:       return RGB(255, 255, 255);
+        case COLOR_BTNFACE:             return RGB(192, 192, 192);
+        case COLOR_BTNSHADOW:           return RGB(128, 128, 128);
+        case COLOR_GRAYTEXT:            return RGB(128, 128, 128);
+        case COLOR_BTNTEXT:             return RGB(0, 0, 0);
+        case COLOR_INACTIVECAPTIONTEXT: return RGB(0, 0, 0);
+        case COLOR_BTNHIGHLIGHT:        return RGB(255, 255, 255);
+        default:                        return RGB(192, 192, 192);
+    }
+}
+
+int GetSystemMetrics(int nIndex) {
+    int sw = 1024, sh = 768;
+    wyn_be_get_screen_size(&sw, &sh);
+    switch (nIndex) {
+        case SM_CXSCREEN:     return sw;
+        case SM_CYSCREEN:     return sh;
+        case SM_CXVSCROLL:    return 16;
+        case SM_CYHSCROLL:    return 16;
+        case SM_CYCAPTION:    return WYN_CAPTION_HEIGHT;
+        case SM_CXBORDER:     return WYN_BORDER_WIDTH;
+        case SM_CYBORDER:     return WYN_BORDER_WIDTH;
+        case SM_CXDLGFRAME:   return 3;
+        case SM_CYDLGFRAME:   return 3;
+        case SM_CXFRAME:      return 4;
+        case SM_CYFRAME:      return 4;
+        case SM_CXICON:       return 32;
+        case SM_CYICON:       return 32;
+        case SM_CXCURSOR:     return 32;
+        case SM_CYCURSOR:     return 32;
+        case SM_CYMENU:       return WYN_MENU_HEIGHT;
+        case SM_CXFULLSCREEN: return sw;
+        case SM_CYFULLSCREEN: return sh;
+        default:              return 0;
+    }
+}
+
+/* ---- Rect helpers ---- */
+void SetRect(LPRECT lprc, int xLeft, int yTop, int xRight, int yBottom) {
+    if (!lprc) return;
+    lprc->left = xLeft;
+    lprc->top = yTop;
+    lprc->right = xRight;
+    lprc->bottom = yBottom;
+}
+
+BOOL PtInRect(const RECT *lprc, POINT pt) {
+    if (!lprc) return FALSE;
+    return pt.x >= lprc->left && pt.x < lprc->right && pt.y >= lprc->top && pt.y < lprc->bottom;
+}
+
+BOOL IntersectRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2) {
+    if (!lprcDst || !lprcSrc1 || !lprcSrc2) return FALSE;
+    int l = lprcSrc1->left > lprcSrc2->left ? lprcSrc1->left : lprcSrc2->left;
+    int t = lprcSrc1->top > lprcSrc2->top ? lprcSrc1->top : lprcSrc2->top;
+    int r = lprcSrc1->right < lprcSrc2->right ? lprcSrc1->right : lprcSrc2->right;
+    int b = lprcSrc1->bottom < lprcSrc2->bottom ? lprcSrc1->bottom : lprcSrc2->bottom;
+    if (l >= r || t >= b) {
+        SetRect(lprcDst, 0, 0, 0, 0);
+        return FALSE;
+    }
+    SetRect(lprcDst, l, t, r, b);
+    return TRUE;
+}
+
+/* ---- Window helpers ---- */
+WynWindow *wyn_get_window(HWND hwnd) {
+    return wyn_handle_get(hwnd, WYN_OBJ_WINDOW);
+}
+
+int wyn_is_top_level(HWND hwnd) {
+    WynWindow *w = wyn_get_window(hwnd);
+    return w ? w->is_top_level : 0;
+}
+
+static WynWndClass *find_class(const char *name) {
+    for (WynWndClass *c = g_classes; c; c = c->next) {
+        if (strcasecmp(c->name, name) == 0) return c;
+    }
+    return NULL;
+}
+
+static void update_client_metrics(WynWindow *win) {
+    int mh = wyn_menu_bar_height(win);
+    if (win->is_top_level) {
+        /* Host WM draws the title bar/frame; our framebuffer holds menu bar + client. */
+        win->client_x = 0;
+        win->client_y = mh;
+        win->client_w = win->w > 0 ? win->w : 1;
+        win->client_h = (win->h - mh) > 0 ? (win->h - mh) : 1;
+    } else if (win->is_dialog) {
+        win->client_x = 3;
+        win->client_y = WYN_CAPTION_HEIGHT + 3;
+        win->client_w = win->w - 6;
+        win->client_h = win->h - WYN_CAPTION_HEIGHT - 6;
+    } else {
+        win->client_x = 0;
+        win->client_y = 0;
+        win->client_w = win->w;
+        win->client_h = win->h;
+    }
+}
+
+static void ensure_top_fb(WynWindow *top) {
+    if (!top || !top->is_top_level) return;
+    int w = top->w > 0 ? top->w : 1;
+    int h = top->h > 0 ? top->h : 1;
+    if (top->fb) {
+        if (cairo_image_surface_get_width(top->fb) == w &&
+            cairo_image_surface_get_height(top->fb) == h) {
+            return;
+        }
+        cairo_surface_destroy(top->fb);
+    }
+    top->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_t *cr = cairo_create(top->fb);
+    cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+    cairo_paint(cr);
+    cairo_destroy(cr);
+}
+
+/* ---- Message queue ---- */
+static void queue_push(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    int next = (g_q_tail + 1) % WYN_MAX_QUEUE;
+    if (next == g_q_head) return;
+    g_queue[g_q_tail].hwnd = hwnd;
+    g_queue[g_q_tail].message = msg;
+    g_queue[g_q_tail].wParam = wp;
+    g_queue[g_q_tail].lParam = lp;
+    g_queue[g_q_tail].time = GetTickCount();
+    g_queue[g_q_tail].pt.x = 0;
+    g_queue[g_q_tail].pt.y = 0;
+    g_q_tail = next;
+}
+
+static int queue_pop(LPMSG out, int remove) {
+    if (g_q_head == g_q_tail) return 0;
+    *out = g_queue[g_q_head];
+    if (remove) g_q_head = (g_q_head + 1) % WYN_MAX_QUEUE;
+    return 1;
+}
+
+/* ---- Menu implementation ---- */
+WynMenuObj *wyn_get_menu_obj(HMENU hmenu) {
+    return wyn_handle_get(hmenu, WYN_OBJ_MENU);
+}
+
+static HMENU build_menu_recursive(const WynMenuResource *res, size_t start, size_t count, int is_popup) {
+    WynMenuObj *m = calloc(1, sizeof(*m));
+    m->is_popup = is_popup;
+    WynMenuNode **tail = &m->items;
+    for (size_t i = 0; i < count; ++i) {
+        const WynMenuItemDef *def = &res->items[start + i];
+        WynMenuNode *node = calloc(1, sizeof(*node));
+        node->text = def->text ? strdup(def->text) : NULL;
+        node->id = def->id;
+        node->flags = def->flags;
+        if ((def->flags & MF_POPUP) && def->child_count > 0) {
+            node->submenu = build_menu_recursive(res, def->child_start, def->child_count, 1);
+        }
+        *tail = node;
+        tail = &node->next;
+    }
+    return wyn_handle_alloc(WYN_OBJ_MENU, m);
+}
+
+HMENU LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName) {
+    (void)hInstance;
+    const WynResourceTable *rt = wyn_get_resources();
+    if (!rt) return 0;
+    for (size_t i = 0; i < rt->menu_count; ++i) {
+        const WynMenuResource *mr = &rt->menus[i];
+        int match = IS_INTRESOURCE(lpMenuName)
+            ? (mr->name == NULL && mr->id == (WORD)(uintptr_t)lpMenuName)
+            : (mr->name != NULL && strcasecmp(mr->name, lpMenuName) == 0);
+        if (match) {
+            return build_menu_recursive(mr, mr->root_start, mr->root_count, 0);
+        }
+    }
+    return 0;
+}
+
+BOOL SetMenu(HWND hWnd, HMENU hMenu) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win) return FALSE;
+    win->hmenu = hMenu;
+    update_client_metrics(win);
+    InvalidateRect(hWnd, NULL, TRUE);
+    return TRUE;
+}
+
+HMENU GetMenu(HWND hWnd) {
+    WynWindow *win = wyn_get_window(hWnd);
+    return win ? win->hmenu : 0;
+}
+
+static void free_menu_nodes(WynMenuNode *n) {
+    while (n) {
+        WynMenuNode *next = n->next;
+        if (n->submenu) DestroyMenu(n->submenu);
+        free(n->text);
+        free(n);
+        n = next;
+    }
+}
+
+BOOL DestroyMenu(HMENU hMenu) {
+    WynMenuObj *m = wyn_handle_get(hMenu, WYN_OBJ_MENU);
+    if (!m) return FALSE;
+    free_menu_nodes(m->items);
+    free(m);
+    wyn_handle_free(hMenu);
+    return TRUE;
+}
+
+static WynMenuNode *find_menu_item_by_id(WynMenuObj *m, UINT id) {
+    if (!m) return NULL;
+    for (WynMenuNode *n = m->items; n; n = n->next) {
+        if (!(n->flags & MF_POPUP) && n->id == id) return n;
+        if (n->submenu) {
+            WynMenuNode *sub = find_menu_item_by_id(wyn_get_menu_obj(n->submenu), id);
+            if (sub) return sub;
+        }
+    }
+    return NULL;
+}
+
+DWORD CheckMenuItem(HMENU hMenu, UINT uIDCheckItem, UINT uCheck) {
+    WynMenuNode *n = find_menu_item_by_id(wyn_get_menu_obj(hMenu), uIDCheckItem);
+    if (!n) return 0xFFFFFFFFU;
+    DWORD prev = (n->flags & MF_CHECKED) ? MF_CHECKED : MF_UNCHECKED;
+    if (uCheck & MF_CHECKED) n->flags |= MF_CHECKED;
+    else n->flags &= ~MF_CHECKED;
+    return prev;
+}
+
+BOOL EnableMenuItem(HMENU hMenu, UINT uIDEnableItem, UINT uEnable) {
+    WynMenuNode *n = find_menu_item_by_id(wyn_get_menu_obj(hMenu), uIDEnableItem);
+    if (!n) return FALSE;
+    if (uEnable & (MF_GRAYED | MF_DISABLED)) n->flags |= MF_GRAYED;
+    else n->flags &= ~(MF_GRAYED | MF_DISABLED);
+    return TRUE;
+}
+
+BOOL DrawMenuBar(HWND hWnd) {
+    InvalidateRect(hWnd, NULL, FALSE);
+    return TRUE;
+}
+
+int wyn_menu_bar_height(WynWindow *win) {
+    return (win && win->is_top_level && win->hmenu) ? WYN_MENU_HEIGHT : 0;
+}
+
+static int menu_item_label_width(const char *txt) {
+    if (!txt) return 10;
+    int len = 0;
+    for (const char *p = txt; *p; ++p) {
+        if (*p != '&') len++;
+    }
+    return len * 7 + 14;
+}
+
+int wyn_menu_hit_bar(WynWindow *win, int mx, int my) {
+    if (!win || !win->hmenu || my < 0 || my >= WYN_MENU_HEIGHT) return -1;
+    WynMenuObj *m = wyn_get_menu_obj(win->hmenu);
+    if (!m) return -1;
+    int x = 2;
+    int idx = 0;
+    for (WynMenuNode *n = m->items; n; n = n->next, ++idx) {
+        int iw = menu_item_label_width(n->text);
+        if (mx >= x && mx < x + iw) return idx;
+        x += iw;
+    }
+    return -1;
+}
+
+static WynMenuNode *get_menu_node_at(WynMenuObj *m, int index) {
+    int i = 0;
+    for (WynMenuNode *n = m ? m->items : NULL; n; n = n->next, ++i) {
+        if (i == index) return n;
+    }
+    return NULL;
+}
+
+static void compute_popup_geom(WynWindow *win, int active_idx) {
+    WynMenuObj *m = wyn_get_menu_obj(win->hmenu);
+    int x = 2;
+    int idx = 0;
+    WynMenuNode *top = NULL;
+    for (WynMenuNode *n = m ? m->items : NULL; n; n = n->next, ++idx) {
+        if (idx == active_idx) {
+            top = n;
+            break;
+        }
+        x += menu_item_label_width(n->text);
+    }
+    if (!top || !top->submenu) {
+        g_menu_popup_h = 0;
+        return;
+    }
+    WynMenuObj *sub = wyn_get_menu_obj(top->submenu);
+    int max_w = 100;
+    int h = 4;
+    for (WynMenuNode *n = sub ? sub->items : NULL; n; n = n->next) {
+        if (n->flags & MF_SEPARATOR) {
+            h += 7;
+        } else {
+            int lw = menu_item_label_width(n->text) + 28;
+            const char *tab = n->text ? strchr(n->text, '\t') : NULL;
+            if (tab) lw += 24;
+            if (lw > max_w) max_w = lw;
+            h += 18;
+        }
+    }
+    if (x + max_w > win->w) x = win->w - max_w;
+    if (x < 0) x = 0;
+    g_menu_popup_x = x;
+    g_menu_popup_y = WYN_MENU_HEIGHT - 1;
+    g_menu_popup_w = max_w;
+    g_menu_popup_h = h;
+}
+
+void wyn_menu_draw_bar(cairo_t *cr, WynWindow *win, int active_idx) {
+    if (!win || !win->hmenu) return;
+    WynMenuObj *m = wyn_get_menu_obj(win->hmenu);
+    if (!m) return;
+
+    cairo_save(cr);
+    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    cairo_rectangle(cr, 0, 0, win->w, WYN_MENU_HEIGHT);
+    cairo_fill(cr);
+
+    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    cairo_set_line_width(cr, 1.0);
+    cairo_move_to(cr, 0, WYN_MENU_HEIGHT - 0.5);
+    cairo_line_to(cr, win->w, WYN_MENU_HEIGHT - 0.5);
+    cairo_stroke(cr);
+
+    int x = 2;
+    int idx = 0;
+    for (WynMenuNode *n = m->items; n; n = n->next, ++idx) {
+        int iw = menu_item_label_width(n->text);
+        int selected = (idx == active_idx);
+        if (selected) {
+            cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
+            cairo_rectangle(cr, x, 0, iw, WYN_MENU_HEIGHT - 1);
+            cairo_fill(cr);
+        }
+        wyn_draw_text_with_mnemonic(cr, n->text ? n->text : "", x + 7, 2,
+                                    selected ? RGB(255, 255, 255) : RGB(0, 0, 0), 0);
+        x += iw;
+    }
+
+    if (active_idx >= 0) {
+        compute_popup_geom(win, active_idx);
+        WynMenuNode *top = get_menu_node_at(m, active_idx);
+        if (top && top->submenu && g_menu_popup_h > 0) {
+            WynMenuObj *sub = wyn_get_menu_obj(top->submenu);
+            int px = g_menu_popup_x;
+            int py = g_menu_popup_y;
+            int pw = g_menu_popup_w;
+            int ph = g_menu_popup_h;
+
+            cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+            cairo_rectangle(cr, px, py, pw, ph);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+            cairo_rectangle(cr, px + 0.5, py + 0.5, pw - 1, ph - 1);
+            cairo_stroke(cr);
+
+            int iy = py + 2;
+            int sidx = 0;
+            for (WynMenuNode *sn = sub ? sub->items : NULL; sn; sn = sn->next, ++sidx) {
+                if (sn->flags & MF_SEPARATOR) {
+                    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+                    cairo_move_to(cr, px + 1, iy + 3.5);
+                    cairo_line_to(cr, px + pw - 1, iy + 3.5);
+                    cairo_stroke(cr);
+                    iy += 7;
+                } else {
+                    int hov = (sidx == g_menu_hover_idx && !(sn->flags & MF_GRAYED));
+                    if (hov) {
+                        cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
+                        cairo_rectangle(cr, px + 1, iy, pw - 2, 18);
+                        cairo_fill(cr);
+                    }
+                    COLORREF col = (sn->flags & MF_GRAYED) ? RGB(128, 128, 128)
+                                 : (hov ? RGB(255, 255, 255) : RGB(0, 0, 0));
+                    if (sn->flags & MF_CHECKED) {
+                        double r, g, b;
+                        wyn_colorref_to_rgb(col, &r, &g, &b);
+                        cairo_set_source_rgb(cr, r, g, b);
+                        cairo_set_line_width(cr, 1.5);
+                        cairo_move_to(cr, px + 5, iy + 9);
+                        cairo_line_to(cr, px + 8, iy + 13);
+                        cairo_line_to(cr, px + 13, iy + 5);
+                        cairo_stroke(cr);
+                        cairo_set_line_width(cr, 1.0);
+                    }
+                    char left[128], right[64];
+                    right[0] = '\0';
+                    const char *tab = sn->text ? strchr(sn->text, '\t') : NULL;
+                    if (tab) {
+                        size_t ll = (size_t)(tab - sn->text);
+                        if (ll >= sizeof(left)) ll = sizeof(left) - 1;
+                        memcpy(left, sn->text, ll);
+                        left[ll] = '\0';
+                        snprintf(right, sizeof(right), "%s", tab + 1);
+                    } else {
+                        snprintf(left, sizeof(left), "%s", sn->text ? sn->text : "");
+                    }
+                    wyn_draw_text_with_mnemonic(cr, left, px + 18, iy + 2, col, 0);
+                    if (right[0]) {
+                        int rw = (int)strlen(right) * 7;
+                        wyn_draw_text_with_mnemonic(cr, right, px + pw - rw - 10, iy + 2, col, 0);
+                    }
+                    iy += 18;
+                }
+            }
+        }
+    }
+    cairo_restore(cr);
+}
+
+static int hit_popup_item(WynWindow *win, int mx, int my, UINT *out_cmd, int *out_grayed) {
+    if (g_active_menu_idx < 0 || g_menu_popup_h <= 0) return -1;
+    if (mx < g_menu_popup_x || mx >= g_menu_popup_x + g_menu_popup_w ||
+        my < g_menu_popup_y || my >= g_menu_popup_y + g_menu_popup_h) {
+        return -1;
+    }
+    WynMenuObj *m = wyn_get_menu_obj(win->hmenu);
+    WynMenuNode *top = get_menu_node_at(m, g_active_menu_idx);
+    if (!top || !top->submenu) return -1;
+    WynMenuObj *sub = wyn_get_menu_obj(top->submenu);
+    int iy = g_menu_popup_y + 2;
+    int sidx = 0;
+    for (WynMenuNode *sn = sub ? sub->items : NULL; sn; sn = sn->next, ++sidx) {
+        int ih = (sn->flags & MF_SEPARATOR) ? 7 : 18;
+        if (my >= iy && my < iy + ih) {
+            if (sn->flags & MF_SEPARATOR) return -1;
+            if (out_cmd) *out_cmd = sn->id;
+            if (out_grayed) *out_grayed = (sn->flags & MF_GRAYED) ? 1 : 0;
+            return sidx;
+        }
+        iy += ih;
+    }
+    return -1;
+}
+
+/* ---- Standard controls & dialogs ---- */
+static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
+    const char *cls = win->wndclass ? win->wndclass->name : "";
+    int x = ox + win->x;
+    int y = oy + win->y;
+    int w = win->w;
+    int h = win->h;
+    if (strcasecmp(cls, "button") == 0) {
+        DWORD bs = win->style & 0x0FL;
+        cairo_save(cr);
+        if (bs == BS_GROUPBOX) {
+            cairo_set_source_rgb(cr, 0.5, 0.5, 0.5);
+            cairo_rectangle(cr, x + 0.5, y + 6.5, w - 1, h - 7);
+            cairo_stroke(cr);
+            cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+            cairo_rectangle(cr, x + 6, y, (int)strlen(win->text) * 7 + 8, 14);
+            cairo_fill(cr);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + 10, y, RGB(0, 0, 0), 0);
+        } else {
+            cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+            cairo_rectangle(cr, x, y, w, h);
+            cairo_fill(cr);
+            if (bs == BS_DEFPUSHBUTTON) {
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
+                cairo_stroke(cr);
+                wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 2);
+            } else {
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
+                cairo_stroke(cr);
+                wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 1);
+            }
+            int tw = (int)strlen(win->text) * 6;
+            wyn_draw_text_with_mnemonic(cr, win->text, x + (w - tw) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+        }
+        cairo_restore(cr);
+    } else if (strcasecmp(cls, "static") == 0) {
+        DWORD ss = win->style & 0x0FL;
+        int tx = x;
+        int tw = (int)strlen(win->text) * 6;
+        if (ss == SS_CENTER) tx = x + (w - tw) / 2;
+        else if (ss == SS_RIGHT) tx = x + w - tw;
+        wyn_draw_text_with_mnemonic(cr, win->text, tx, y + 1, RGB(0, 0, 0), 0);
+    } else if (strcasecmp(cls, "edit") == 0) {
+        cairo_save(cr);
+        cairo_set_source_rgb(cr, 1, 1, 1);
+        cairo_rectangle(cr, x, y, w, h);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
+        cairo_stroke(cr);
+        if (g_focus_hwnd == win->hwnd) {
+            cairo_set_source_rgb(cr, 0, 0, 0.5);
+            cairo_rectangle(cr, x + 1.5, y + 1.5, w - 3, h - 3);
+            cairo_stroke(cr);
+        }
+        wyn_draw_text_with_mnemonic(cr, win->text, x + 4, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+        cairo_restore(cr);
+    }
+}
+
+void wyn_draw_window_tree(WynWindow *top) {
+    if (!top || !top->fb) return;
+    cairo_t *cr = cairo_create(top->fb);
+
+    /* Draw menu bar first (underneath popup overlay later). */
+    if (top->hmenu && !g_modal_dialog) {
+        wyn_menu_draw_bar(cr, top, -1);
+    }
+
+    /* Draw modal dialog if active, centered over top-level client area. */
+    if (g_modal_dialog && g_modal_dialog->visible) {
+        WynWindow *d = g_modal_dialog;
+        cairo_save(cr);
+        cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+        cairo_rectangle(cr, d->x, d->y, d->w, d->h);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, d->x + 0.5, d->y + 0.5, d->w - 1, d->h - 1);
+        cairo_stroke(cr);
+        wyn_draw_bevel(cr, d->x + 1, d->y + 1, d->w - 2, d->h - 2, 1, 2);
+
+        /* Caption bar. */
+        cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
+        cairo_rectangle(cr, d->x + 3, d->y + 3, d->w - 6, WYN_CAPTION_HEIGHT - 2);
+        cairo_fill(cr);
+        wyn_draw_text_with_mnemonic(cr, d->text, d->x + 8, d->y + 5, RGB(255, 255, 255), 1);
+
+        int cox = d->x + d->client_x;
+        int coy = d->y + d->client_y;
+        for (WynWindow *c = d->first_child; c; c = c->next_sibling) {
+            if (c->visible) draw_builtin_control(cr, c, cox, coy);
+        }
+        cairo_restore(cr);
+    } else if (top->hmenu && g_active_menu_idx >= 0) {
+        wyn_menu_draw_bar(cr, top, g_active_menu_idx);
+    }
+
+    cairo_destroy(cr);
+    cairo_surface_flush(top->fb);
+    const uint32_t *pixels = (const uint32_t *)cairo_image_surface_get_data(top->fb);
+    wyn_be_present(pixels, cairo_image_surface_get_width(top->fb),
+                   cairo_image_surface_get_height(top->fb),
+                   cairo_image_surface_get_stride(top->fb));
+}
+
+static void paint_top_window(WynWindow *top) {
+    if (!top || !top->visible) return;
+    ensure_top_fb(top);
+    top->needs_paint = 0;
+    SendMessage(top->hwnd, WM_PAINT, 0, 0);
+    wyn_draw_window_tree(top);
+}
+
+static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    (void)wp; (void)lp;
+    return DefWindowProc(hwnd, msg, wp, lp);
+}
+
+void wyn_user_init(HINSTANCE hinst) {
+    g_hinst = hinst;
+    WNDCLASS wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.lpfnWndProc = std_control_proc;
+    wc.hInstance = hinst;
+    wc.lpszClassName = "button";
+    RegisterClass(&wc);
+    wc.lpszClassName = "static";
+    RegisterClass(&wc);
+    wc.lpszClassName = "edit";
+    RegisterClass(&wc);
+    wc.lpszClassName = "#32770";
+    RegisterClass(&wc);
+}
+
+void wyn_user_shutdown(void) {
+    if (g_top_window && g_top_window->fb) {
+        cairo_surface_destroy(g_top_window->fb);
+        g_top_window->fb = NULL;
+    }
+}
+
+ATOM RegisterClass(const WNDCLASS *lpWndClass) {
+    if (!lpWndClass || !lpWndClass->lpszClassName) return 0;
+    if (find_class(lpWndClass->lpszClassName)) return 1;
+    WynWndClass *c = calloc(1, sizeof(*c));
+    snprintf(c->name, sizeof(c->name), "%s", lpWndClass->lpszClassName);
+    c->style = lpWndClass->style;
+    c->proc = lpWndClass->lpfnWndProc;
+    c->cls_extra = lpWndClass->cbClsExtra;
+    c->wnd_extra = lpWndClass->cbWndExtra;
+    c->hinst = lpWndClass->hInstance;
+    c->hicon = lpWndClass->hIcon;
+    c->hcursor = lpWndClass->hCursor;
+    c->hbr_bg = lpWndClass->hbrBackground;
+    if (lpWndClass->lpszMenuName) {
+        if (IS_INTRESOURCE(lpWndClass->lpszMenuName)) {
+            c->menu_id = (WORD)(uintptr_t)lpWndClass->lpszMenuName;
+        } else {
+            c->menu_name = strdup(lpWndClass->lpszMenuName);
+        }
+    }
+    c->next = g_classes;
+    g_classes = c;
+    return 1;
+}
+
+HWND CreateWindow(LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle,
+                  int x, int y, int nWidth, int nHeight,
+                  HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam) {
+    return CreateWindowEx(0, lpClassName, lpWindowName, dwStyle,
+                          x, y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
+}
+
+HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle,
+                    int x, int y, int nWidth, int nHeight,
+                    HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam) {
+    (void)lpParam;
+    if (!lpClassName) return 0;
+    WynWndClass *wc = find_class(lpClassName);
+    if (!wc) return 0;
+
+    WynWindow *win = calloc(1, sizeof(*win));
+    win->wndclass = wc;
+    win->style = dwStyle;
+    win->ex_style = dwExStyle;
+    win->x = (x == CW_USEDEFAULT) ? 100 : x;
+    win->y = (y == CW_USEDEFAULT) ? 100 : y;
+    win->w = (nWidth == CW_USEDEFAULT || nWidth <= 0) ? 320 : nWidth;
+    win->h = (nHeight == CW_USEDEFAULT || nHeight <= 0) ? 240 : nHeight;
+    win->parent = hWndParent;
+    win->hinst = hInstance;
+    win->enabled = 1;
+    win->visible = (dwStyle & WS_VISIBLE) ? 1 : 0;
+    if (lpWindowName) snprintf(win->text, sizeof(win->text), "%s", lpWindowName);
+
+    win->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, win);
+
+    if (hWndParent == 0 && !(dwStyle & WS_CHILD)) {
+        win->is_top_level = 1;
+        if (hMenu) {
+            win->hmenu = hMenu;
+        } else if (wc->menu_id) {
+            win->hmenu = LoadMenu(hInstance, MAKEINTRESOURCE(wc->menu_id));
+        } else if (wc->menu_name) {
+            win->hmenu = LoadMenu(hInstance, wc->menu_name);
+        }
+        update_client_metrics(win);
+        ensure_top_fb(win);
+        g_top_window = win;
+        wyn_be_create_window(win->text, win->w, win->h);
+        if (wc->hicon) {
+            WynIconObj *ic = wyn_handle_get(wc->hicon, WYN_OBJ_ICON);
+            if (ic && ic->surface) {
+                cairo_surface_flush(ic->surface);
+                wyn_be_set_icon_rgba((const uint32_t *)cairo_image_surface_get_data(ic->surface),
+                                     ic->width, ic->height);
+            }
+        }
+        if (win->visible) wyn_be_show_window(1);
+    } else {
+        win->ctrl_id = (int)hMenu;
+        update_client_metrics(win);
+        WynWindow *parent = wyn_get_window(hWndParent);
+        if (parent) {
+            if (!parent->first_child) {
+                parent->first_child = win;
+            } else {
+                WynWindow *tail = parent->first_child;
+                while (tail->next_sibling) tail = tail->next_sibling;
+                tail->next_sibling = win;
+                win->prev_sibling = tail;
+            }
+        }
+    }
+
+    CREATESTRUCT cs;
+    memset(&cs, 0, sizeof(cs));
+    cs.hInstance = hInstance;
+    cs.hMenu = hMenu;
+    cs.hwndParent = hWndParent;
+    cs.x = win->x;
+    cs.y = win->y;
+    cs.cx = win->w;
+    cs.cy = win->h;
+    cs.style = (LONG)dwStyle;
+    cs.lpszName = lpWindowName;
+    cs.lpszClass = lpClassName;
+    SendMessage(win->hwnd, WM_CREATE, 0, (LPARAM)(uintptr_t)&cs);
+    return win->hwnd;
+}
+
+BOOL DestroyWindow(HWND hWnd) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win) return FALSE;
+    SendMessage(hWnd, WM_DESTROY, 0, 0);
+    while (win->first_child) {
+        WynWindow *ch = win->first_child;
+        win->first_child = ch->next_sibling;
+        DestroyWindow(ch->hwnd);
+    }
+    if (win->fb) cairo_surface_destroy(win->fb);
+    if (g_top_window == win) {
+        g_top_window = NULL;
+        wyn_be_destroy_window();
+    }
+    free(win);
+    wyn_handle_free(hWnd);
+    return TRUE;
+}
+
+BOOL ShowWindow(HWND hWnd, int nCmdShow) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win) return FALSE;
+    int prev = win->visible;
+    if (nCmdShow == SW_HIDE) {
+        win->visible = 0;
+        if (win->is_top_level) wyn_be_show_window(0);
+    } else if (nCmdShow == SW_SHOWMINIMIZED || nCmdShow == SW_MINIMIZE || nCmdShow == SW_SHOWMINNOACTIVE) {
+        win->iconic = 1;
+        win->visible = 1;
+    } else {
+        win->iconic = 0;
+        win->visible = 1;
+        if (win->is_top_level) {
+            wyn_be_show_window(1);
+            win->needs_paint = 1;
+        }
+    }
+    return prev;
+}
+
+BOOL UpdateWindow(HWND hWnd) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win) return FALSE;
+    if (win->is_top_level) paint_top_window(win);
+    return TRUE;
+}
+
+BOOL MoveWindow(HWND hWnd, int x, int y, int nWidth, int nHeight, BOOL bRepaint) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win) return FALSE;
+    win->x = x;
+    win->y = y;
+    win->w = nWidth > 0 ? nWidth : 1;
+    win->h = nHeight > 0 ? nHeight : 1;
+    update_client_metrics(win);
+    if (win->is_top_level) {
+        ensure_top_fb(win);
+        wyn_be_resize_window(win->w, win->h);
+        if (bRepaint) win->needs_paint = 1;
+    }
+    return TRUE;
+}
+
+BOOL BringWindowToTop(HWND hWnd) { (void)hWnd; return TRUE; }
+BOOL IsIconic(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->iconic : FALSE; }
+BOOL IsZoomed(HWND hWnd) { (void)hWnd; return FALSE; }
+BOOL IsWindow(HWND hWnd) { return wyn_get_window(hWnd) != NULL; }
+BOOL IsWindowVisible(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->visible : FALSE; }
+BOOL IsWindowEnabled(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->enabled : FALSE; }
+BOOL EnableWindow(HWND hWnd, BOOL bEnable) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return FALSE;
+    BOOL prev = !w->enabled;
+    w->enabled = bEnable ? 1 : 0;
+    return prev;
+}
+
+HWND FindWindow(LPCSTR lpClassName, LPCSTR lpWindowName) {
+    if (!g_top_window) return 0;
+    int cm = !lpClassName || strcasecmp(g_top_window->wndclass->name, lpClassName) == 0;
+    int tm = !lpWindowName || strcmp(g_top_window->text, lpWindowName) == 0;
+    return (cm && tm) ? g_top_window->hwnd : 0;
+}
+
+HWND GetDesktopWindow(void) { return g_top_window ? g_top_window->hwnd : 0; }
+HWND GetLastActivePopup(HWND hWnd) { return g_modal_dialog ? g_modal_dialog->hwnd : hWnd; }
+HWND GetParent(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->parent : 0; }
+HWND GetFocus(void) { return g_focus_hwnd ? g_focus_hwnd : (g_top_window ? g_top_window->hwnd : 0); }
+HWND SetFocus(HWND hWnd) { HWND prev = g_focus_hwnd; g_focus_hwnd = hWnd; return prev; }
+HWND SetCapture(HWND hWnd) { HWND prev = g_capture_hwnd; g_capture_hwnd = hWnd; return prev; }
+BOOL ReleaseCapture(void) { g_capture_hwnd = 0; return TRUE; }
+
+BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return FALSE;
+    snprintf(w->text, sizeof(w->text), "%s", lpString ? lpString : "");
+    if (w->is_top_level) wyn_be_set_title(w->text);
+    return TRUE;
+}
+
+int GetWindowText(HWND hWnd, LPSTR lpString, int nMaxCount) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpString || nMaxCount <= 0) return 0;
+    int n = snprintf(lpString, (size_t)nMaxCount, "%s", w->text);
+    return (n < 0) ? 0 : (n >= nMaxCount ? nMaxCount - 1 : n);
+}
+
+int GetWindowTextLength(HWND hWnd) {
+    WynWindow *w = wyn_get_window(hWnd);
+    return w ? (int)strlen(w->text) : 0;
+}
+
+BOOL GetClientRect(HWND hWnd, LPRECT lpRect) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpRect) return FALSE;
+    SetRect(lpRect, 0, 0, w->client_w, w->client_h);
+    return TRUE;
+}
+
+BOOL GetWindowRect(HWND hWnd, LPRECT lpRect) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpRect) return FALSE;
+    SetRect(lpRect, w->x, w->y, w->x + w->w, w->y + w->h);
+    return TRUE;
+}
+
+BOOL ClientToScreen(HWND hWnd, LPPOINT lpPoint) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpPoint) return FALSE;
+    lpPoint->x += w->x + w->client_x;
+    lpPoint->y += w->y + w->client_y;
+    return TRUE;
+}
+
+BOOL ScreenToClient(HWND hWnd, LPPOINT lpPoint) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpPoint) return FALSE;
+    lpPoint->x -= w->x + w->client_x;
+    lpPoint->y -= w->y + w->client_y;
+    return TRUE;
+}
+
+BOOL InvalidateRect(HWND hWnd, const RECT *lpRect, BOOL bErase) {
+    (void)lpRect; (void)bErase;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return FALSE;
+    w->needs_paint = 1;
+    return TRUE;
+}
+
+BOOL ValidateRect(HWND hWnd, const RECT *lpRect) {
+    (void)lpRect;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return FALSE;
+    w->needs_paint = 0;
+    return TRUE;
+}
+
+HDC BeginPaint(HWND hWnd, LPPAINTSTRUCT lpPaint) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !lpPaint) return 0;
+    memset(lpPaint, 0, sizeof(*lpPaint));
+    lpPaint->hdc = wyn_gdi_create_window_dc(w, 1);
+    lpPaint->fErase = TRUE;
+    SetRect(&lpPaint->rcPaint, 0, 0, w->client_w, w->client_h);
+    w->needs_paint = 0;
+    return lpPaint->hdc;
+}
+
+BOOL EndPaint(HWND hWnd, const PAINTSTRUCT *lpPaint) {
+    (void)hWnd;
+    if (!lpPaint) return FALSE;
+    if (lpPaint->hdc) DeleteDC(lpPaint->hdc);
+    return TRUE;
+}
+
+HDC GetDC(HWND hWnd) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return 0;
+    return wyn_gdi_create_window_dc(w, 1);
+}
+
+int ReleaseDC(HWND hWnd, HDC hDC) {
+    (void)hWnd;
+    return DeleteDC(hDC) ? 1 : 0;
+}
+
+/* ---- Timers ---- */
+UINT SetTimer(HWND hWnd, UINT nIDEvent, UINT uElapse, TIMERPROC lpTimerFunc) {
+    for (int i = 0; i < WYN_MAX_TIMERS; ++i) {
+        if (g_timers[i].active && g_timers[i].hwnd == hWnd && g_timers[i].id == nIDEvent) {
+            g_timers[i].interval_ms = uElapse ? uElapse : 1;
+            g_timers[i].next_fire = GetTickCount() + g_timers[i].interval_ms;
+            g_timers[i].proc = lpTimerFunc;
+            return nIDEvent ? nIDEvent : 1;
+        }
+    }
+    for (int i = 0; i < WYN_MAX_TIMERS; ++i) {
+        if (!g_timers[i].active) {
+            g_timers[i].active = 1;
+            g_timers[i].hwnd = hWnd;
+            g_timers[i].id = nIDEvent ? nIDEvent : (UINT)(i + 1);
+            g_timers[i].interval_ms = uElapse ? uElapse : 1;
+            g_timers[i].next_fire = GetTickCount() + g_timers[i].interval_ms;
+            g_timers[i].proc = lpTimerFunc;
+            return g_timers[i].id;
+        }
+    }
+    return 0;
+}
+
+BOOL KillTimer(HWND hWnd, UINT nIDEvent) {
+    for (int i = 0; i < WYN_MAX_TIMERS; ++i) {
+        if (g_timers[i].active && g_timers[i].hwnd == hWnd && g_timers[i].id == nIDEvent) {
+            g_timers[i].active = 0;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static void pump_timers(void) {
+    DWORD now = GetTickCount();
+    for (int i = 0; i < WYN_MAX_TIMERS; ++i) {
+        if (!g_timers[i].active) continue;
+        if ((int32_t)(now - g_timers[i].next_fire) >= 0) {
+            g_timers[i].next_fire = now + g_timers[i].interval_ms;
+            if (g_timers[i].proc) {
+                g_timers[i].proc(g_timers[i].hwnd, WM_TIMER, g_timers[i].id, now);
+            } else {
+                queue_push(g_timers[i].hwnd, WM_TIMER, g_timers[i].id, 0);
+            }
+        }
+    }
+}
+
+/* ---- Event translation ---- */
+static void translate_backend_event(const WynBackendEvent *ev) {
+    if (!g_top_window) {
+        if (ev->type == WYN_BE_QUIT) PostQuitMessage(0);
+        return;
+    }
+    WynWindow *top = g_top_window;
+
+    if (ev->type == WYN_BE_QUIT) {
+        SendMessage(top->hwnd, WM_DESTROY, 0, 0);
+        PostQuitMessage(0);
+        return;
+    }
+    if (ev->type == WYN_BE_EXPOSE) {
+        top->needs_paint = 1;
+        return;
+    }
+    if (ev->type == WYN_BE_FOCUS_IN) {
+        queue_push(top->hwnd, WM_ACTIVATE, 1, 0);
+        return;
+    }
+    if (ev->type == WYN_BE_FOCUS_OUT) {
+        queue_push(top->hwnd, WM_ACTIVATE, 0, 0);
+        return;
+    }
+    if (ev->type == WYN_BE_KEY_DOWN) {
+        if (ev->vk == VK_ESCAPE && g_active_menu_idx >= 0) {
+            g_active_menu_idx = -1;
+            g_menu_hover_idx = -1;
+            SendMessage(top->hwnd, WM_EXITMENULOOP, 0, 0);
+            paint_top_window(top);
+            return;
+        }
+        queue_push(top->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
+        return;
+    }
+
+    int mx = ev->x;
+    int my = ev->y;
+    int cx = mx - top->client_x;
+    int cy = my - top->client_y;
+    WORD mods = (WORD)ev->mods;
+
+    if (ev->type == WYN_BE_MOUSE_DOWN && ev->button == 1 && top->hmenu && g_capture_hwnd == 0) {
+        int bar_hit = wyn_menu_hit_bar(top, mx, my);
+        if (bar_hit >= 0) {
+            if (g_active_menu_idx == bar_hit) {
+                g_active_menu_idx = -1;
+                SendMessage(top->hwnd, WM_EXITMENULOOP, 0, 0);
+            } else {
+                if (g_active_menu_idx < 0) SendMessage(top->hwnd, WM_ENTERMENULOOP, 0, 0);
+                g_active_menu_idx = bar_hit;
+                g_menu_hover_idx = -1;
+            }
+            paint_top_window(top);
+            return;
+        }
+        if (g_active_menu_idx >= 0) {
+            UINT cmd = 0;
+            int grayed = 0;
+            int phit = hit_popup_item(top, mx, my, &cmd, &grayed);
+            g_active_menu_idx = -1;
+            g_menu_hover_idx = -1;
+            SendMessage(top->hwnd, WM_EXITMENULOOP, 0, 0);
+            paint_top_window(top);
+            if (phit >= 0 && !grayed && cmd != 0) {
+                queue_push(top->hwnd, WM_COMMAND, (WPARAM)cmd, 0);
+            }
+            return;
+        }
+    }
+
+    if (ev->type == WYN_BE_MOUSE_MOVE && g_active_menu_idx >= 0) {
+        int bar_hit = wyn_menu_hit_bar(top, mx, my);
+        if (bar_hit >= 0 && bar_hit != g_active_menu_idx) {
+            g_active_menu_idx = bar_hit;
+            g_menu_hover_idx = -1;
+            paint_top_window(top);
+            return;
+        }
+        int phit = hit_popup_item(top, mx, my, NULL, NULL);
+        if (phit != g_menu_hover_idx) {
+            g_menu_hover_idx = phit;
+            wyn_draw_window_tree(top);
+        }
+        return;
+    }
+
+    if (ev->type == WYN_BE_MOUSE_DOWN) {
+        UINT msg = (ev->button == 3) ? WM_RBUTTONDOWN
+                 : (ev->button == 2) ? WM_MBUTTONDOWN : WM_LBUTTONDOWN;
+        if (ev->button == 1) mods |= MK_LBUTTON;
+        if (ev->button == 3) mods |= MK_RBUTTON;
+        if (ev->button == 2) mods |= MK_MBUTTON;
+        queue_push(top->hwnd, msg, mods, MAKELONG(cx, cy));
+    } else if (ev->type == WYN_BE_MOUSE_UP) {
+        UINT msg = (ev->button == 3) ? WM_RBUTTONUP
+                 : (ev->button == 2) ? WM_MBUTTONUP : WM_LBUTTONUP;
+        queue_push(top->hwnd, msg, mods, MAKELONG(cx, cy));
+    } else if (ev->type == WYN_BE_MOUSE_MOVE) {
+        queue_push(top->hwnd, WM_MOUSEMOVE, mods, MAKELONG(cx, cy));
+    }
+}
+
+BOOL PeekMessage(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax, UINT wRemoveMsg) {
+    (void)hWnd; (void)wMsgFilterMin; (void)wMsgFilterMax;
+    if (!lpMsg) return FALSE;
+    WynBackendEvent ev;
+    while (wyn_be_poll_event(&ev)) {
+        translate_backend_event(&ev);
+    }
+    pump_timers();
+    if (queue_pop(lpMsg, (wRemoveMsg & PM_REMOVE) != 0)) {
+        return TRUE;
+    }
+    if (g_top_window && g_top_window->needs_paint) {
+        paint_top_window(g_top_window);
+    }
+    return FALSE;
+}
+
+BOOL GetMessage(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax) {
+    (void)hWnd; (void)wMsgFilterMin; (void)wMsgFilterMax;
+    if (!lpMsg) return FALSE;
+    while (!g_quit_posted) {
+        if (PeekMessage(lpMsg, 0, 0, 0, PM_REMOVE)) {
+            if (lpMsg->message == WM_QUIT) return FALSE;
+            return TRUE;
+        }
+        if (g_top_window && g_top_window->needs_paint) {
+            paint_top_window(g_top_window);
+        }
+        WynBackendEvent ev;
+        if (wyn_be_wait_event(&ev, 16)) {
+            translate_backend_event(&ev);
+        }
+    }
+    lpMsg->message = WM_QUIT;
+    lpMsg->wParam = (WPARAM)g_quit_code;
+    return FALSE;
+}
+
+BOOL TranslateMessage(const MSG *lpMsg) {
+    (void)lpMsg;
+    return FALSE;
+}
+
+LRESULT DispatchMessage(const MSG *lpMsg) {
+    if (!lpMsg) return 0;
+    LRESULT res = SendMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam);
+    if (g_top_window && g_top_window->needs_paint && !g_modal_dialog) {
+        paint_top_window(g_top_window);
+    }
+    return res;
+}
+
+LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    WynWindow *win = wyn_get_window(hWnd);
+    if (!win || !win->wndclass || !win->wndclass->proc) return 0;
+    return win->wndclass->proc(hWnd, Msg, wParam, lParam);
+}
+
+BOOL PostMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    queue_push(hWnd, Msg, wParam, lParam);
+    return TRUE;
+}
+
+void PostQuitMessage(int nExitCode) {
+    g_quit_posted = 1;
+    g_quit_code = nExitCode;
+    queue_push(0, WM_QUIT, (WPARAM)nExitCode, 0);
+}
+
+LRESULT DefWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    if (Msg == WM_SYSCOMMAND) {
+        if ((wParam & 0xFFF0) == SC_CLOSE) {
+            DestroyWindow(hWnd);
+            PostQuitMessage(0);
+        }
+        return 0;
+    }
+    if (Msg == WM_CLOSE) {
+        DestroyWindow(hWnd);
+        PostQuitMessage(0);
+        return 0;
+    }
+    if (Msg == WM_PAINT) {
+        PAINTSTRUCT ps;
+        BeginPaint(hWnd, &ps);
+        EndPaint(hWnd, &ps);
+        return 0;
+    }
+    (void)lParam;
+    return 0;
+}
+
+LRESULT DefDlgProc(HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    (void)hDlg; (void)Msg; (void)wParam; (void)lParam;
+    return 0;
+}
+
+/* ---- Accelerators ---- */
+HACCEL LoadAccelerators(HINSTANCE hInstance, LPCSTR lpTableName) {
+    (void)hInstance;
+    const WynResourceTable *rt = wyn_get_resources();
+    if (!rt) return 0;
+    for (size_t i = 0; i < rt->accel_count; ++i) {
+        const WynAccelResource *ar = &rt->accels[i];
+        int match = IS_INTRESOURCE(lpTableName)
+            ? (ar->name == NULL && ar->id == (WORD)(uintptr_t)lpTableName)
+            : (ar->name != NULL && strcasecmp(ar->name, lpTableName) == 0);
+        if (match) {
+            WynAccelObj *obj = calloc(1, sizeof(*obj));
+            obj->res = ar;
+            return wyn_handle_alloc(WYN_OBJ_ACCEL, obj);
+        }
+    }
+    return 0;
+}
+
+int TranslateAccelerator(HWND hWnd, HACCEL hAccTable, LPMSG lpMsg) {
+    WynAccelObj *obj = wyn_handle_get(hAccTable, WYN_OBJ_ACCEL);
+    if (!obj || !lpMsg || lpMsg->message != WM_KEYDOWN) return 0;
+    for (size_t i = 0; i < obj->res->entry_count; ++i) {
+        const ACCEL *a = &obj->res->entries[i];
+        if (a->key == lpMsg->wParam) {
+            SendMessage(hWnd, WM_COMMAND, a->cmd, 0);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---- Icons / Cursors / Bitmaps ---- */
+HICON LoadIcon(HINSTANCE hInstance, LPCSTR lpIconName) {
+    (void)hInstance;
+    if (IS_INTRESOURCE(lpIconName) && (uintptr_t)lpIconName >= 32512) return 0;
+    const WynResourceTable *rt = wyn_get_resources();
+    if (!rt) return 0;
+    for (size_t i = 0; i < rt->raw_count; ++i) {
+        const WynRawResource *rr = &rt->raw[i];
+        if (rr->type != 3) continue; /* RT_ICON */
+        int match = IS_INTRESOURCE(lpIconName)
+            ? (rr->name == NULL && rr->id == (WORD)(uintptr_t)lpIconName)
+            : (rr->name != NULL && strcasecmp(rr->name, lpIconName) == 0);
+        if (match) {
+            int w = 0, h = 0;
+            cairo_surface_t *s = wyn_decode_ico_to_surface(rr->data, rr->size, 32, &w, &h);
+            if (!s) return 0;
+            WynIconObj *ic = calloc(1, sizeof(*ic));
+            ic->width = w;
+            ic->height = h;
+            ic->surface = s;
+            return wyn_handle_alloc(WYN_OBJ_ICON, ic);
+        }
+    }
+    return 0;
+}
+
+HCURSOR LoadCursor(HINSTANCE hInstance, LPCSTR lpCursorName) {
+    (void)hInstance; (void)lpCursorName;
+    return 0;
+}
+
+HCURSOR SetCursor(HCURSOR hCursor) {
+    return hCursor;
+}
+
+HBITMAP LoadBitmap(HINSTANCE hInstance, LPCSTR lpBitmapName) {
+    (void)hInstance;
+    HRSRC hr = FindResource(hInstance, lpBitmapName, RT_BITMAP);
+    if (!hr) return 0;
+    DWORD sz = SizeofResource(hInstance, hr);
+    const uint8_t *dib = LockResource(LoadResource(hInstance, hr));
+    if (!dib) return 0;
+    int w = 0, h = 0;
+    cairo_surface_t *s = wyn_decode_dib_to_surface(dib, sz, &w, &h);
+    if (!s) return 0;
+    WynBitmapObj *b = calloc(1, sizeof(*b));
+    b->width = w;
+    b->height = h;
+    b->bpp = 32;
+    b->surface = s;
+    return wyn_handle_alloc(WYN_OBJ_BITMAP, b);
+}
+
+/* ---- Modal dialogs ---- */
+HWND GetDlgItem(HWND hDlg, int nIDDlgItem) {
+    WynWindow *d = wyn_get_window(hDlg);
+    if (!d) return 0;
+    for (WynWindow *c = d->first_child; c; c = c->next_sibling) {
+        if (c->ctrl_id == nIDDlgItem) return c->hwnd;
+    }
+    return 0;
+}
+
+BOOL SetDlgItemText(HWND hDlg, int nIDDlgItem, LPCSTR lpString) {
+    return SetWindowText(GetDlgItem(hDlg, nIDDlgItem), lpString);
+}
+
+UINT GetDlgItemText(HWND hDlg, int nIDDlgItem, LPSTR lpString, int nMaxCount) {
+    return (UINT)GetWindowText(GetDlgItem(hDlg, nIDDlgItem), lpString, nMaxCount);
+}
+
+BOOL SetDlgItemInt(HWND hDlg, int nIDDlgItem, UINT uValue, BOOL bSigned) {
+    char buf[32];
+    if (bSigned) snprintf(buf, sizeof(buf), "%d", (int)uValue);
+    else snprintf(buf, sizeof(buf), "%u", uValue);
+    return SetDlgItemText(hDlg, nIDDlgItem, buf);
+}
+
+UINT GetDlgItemInt(HWND hDlg, int nIDDlgItem, BOOL *lpTranslated, BOOL bSigned) {
+    char buf[64] = {0};
+    GetDlgItemText(hDlg, nIDDlgItem, buf, (int)sizeof(buf));
+    char *end = NULL;
+    long val = strtol(buf, &end, 10);
+    if (lpTranslated) *lpTranslated = (end != buf && (bSigned || val >= 0));
+    return (UINT)val;
+}
+
+LRESULT SendDlgItemMessage(HWND hDlg, int nIDDlgItem, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    return SendMessage(GetDlgItem(hDlg, nIDDlgItem), Msg, wParam, lParam);
+}
+
+BOOL CheckDlgButton(HWND hDlg, int nIDButton, UINT uCheck) {
+    WynWindow *c = wyn_get_window(GetDlgItem(hDlg, nIDButton));
+    if (!c) return FALSE;
+    c->checked = uCheck ? 1 : 0;
+    return TRUE;
+}
+
+UINT IsDlgButtonChecked(HWND hDlg, int nIDButton) {
+    WynWindow *c = wyn_get_window(GetDlgItem(hDlg, nIDButton));
+    return c ? (UINT)c->checked : 0;
+}
+
+BOOL CheckRadioButton(HWND hDlg, int nIDFirstButton, int nIDLastButton, int nIDCheckButton) {
+    for (int id = nIDFirstButton; id <= nIDLastButton; ++id) {
+        CheckDlgButton(hDlg, id, id == nIDCheckButton);
+    }
+    return TRUE;
+}
+
+BOOL EndDialog(HWND hDlg, int nResult) {
+    WynWindow *d = wyn_get_window(hDlg);
+    if (!d) return FALSE;
+    d->dlg_done = 1;
+    d->dlg_result = nResult;
+    return TRUE;
+}
+
+static int run_modal_dialog(WynWindow *dlg) {
+    WynWindow *prev = g_modal_dialog;
+    g_modal_dialog = dlg;
+    dlg->visible = 1;
+    g_focus_hwnd = 0;
+    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+        if (c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
+            g_focus_hwnd = c->hwnd;
+            break;
+        }
+    }
+    if (dlg->dlg_proc) {
+        dlg->dlg_proc(dlg->hwnd, WM_INITDIALOG, 0, 0);
+    }
+    if (g_top_window) wyn_draw_window_tree(g_top_window);
+
+    while (!dlg->dlg_done && !g_quit_posted) {
+        WynBackendEvent ev;
+        if (!wyn_be_wait_event(&ev, 16)) continue;
+        if (ev.type == WYN_BE_QUIT) {
+            PostQuitMessage(0);
+            break;
+        }
+        if (ev.type == WYN_BE_EXPOSE && g_top_window) {
+            wyn_draw_window_tree(g_top_window);
+            continue;
+        }
+        if (ev.type == WYN_BE_KEY_DOWN) {
+            if (ev.vk == VK_ESCAPE) {
+                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDCANCEL, 0);
+                else EndDialog(dlg->hwnd, IDCANCEL);
+            } else if (ev.vk == VK_RETURN) {
+                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDOK, 0);
+                else EndDialog(dlg->hwnd, IDOK);
+            } else if (ev.vk == VK_BACK && g_focus_hwnd) {
+                WynWindow *fw = wyn_get_window(g_focus_hwnd);
+                if (fw) {
+                    size_t len = strlen(fw->text);
+                    if (len > 0) fw->text[len - 1] = '\0';
+                }
+            } else if (ev.vk == VK_TAB) {
+                WynWindow *cur = wyn_get_window(g_focus_hwnd);
+                WynWindow *nxt = cur ? cur->next_sibling : dlg->first_child;
+                while (nxt && !(nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0)) {
+                    nxt = nxt->next_sibling;
+                }
+                if (!nxt) {
+                    for (nxt = dlg->first_child; nxt; nxt = nxt->next_sibling) {
+                        if (nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0) break;
+                    }
+                }
+                if (nxt) g_focus_hwnd = nxt->hwnd;
+            }
+            if (g_top_window) wyn_draw_window_tree(g_top_window);
+        } else if (ev.type == WYN_BE_TEXT && g_focus_hwnd) {
+            WynWindow *fw = wyn_get_window(g_focus_hwnd);
+            if (fw && (unsigned char)ev.text[0] >= 32) {
+                size_t len = strlen(fw->text);
+                size_t add = strlen(ev.text);
+                if (len + add + 1 < sizeof(fw->text)) {
+                    memcpy(fw->text + len, ev.text, add + 1);
+                }
+            }
+            if (g_top_window) wyn_draw_window_tree(g_top_window);
+        } else if (ev.type == WYN_BE_MOUSE_DOWN && ev.button == 1) {
+            int cox = dlg->x + dlg->client_x;
+            int coy = dlg->y + dlg->client_y;
+            for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+                if (!c->visible) continue;
+                int cx = cox + c->x;
+                int cy = coy + c->y;
+                if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + c->h) {
+                    if (c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
+                        g_focus_hwnd = c->hwnd;
+                    } else if (c->wndclass && strcasecmp(c->wndclass->name, "button") == 0) {
+                        if (dlg->dlg_proc) {
+                            dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, 0);
+                        }
+                    }
+                    break;
+                }
+            }
+            if (g_top_window) wyn_draw_window_tree(g_top_window);
+        }
+    }
+
+    int result = dlg->dlg_result;
+    g_modal_dialog = prev;
+    g_focus_hwnd = 0;
+    while (dlg->first_child) {
+        WynWindow *ch = dlg->first_child;
+        HWND ch_hwnd = ch->hwnd;
+        dlg->first_child = ch->next_sibling;
+        free(ch);
+        wyn_handle_free(ch_hwnd);
+    }
+    HWND dlg_hwnd = dlg->hwnd;
+    free(dlg);
+    wyn_handle_free(dlg_hwnd);
+    if (g_top_window) {
+        g_top_window->needs_paint = 1;
+        paint_top_window(g_top_window);
+    }
+    return result;
+}
+
+int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {
+    (void)hInstance; (void)hWndParent;
+    const WynResourceTable *rt = wyn_get_resources();
+    if (!rt) return -1;
+    const WynDialogResource *dr = NULL;
+    for (size_t i = 0; i < rt->dialog_count; ++i) {
+        const WynDialogResource *cand = &rt->dialogs[i];
+        int match = IS_INTRESOURCE(lpTemplate)
+            ? (cand->name == NULL && cand->id == (WORD)(uintptr_t)lpTemplate)
+            : (cand->name != NULL && strcasecmp(cand->name, lpTemplate) == 0);
+        if (match) { dr = cand; break; }
+    }
+    if (!dr) return -1;
+
+    /* Win16 dialog units: 1 DLU_X ≈ 1.5 px, 1 DLU_Y ≈ 1.7 px (classic 8pt Helv). */
+    int dw = (dr->cx * 3) / 2 + 12;
+    int dh = (dr->cy * 17) / 10 + WYN_CAPTION_HEIGHT + 12;
+    int px = g_top_window ? (g_top_window->w - dw) / 2 : 20;
+    int py = g_top_window ? (g_top_window->h - dh) / 2 : 20;
+    if (px < 0) px = 0;
+    if (py < 0) py = 0;
+
+    WynWindow *dlg = calloc(1, sizeof(*dlg));
+    dlg->wndclass = find_class("#32770");
+    dlg->is_dialog = 1;
+    dlg->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
+    dlg->x = px;
+    dlg->y = py;
+    dlg->w = dw;
+    dlg->h = dh;
+    dlg->parent = hWndParent;
+    dlg->enabled = 1;
+    dlg->visible = 1;
+    snprintf(dlg->text, sizeof(dlg->text), "%s", dr->caption ? dr->caption : "");
+    update_client_metrics(dlg);
+    dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
+
+    for (size_t i = 0; i < dr->item_count; ++i) {
+        const WynDialogItemDef *it = &dr->items[i];
+        int ix = (it->x * 3) / 2;
+        int iy = (it->y * 17) / 10;
+        int iw = (it->cx * 3) / 2;
+        int ih = (it->cy * 17) / 10;
+        CreateWindow(it->class_name, it->text, it->style,
+                     ix, iy, iw, ih, dlg->hwnd, (HMENU)(uintptr_t)it->id, hInstance, NULL);
+    }
+    return run_modal_dialog(dlg);
+}
+
+static BOOL msgbox_proc(HWND hDlg, unsigned int msg, WORD wp, LONG lp) {
+    (void)lp;
+    if (msg == WM_COMMAND && (wp == IDOK || wp == IDCANCEL || wp == IDYES || wp == IDNO)) {
+        EndDialog(hDlg, (int)wp);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
+    (void)uType;
+    if (!g_top_window) {
+        fprintf(stderr, "[%s] %s\n", lpCaption ? lpCaption : "Message", lpText ? lpText : "");
+        return IDOK;
+    }
+    int dw = 220;
+    int dh = 100;
+    int px = (g_top_window->w - dw) / 2;
+    int py = (g_top_window->h - dh) / 2;
+    if (px < 0) px = 0;
+    if (py < 0) py = 0;
+
+    WynWindow *dlg = calloc(1, sizeof(*dlg));
+    dlg->wndclass = find_class("#32770");
+    dlg->is_dialog = 1;
+    dlg->dlg_proc = msgbox_proc;
+    dlg->x = px;
+    dlg->y = py;
+    dlg->w = dw;
+    dlg->h = dh;
+    dlg->parent = hWnd;
+    dlg->enabled = 1;
+    dlg->visible = 1;
+    snprintf(dlg->text, sizeof(dlg->text), "%s", lpCaption ? lpCaption : "Wynland");
+    update_client_metrics(dlg);
+    dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
+
+    CreateWindow("static", lpText ? lpText : "", WS_CHILD | WS_VISIBLE | SS_CENTER,
+                 8, 12, dw - 22, 34, dlg->hwnd, (HMENU)100, g_hinst, NULL);
+    CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
+                 (dw - 64) / 2 - 3, 48, 64, 22, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
+    return run_modal_dialog(dlg);
+}
+
+void MessageBeep(UINT uType) {
+    (void)uType;
+    wyn_be_beep();
+}
+
+int main(int argc, char **argv) {
+    wyn_set_app_name(argc > 0 ? argv[0] : "wynapp.exe");
+    char cmdline[1024] = "";
+    size_t pos = 0;
+    for (int i = 1; i < argc && pos + 2 < sizeof(cmdline); ++i) {
+        int n = snprintf(cmdline + pos, sizeof(cmdline) - pos, "%s%s", i > 1 ? " " : "", argv[i]);
+        if (n < 0) break;
+        pos += (size_t)n;
+    }
+
+    if (wyn_be_init() != 0) {
+        fprintf(stderr, "[libwyn31] failed to initialize display backend\n");
+        return 1;
+    }
+    wyn_gdi_init();
+    wyn_user_init(g_hinst);
+
+    int rc = WinMain(g_hinst, 0, cmdline, SW_SHOWNORMAL);
+
+    wyn_user_shutdown();
+    wyn_gdi_shutdown();
+    wyn_be_shutdown();
+    return rc;
+}

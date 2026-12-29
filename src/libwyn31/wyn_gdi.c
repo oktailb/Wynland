@@ -1,0 +1,962 @@
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "wyn_internal.h"
+
+/* Stock objects table. */
+static HBRUSH g_stock_brushes[6];
+static HPEN   g_stock_pens[3];
+static HFONT  g_stock_fonts[8];
+static int    g_gdi_initialized = 0;
+
+void wyn_colorref_to_rgb(COLORREF cr, double *r, double *g, double *b) {
+    *r = (double)GetRValue(cr) / 255.0;
+    *g = (double)GetGValue(cr) / 255.0;
+    *b = (double)GetBValue(cr) / 255.0;
+}
+
+static uint32_t colorref_to_argb(COLORREF cr) {
+    return 0xFF000000U
+         | ((uint32_t)GetRValue(cr) << 16)
+         | ((uint32_t)GetGValue(cr) << 8)
+         | ((uint32_t)GetBValue(cr));
+}
+
+static COLORREF argb_to_colorref(uint32_t argb) {
+    return RGB((argb >> 16) & 0xFFU, (argb >> 8) & 0xFFU, argb & 0xFFU);
+}
+
+static HPEN alloc_stock_pen(int style, COLORREF color) {
+    WynPenObj *p = calloc(1, sizeof(*p));
+    p->style = style;
+    p->width = 1;
+    p->color = color;
+    p->is_stock = 1;
+    return wyn_handle_alloc(WYN_OBJ_PEN, p);
+}
+
+static HBRUSH alloc_stock_brush(int style, COLORREF color) {
+    WynBrushObj *b = calloc(1, sizeof(*b));
+    b->style = style;
+    b->color = color;
+    b->is_stock = 1;
+    return wyn_handle_alloc(WYN_OBJ_BRUSH, b);
+}
+
+static HFONT alloc_stock_font(const char *family, int px, int bold) {
+    WynFontObj *f = calloc(1, sizeof(*f));
+    snprintf(f->family, sizeof(f->family), "%s", family);
+    f->pixel_size = px;
+    f->bold = bold;
+    f->is_stock = 1;
+    return wyn_handle_alloc(WYN_OBJ_FONT, f);
+}
+
+void wyn_gdi_init(void) {
+    if (g_gdi_initialized) return;
+    g_gdi_initialized = 1;
+
+    g_stock_brushes[WHITE_BRUSH]  = alloc_stock_brush(BS_SOLID, RGB(255, 255, 255));
+    g_stock_brushes[LTGRAY_BRUSH] = alloc_stock_brush(BS_SOLID, RGB(192, 192, 192));
+    g_stock_brushes[GRAY_BRUSH]   = alloc_stock_brush(BS_SOLID, RGB(128, 128, 128));
+    g_stock_brushes[DKGRAY_BRUSH] = alloc_stock_brush(BS_SOLID, RGB(64, 64, 64));
+    g_stock_brushes[BLACK_BRUSH]  = alloc_stock_brush(BS_SOLID, RGB(0, 0, 0));
+    g_stock_brushes[NULL_BRUSH]   = alloc_stock_brush(BS_NULL,  RGB(0, 0, 0));
+
+    g_stock_pens[0] = alloc_stock_pen(PS_SOLID, RGB(255, 255, 255)); /* WHITE_PEN */
+    g_stock_pens[1] = alloc_stock_pen(PS_SOLID, RGB(0, 0, 0));       /* BLACK_PEN */
+    g_stock_pens[2] = alloc_stock_pen(PS_NULL,  RGB(0, 0, 0));       /* NULL_PEN */
+
+    g_stock_fonts[0] = alloc_stock_font("DejaVu Sans Mono", 13, 0);  /* OEM_FIXED_FONT */
+    g_stock_fonts[1] = alloc_stock_font("DejaVu Sans Mono", 12, 0);  /* ANSI_FIXED_FONT */
+    g_stock_fonts[2] = alloc_stock_font("DejaVu Sans",      12, 0);  /* ANSI_VAR_FONT */
+    g_stock_fonts[3] = alloc_stock_font("DejaVu Sans",      13, 1);  /* SYSTEM_FONT */
+    g_stock_fonts[4] = alloc_stock_font("DejaVu Sans",      12, 0);  /* DEVICE_DEFAULT_FONT */
+    g_stock_fonts[5] = alloc_stock_font("DejaVu Sans Mono", 13, 0);  /* SYSTEM_FIXED_FONT */
+}
+
+void wyn_gdi_shutdown(void) {
+    if (!g_gdi_initialized) return;
+    g_gdi_initialized = 0;
+}
+
+HGDIOBJ GetStockObject(int fnObject) {
+    if (!g_gdi_initialized) wyn_gdi_init();
+    switch (fnObject) {
+        case WHITE_BRUSH:  return g_stock_brushes[WHITE_BRUSH];
+        case LTGRAY_BRUSH: return g_stock_brushes[LTGRAY_BRUSH];
+        case GRAY_BRUSH:   return g_stock_brushes[GRAY_BRUSH];
+        case DKGRAY_BRUSH: return g_stock_brushes[DKGRAY_BRUSH];
+        case BLACK_BRUSH:  return g_stock_brushes[BLACK_BRUSH];
+        case NULL_BRUSH:   return g_stock_brushes[NULL_BRUSH];
+        case WHITE_PEN:    return g_stock_pens[0];
+        case BLACK_PEN:    return g_stock_pens[1];
+        case NULL_PEN:     return g_stock_pens[2];
+        case OEM_FIXED_FONT:      return g_stock_fonts[0];
+        case ANSI_FIXED_FONT:     return g_stock_fonts[1];
+        case ANSI_VAR_FONT:       return g_stock_fonts[2];
+        case SYSTEM_FONT:         return g_stock_fonts[3];
+        case DEVICE_DEFAULT_FONT: return g_stock_fonts[4];
+        case SYSTEM_FIXED_FONT:   return g_stock_fonts[5];
+        default: return 0;
+    }
+}
+
+/* ---- DIB / ICO decoding ---- */
+static uint32_t read_dib_palette_entry(const BITMAPINFO *lpbmi, int idx, int num_colors) {
+    if (idx < 0 || idx >= num_colors) return 0xFF000000U;
+    const RGBQUAD q = lpbmi->bmiColors[idx];
+    return 0xFF000000U | ((uint32_t)q.rgbRed << 16) | ((uint32_t)q.rgbGreen << 8) | (uint32_t)q.rgbBlue;
+}
+
+static void decode_dib_rows_into(
+    uint32_t *dst_argb,
+    int dst_stride_px,
+    int dst_x,
+    int dst_y,
+    int copy_w,
+    int copy_h,
+    int src_x,
+    int src_y_in_block,
+    int block_rows,
+    const uint8_t *bits,
+    const BITMAPINFO *lpbmi,
+    int flip_rows
+) {
+    const BITMAPINFOHEADER *h = &lpbmi->bmiHeader;
+    int width = h->biWidth;
+    int bpp = h->biBitCount;
+    if (width <= 0 || block_rows <= 0 || bpp == 0) return;
+
+    int num_colors = 0;
+    if (bpp <= 8) {
+        num_colors = h->biClrUsed ? (int)h->biClrUsed : (1 << bpp);
+    }
+    int row_bytes = ((width * bpp + 31) / 32) * 4;
+
+    for (int r = 0; r < copy_h; ++r) {
+        int row_from_top = src_y_in_block + r;
+        int src_row = flip_rows ? (block_rows - 1 - row_from_top) : row_from_top;
+        if (src_row < 0 || src_row >= block_rows) continue;
+        const uint8_t *sr = bits + (size_t)src_row * (size_t)row_bytes;
+        uint32_t *dr = dst_argb + (size_t)(dst_y + r) * (size_t)dst_stride_px + dst_x;
+
+        for (int c = 0; c < copy_w; ++c) {
+            int sx = src_x + c;
+            if (sx < 0 || sx >= width) continue;
+            uint32_t px = 0xFF000000U;
+            if (bpp == 1) {
+                int byte = sr[sx >> 3];
+                int idx = (byte >> (7 - (sx & 7))) & 1;
+                px = read_dib_palette_entry(lpbmi, idx, num_colors);
+            } else if (bpp == 4) {
+                int byte = sr[sx >> 1];
+                int idx = (sx & 1) ? (byte & 0x0F) : ((byte >> 4) & 0x0F);
+                px = read_dib_palette_entry(lpbmi, idx, num_colors);
+            } else if (bpp == 8) {
+                px = read_dib_palette_entry(lpbmi, sr[sx], num_colors);
+            } else if (bpp == 24) {
+                const uint8_t *p = sr + sx * 3;
+                px = 0xFF000000U | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
+            } else if (bpp == 32) {
+                const uint8_t *p = sr + sx * 4;
+                px = 0xFF000000U | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
+            }
+            dr[c] = px;
+        }
+    }
+}
+
+cairo_surface_t *wyn_decode_dib_to_surface(const uint8_t *dib, size_t max_len, int *out_w, int *out_h) {
+    if (!dib || max_len < sizeof(BITMAPINFOHEADER)) return NULL;
+    const BITMAPINFO *lpbmi = (const BITMAPINFO *)dib;
+    const BITMAPINFOHEADER *h = &lpbmi->bmiHeader;
+    if (h->biSize < sizeof(BITMAPINFOHEADER)) return NULL;
+    int w = h->biWidth;
+    int raw_h = h->biHeight;
+    int abs_h = raw_h < 0 ? -raw_h : raw_h;
+    if (w <= 0 || abs_h <= 0) return NULL;
+    int num_colors = 0;
+    if (h->biBitCount <= 8) {
+        num_colors = h->biClrUsed ? (int)h->biClrUsed : (1 << h->biBitCount);
+    }
+    const uint8_t *bits = dib + h->biSize + (size_t)num_colors * sizeof(RGBQUAD);
+    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, abs_h);
+    cairo_surface_flush(surf);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(surf);
+    int stride_px = cairo_image_surface_get_stride(surf) / 4;
+    decode_dib_rows_into(dst, stride_px, 0, 0, w, abs_h, 0, 0, abs_h, bits, lpbmi, raw_h > 0);
+    cairo_surface_mark_dirty(surf);
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = abs_h;
+    return surf;
+}
+
+cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int desired_size, int *out_w, int *out_h) {
+    if (!ico || len < 6) return NULL;
+    uint16_t type = (uint16_t)(ico[2] | (ico[3] << 8));
+    uint16_t count = (uint16_t)(ico[4] | (ico[5] << 8));
+    if (type != 1 || count == 0 || len < 6 + (size_t)count * 16) return NULL;
+
+    int best_idx = 0;
+    int best_score = 1000000;
+    for (int i = 0; i < count; ++i) {
+        const uint8_t *e = ico + 6 + i * 16;
+        int w = e[0] ? e[0] : 256;
+        int score = abs(w - desired_size);
+        if (score < best_score) {
+            best_score = score;
+            best_idx = i;
+        }
+    }
+
+    const uint8_t *entry = ico + 6 + best_idx * 16;
+    int ew = entry[0] ? entry[0] : 256;
+    int eh = entry[1] ? entry[1] : 256;
+    uint32_t img_size = (uint32_t)(entry[8] | (entry[9] << 8) | (entry[10] << 16) | (entry[11] << 24));
+    uint32_t img_off  = (uint32_t)(entry[12] | (entry[13] << 8) | (entry[14] << 16) | (entry[15] << 24));
+    if ((size_t)img_off + img_size > len || img_size < sizeof(BITMAPINFOHEADER)) return NULL;
+
+    const uint8_t *dib = ico + img_off;
+    const BITMAPINFO *lpbmi = (const BITMAPINFO *)dib;
+    const BITMAPINFOHEADER *h = &lpbmi->bmiHeader;
+    int num_colors = (h->biBitCount <= 8) ? (h->biClrUsed ? (int)h->biClrUsed : (1 << h->biBitCount)) : 0;
+    const uint8_t *xor_bits = dib + h->biSize + (size_t)num_colors * sizeof(RGBQUAD);
+    int xor_stride = ((ew * h->biBitCount + 31) / 32) * 4;
+    const uint8_t *and_bits = xor_bits + (size_t)eh * (size_t)xor_stride;
+    int and_stride = ((ew + 31) / 32) * 4;
+
+    cairo_surface_t *surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, ew, eh);
+    cairo_surface_flush(surf);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(surf);
+    int stride_px = cairo_image_surface_get_stride(surf) / 4;
+    decode_dib_rows_into(dst, stride_px, 0, 0, ew, eh, 0, 0, eh, xor_bits, lpbmi, 1);
+
+    if (and_bits + (size_t)eh * (size_t)and_stride <= ico + len) {
+        for (int y = 0; y < eh; ++y) {
+            int src_row = eh - 1 - y;
+            const uint8_t *ar = and_bits + (size_t)src_row * (size_t)and_stride;
+            for (int x = 0; x < ew; ++x) {
+                int mask = (ar[x >> 3] >> (7 - (x & 7))) & 1;
+                if (mask) {
+                    dst[y * stride_px + x] = 0x00000000U;
+                }
+            }
+        }
+    }
+    cairo_surface_mark_dirty(surf);
+    if (out_w) *out_w = ew;
+    if (out_h) *out_h = eh;
+    return surf;
+}
+
+/* ---- DCs & GDI objects ---- */
+static void apply_font(cairo_t *cr, HFONT hfont) {
+    WynFontObj *f = wyn_handle_get(hfont, WYN_OBJ_FONT);
+    if (!f) f = wyn_handle_get(g_stock_fonts[3], WYN_OBJ_FONT);
+    if (!f) return;
+    cairo_select_font_face(
+        cr,
+        f->family,
+        f->italic ? CAIRO_FONT_SLANT_ITALIC : CAIRO_FONT_SLANT_NORMAL,
+        f->bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL
+    );
+    cairo_set_font_size(cr, (double)f->pixel_size);
+}
+
+static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int h, int ox, int oy, HWND hwnd) {
+    if (!g_gdi_initialized) wyn_gdi_init();
+    WynDCObj *dc = calloc(1, sizeof(*dc));
+    dc->surface = surface;
+    dc->cr = cairo_create(surface);
+    dc->owns_surface = owns_surface;
+    dc->width = w;
+    dc->height = h;
+    dc->origin_x = ox;
+    dc->origin_y = oy;
+    dc->selected_pen = g_stock_pens[1];
+    dc->selected_brush = g_stock_brushes[WHITE_BRUSH];
+    dc->selected_font = g_stock_fonts[3];
+    dc->text_color = RGB(0, 0, 0);
+    dc->bk_color = RGB(255, 255, 255);
+    dc->bk_mode = OPAQUE;
+    dc->rop2 = R2_COPYPEN;
+    dc->hwnd = hwnd;
+
+    if (ox != 0 || oy != 0 || w > 0 || h > 0) {
+        if (hwnd) {
+            cairo_rectangle(dc->cr, (double)ox, (double)oy, (double)w, (double)h);
+            cairo_clip(dc->cr);
+            cairo_translate(dc->cr, (double)ox, (double)oy);
+        }
+    }
+    cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
+    apply_font(dc->cr, dc->selected_font);
+    return dc;
+}
+
+HDC wyn_gdi_create_window_dc(WynWindow *win, int client_only) {
+    if (!win || !win->fb) return 0;
+    int ox = 0, oy = 0, w = win->w, h = win->h;
+    if (client_only) {
+        ox = win->client_x;
+        oy = win->client_y;
+        w = win->client_w;
+        h = win->client_h;
+    }
+    /* Map child coordinates relative to top-level framebuffer. */
+    WynWindow *top = win;
+    while (!top->is_top_level && top->parent) {
+        WynWindow *p = wyn_get_window(top->parent);
+        if (!p) break;
+        ox += top->x + p->client_x;
+        oy += top->y + p->client_y;
+        top = p;
+    }
+    cairo_surface_reference(top->fb);
+    WynDCObj *dc = alloc_dc(top->fb, 1, w, h, ox, oy, win->hwnd);
+    return wyn_handle_alloc(WYN_OBJ_DC, dc);
+}
+
+HDC CreateCompatibleDC(HDC hdc) {
+    (void)hdc;
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+    WynDCObj *dc = alloc_dc(s, 1, 1, 1, 0, 0, 0);
+    return wyn_handle_alloc(WYN_OBJ_DC, dc);
+}
+
+BOOL DeleteDC(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    cairo_destroy(dc->cr);
+    if (dc->owns_surface && dc->surface) {
+        cairo_surface_destroy(dc->surface);
+    }
+    free(dc);
+    wyn_handle_free(hdc);
+    return TRUE;
+}
+
+HBITMAP CreateCompatibleBitmap(HDC hdc, int nWidth, int nHeight) {
+    (void)hdc;
+    if (nWidth <= 0) nWidth = 1;
+    if (nHeight <= 0) nHeight = 1;
+    WynBitmapObj *b = calloc(1, sizeof(*b));
+    b->width = nWidth;
+    b->height = nHeight;
+    b->bpp = 32;
+    b->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, nWidth, nHeight);
+    return wyn_handle_alloc(WYN_OBJ_BITMAP, b);
+}
+
+HBITMAP CreateDIBitmap(HDC hdc, const BITMAPINFOHEADER *lpbmih, DWORD fdwInit,
+                       const void *lpbInit, const BITMAPINFO *lpbmi, UINT fuUsage) {
+    (void)hdc; (void)fuUsage;
+    if (!lpbmih) return 0;
+    int w = lpbmih->biWidth;
+    int raw_h = lpbmih->biHeight;
+    int h = raw_h < 0 ? -raw_h : raw_h;
+    if (w <= 0 || h <= 0) return 0;
+
+    WynBitmapObj *b = calloc(1, sizeof(*b));
+    b->width = w;
+    b->height = h;
+    b->bpp = 32;
+    b->surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+
+    if ((fdwInit & CBM_INIT) && lpbInit && lpbmi) {
+        cairo_surface_flush(b->surface);
+        uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(b->surface);
+        int stride_px = cairo_image_surface_get_stride(b->surface) / 4;
+        decode_dib_rows_into(dst, stride_px, 0, 0, w, h, 0, 0, h, (const uint8_t *)lpbInit, lpbmi, raw_h > 0);
+        cairo_surface_mark_dirty(b->surface);
+    }
+    return wyn_handle_alloc(WYN_OBJ_BITMAP, b);
+}
+
+HPEN CreatePen(int fnPenStyle, int nWidth, COLORREF crColor) {
+    WynPenObj *p = calloc(1, sizeof(*p));
+    p->style = fnPenStyle;
+    p->width = nWidth > 0 ? nWidth : 1;
+    p->color = crColor;
+    return wyn_handle_alloc(WYN_OBJ_PEN, p);
+}
+
+HBRUSH CreateSolidBrush(COLORREF crColor) {
+    WynBrushObj *b = calloc(1, sizeof(*b));
+    b->style = BS_SOLID;
+    b->color = crColor;
+    return wyn_handle_alloc(WYN_OBJ_BRUSH, b);
+}
+
+HGDIOBJ SelectObject(HDC hdc, HGDIOBJ hgdiobj) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !hgdiobj) return 0;
+    WynObjType t = wyn_handle_type(hgdiobj);
+    if (t == WYN_OBJ_PEN) {
+        HGDIOBJ old = dc->selected_pen;
+        dc->selected_pen = hgdiobj;
+        return old;
+    }
+    if (t == WYN_OBJ_BRUSH) {
+        HGDIOBJ old = dc->selected_brush;
+        dc->selected_brush = hgdiobj;
+        return old;
+    }
+    if (t == WYN_OBJ_FONT) {
+        HGDIOBJ old = dc->selected_font;
+        dc->selected_font = hgdiobj;
+        apply_font(dc->cr, hgdiobj);
+        return old;
+    }
+    if (t == WYN_OBJ_BITMAP) {
+        WynBitmapObj *b = wyn_handle_get(hgdiobj, WYN_OBJ_BITMAP);
+        if (!b || !b->surface) return 0;
+        HGDIOBJ old = dc->selected_bmp;
+        dc->selected_bmp = hgdiobj;
+        cairo_destroy(dc->cr);
+        if (dc->owns_surface && dc->surface) {
+            cairo_surface_destroy(dc->surface);
+        }
+        cairo_surface_reference(b->surface);
+        dc->surface = b->surface;
+        dc->owns_surface = 1;
+        dc->width = b->width;
+        dc->height = b->height;
+        dc->cr = cairo_create(dc->surface);
+        cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
+        apply_font(dc->cr, dc->selected_font);
+        return old;
+    }
+    return 0;
+}
+
+BOOL DeleteObject(HGDIOBJ hObject) {
+    WynObjType t = wyn_handle_type(hObject);
+    if (t == WYN_OBJ_PEN) {
+        WynPenObj *p = wyn_handle_get(hObject, WYN_OBJ_PEN);
+        if (!p || p->is_stock) return TRUE;
+        free(p);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
+    if (t == WYN_OBJ_BRUSH) {
+        WynBrushObj *b = wyn_handle_get(hObject, WYN_OBJ_BRUSH);
+        if (!b || b->is_stock) return TRUE;
+        free(b);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
+    if (t == WYN_OBJ_BITMAP) {
+        WynBitmapObj *b = wyn_handle_get(hObject, WYN_OBJ_BITMAP);
+        if (!b || b->is_stock) return TRUE;
+        if (b->surface) cairo_surface_destroy(b->surface);
+        free(b);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
+    if (t == WYN_OBJ_FONT) {
+        WynFontObj *f = wyn_handle_get(hObject, WYN_OBJ_FONT);
+        if (!f || f->is_stock) return TRUE;
+        free(f);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+int GetObject(HGDIOBJ hgdiobj, int cbBuffer, LPVOID lpvObject) {
+    if (!lpvObject) return 0;
+    WynObjType t = wyn_handle_type(hgdiobj);
+    if (t == WYN_OBJ_BITMAP && cbBuffer >= (int)sizeof(BITMAP)) {
+        WynBitmapObj *b = wyn_handle_get(hgdiobj, WYN_OBJ_BITMAP);
+        BITMAP *out = (BITMAP *)lpvObject;
+        memset(out, 0, sizeof(*out));
+        out->bmWidth = b->width;
+        out->bmHeight = b->height;
+        out->bmWidthBytes = b->width * 4;
+        out->bmPlanes = 1;
+        out->bmBitsPixel = 32;
+        return (int)sizeof(BITMAP);
+    }
+    return 0;
+}
+
+int GetDeviceCaps(HDC hdc, int nIndex) {
+    (void)hdc;
+    switch (nIndex) {
+        case BITSPIXEL:   return 32;
+        case PLANES:      return 1;
+        case NUMCOLORS:   return 256;
+        case LOGPIXELSX:  return 96;
+        case LOGPIXELSY:  return 96;
+        case HORZRES:     return 1024;
+        case VERTRES:     return 768;
+        case SIZEPALETTE: return 256;
+        default:          return 0;
+    }
+}
+
+/* ---- Drawing primitives ---- */
+BOOL BitBlt(HDC hdcDest, int nXDest, int nYDest, int nWidth, int nHeight,
+            HDC hdcSrc, int nXSrc, int nYSrc, DWORD dwRop) {
+    WynDCObj *dst = wyn_handle_get(hdcDest, WYN_OBJ_DC);
+    if (!dst || nWidth <= 0 || nHeight <= 0) return FALSE;
+
+    if (dwRop == BLACKNESS) {
+        cairo_save(dst->cr);
+        cairo_set_source_rgb(dst->cr, 0, 0, 0);
+        cairo_rectangle(dst->cr, nXDest, nYDest, nWidth, nHeight);
+        cairo_fill(dst->cr);
+        cairo_restore(dst->cr);
+        return TRUE;
+    }
+    if (dwRop == WHITENESS) {
+        cairo_save(dst->cr);
+        cairo_set_source_rgb(dst->cr, 1, 1, 1);
+        cairo_rectangle(dst->cr, nXDest, nYDest, nWidth, nHeight);
+        cairo_fill(dst->cr);
+        cairo_restore(dst->cr);
+        return TRUE;
+    }
+    if (dwRop == PATCOPY) {
+        return PatBlt(hdcDest, nXDest, nYDest, nWidth, nHeight, PATCOPY);
+    }
+
+    WynDCObj *src = wyn_handle_get(hdcSrc, WYN_OBJ_DC);
+    if (!src || !src->surface) return FALSE;
+
+    cairo_surface_flush(src->surface);
+    cairo_save(dst->cr);
+    cairo_set_source_surface(dst->cr, src->surface,
+                             (double)(nXDest - nXSrc + src->origin_x),
+                             (double)(nYDest - nYSrc + src->origin_y));
+    cairo_pattern_set_filter(cairo_get_source(dst->cr), CAIRO_FILTER_NEAREST);
+    cairo_rectangle(dst->cr, nXDest, nYDest, nWidth, nHeight);
+    cairo_fill(dst->cr);
+    cairo_restore(dst->cr);
+    return TRUE;
+}
+
+BOOL PatBlt(HDC hdc, int nXLeft, int nYLeft, int nWidth, int nHeight, DWORD dwRop) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    if (dwRop == BLACKNESS) {
+        cairo_set_source_rgb(dc->cr, 0, 0, 0);
+    } else if (dwRop == WHITENESS) {
+        cairo_set_source_rgb(dc->cr, 1, 1, 1);
+    } else if (b && b->style == BS_SOLID) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(b->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+    } else {
+        return TRUE;
+    }
+    cairo_rectangle(dc->cr, nXLeft, nYLeft, nWidth, nHeight);
+    cairo_fill(dc->cr);
+    return TRUE;
+}
+
+int SetDIBitsToDevice(HDC hdc, int XDest, int YDest, DWORD dwWidth, DWORD dwHeight,
+                      int XSrc, int YSrc, UINT uStartScan, UINT cScanLines,
+                      const void *lpvBits, const BITMAPINFO *lpbmi, UINT fuColorUse) {
+    (void)uStartScan; (void)fuColorUse;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpvBits || !lpbmi || dwWidth == 0 || dwHeight == 0) return 0;
+
+    int copy_w = (int)dwWidth;
+    int copy_h = (int)dwHeight;
+    int block_rows = cScanLines ? (int)cScanLines : copy_h;
+
+    cairo_surface_t *tmp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, copy_w, copy_h);
+    cairo_surface_flush(tmp);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(tmp);
+    int stride_px = cairo_image_surface_get_stride(tmp) / 4;
+    int flip = (lpbmi->bmiHeader.biHeight > 0);
+    decode_dib_rows_into(dst, stride_px, 0, 0, copy_w, copy_h, XSrc, YSrc, block_rows,
+                         (const uint8_t *)lpvBits, lpbmi, flip);
+    cairo_surface_mark_dirty(tmp);
+
+    cairo_save(dc->cr);
+    cairo_set_source_surface(dc->cr, tmp, (double)XDest, (double)YDest);
+    cairo_pattern_set_filter(cairo_get_source(dc->cr), CAIRO_FILTER_NEAREST);
+    cairo_rectangle(dc->cr, XDest, YDest, copy_w, copy_h);
+    cairo_fill(dc->cr);
+    cairo_restore(dc->cr);
+    cairo_surface_destroy(tmp);
+    return copy_h;
+}
+
+COLORREF SetPixel(HDC hdc, int X, int Y, COLORREF crColor) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    double r, g, b;
+    wyn_colorref_to_rgb(crColor, &r, &g, &b);
+    cairo_set_source_rgb(dc->cr, r, g, b);
+    cairo_rectangle(dc->cr, X, Y, 1, 1);
+    cairo_fill(dc->cr);
+    return crColor;
+}
+
+COLORREF GetPixel(HDC hdc, int X, int Y) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !dc->surface) return 0;
+    int px = X + dc->origin_x;
+    int py = Y + dc->origin_y;
+    int sw = cairo_image_surface_get_width(dc->surface);
+    int sh = cairo_image_surface_get_height(dc->surface);
+    if (px < 0 || py < 0 || px >= sw || py >= sh) return 0;
+    cairo_surface_flush(dc->surface);
+    const uint32_t *data = (const uint32_t *)cairo_image_surface_get_data(dc->surface);
+    int stride_px = cairo_image_surface_get_stride(dc->surface) / 4;
+    return argb_to_colorref(data[py * stride_px + px]);
+}
+
+int SetROP2(HDC hdc, int fnDrawMode) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    int prev = dc->rop2;
+    dc->rop2 = fnDrawMode;
+    return prev;
+}
+
+BOOL MoveTo(HDC hdc, int X, int Y) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    dc->cur_x = X;
+    dc->cur_y = Y;
+    return TRUE;
+}
+
+BOOL LineTo(HDC hdc, int XEnd, int YEnd) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (dc->rop2 == R2_WHITE) {
+        cairo_set_source_rgb(dc->cr, 1, 1, 1);
+        cairo_set_line_width(dc->cr, 1.0);
+    } else if (dc->rop2 == R2_BLACK) {
+        cairo_set_source_rgb(dc->cr, 0, 0, 0);
+        cairo_set_line_width(dc->cr, 1.0);
+    } else if (p && p->style != PS_NULL) {
+        double r, g, b;
+        wyn_colorref_to_rgb(p->color, &r, &g, &b);
+        cairo_set_source_rgb(dc->cr, r, g, b);
+        cairo_set_line_width(dc->cr, (double)p->width);
+    } else {
+        dc->cur_x = XEnd;
+        dc->cur_y = YEnd;
+        return TRUE;
+    }
+    /* Match Win16 LineTo: draws from (cur_x, cur_y) up to (but not including) endpoint. */
+    cairo_move_to(dc->cr, (double)dc->cur_x + 0.5, (double)dc->cur_y + 0.5);
+    cairo_line_to(dc->cr, (double)XEnd + 0.5, (double)YEnd + 0.5);
+    cairo_stroke(dc->cr);
+    dc->cur_x = XEnd;
+    dc->cur_y = YEnd;
+    return TRUE;
+}
+
+BOOL Rectangle(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    int w = nRightRect - nLeftRect;
+    int h = nBottomRect - nTopRect;
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    if (b && b->style == BS_SOLID) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(b->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        cairo_rectangle(dc->cr, nLeftRect, nTopRect, w, h);
+        cairo_fill(dc->cr);
+    }
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (p && p->style != PS_NULL && w > 0 && h > 0) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(p->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        cairo_set_line_width(dc->cr, (double)p->width);
+        cairo_rectangle(dc->cr, nLeftRect + 0.5, nTopRect + 0.5, w - 1, h - 1);
+        cairo_stroke(dc->cr);
+    }
+    return TRUE;
+}
+
+BOOL Ellipse(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    double cx = (nLeftRect + nRightRect) / 2.0;
+    double cy = (nTopRect + nBottomRect) / 2.0;
+    double rx = (nRightRect - nLeftRect) / 2.0;
+    double ry = (nBottomRect - nTopRect) / 2.0;
+    if (rx <= 0 || ry <= 0) return TRUE;
+    cairo_save(dc->cr);
+    cairo_translate(dc->cr, cx, cy);
+    cairo_scale(dc->cr, rx, ry);
+    cairo_arc(dc->cr, 0, 0, 1.0, 0, 2.0 * M_PI);
+    cairo_restore(dc->cr);
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    if (b && b->style == BS_SOLID) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(b->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        cairo_fill_preserve(dc->cr);
+    }
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (p && p->style != PS_NULL) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(p->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        cairo_set_line_width(dc->cr, (double)p->width);
+        cairo_stroke(dc->cr);
+    } else {
+        cairo_new_path(dc->cr);
+    }
+    return TRUE;
+}
+
+int FillRect(HDC hDC, const RECT *lprc, HBRUSH hbr) {
+    WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
+    if (!dc || !lprc) return 0;
+    COLORREF col = RGB(192, 192, 192);
+    WynBrushObj *b = wyn_handle_get(hbr, WYN_OBJ_BRUSH);
+    if (b && b->style == BS_SOLID) {
+        col = b->color;
+    } else if (hbr > 0 && hbr < 32) {
+        col = GetSysColor((int)(hbr - 1));
+    } else if (b && b->style == BS_NULL) {
+        return 1;
+    }
+    double r, g, bl;
+    wyn_colorref_to_rgb(col, &r, &g, &bl);
+    cairo_set_source_rgb(dc->cr, r, g, bl);
+    cairo_rectangle(dc->cr, lprc->left, lprc->top, lprc->right - lprc->left, lprc->bottom - lprc->top);
+    cairo_fill(dc->cr);
+    return 1;
+}
+
+int FrameRect(HDC hDC, const RECT *lprc, HBRUSH hbr) {
+    WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
+    WynBrushObj *b = wyn_handle_get(hbr, WYN_OBJ_BRUSH);
+    if (!dc || !lprc || !b || b->style != BS_SOLID) return 0;
+    double r, g, bl;
+    wyn_colorref_to_rgb(b->color, &r, &g, &bl);
+    cairo_set_source_rgb(dc->cr, r, g, bl);
+    cairo_set_line_width(dc->cr, 1.0);
+    cairo_rectangle(dc->cr, lprc->left + 0.5, lprc->top + 0.5,
+                    (lprc->right - lprc->left) - 1, (lprc->bottom - lprc->top) - 1);
+    cairo_stroke(dc->cr);
+    return 1;
+}
+
+BOOL InvertRect(HDC hDC, const RECT *lprc) {
+    WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
+    if (!dc || !lprc || !dc->surface) return FALSE;
+    cairo_surface_flush(dc->surface);
+    uint32_t *data = (uint32_t *)cairo_image_surface_get_data(dc->surface);
+    int stride_px = cairo_image_surface_get_stride(dc->surface) / 4;
+    int sw = cairo_image_surface_get_width(dc->surface);
+    int sh = cairo_image_surface_get_height(dc->surface);
+    for (int y = lprc->top + dc->origin_y; y < lprc->bottom + dc->origin_y; ++y) {
+        if (y < 0 || y >= sh) continue;
+        for (int x = lprc->left + dc->origin_x; x < lprc->right + dc->origin_x; ++x) {
+            if (x < 0 || x >= sw) continue;
+            data[y * stride_px + x] ^= 0x00FFFFFFU;
+        }
+    }
+    cairo_surface_mark_dirty(dc->surface);
+    return TRUE;
+}
+
+BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpString || cbString <= 0) return FALSE;
+    char buf[1024];
+    int len = cbString < (int)sizeof(buf) - 1 ? cbString : (int)sizeof(buf) - 1;
+    memcpy(buf, lpString, (size_t)len);
+    buf[len] = '\0';
+
+    cairo_font_extents_t fe;
+    cairo_text_extents_t te;
+    cairo_font_extents(dc->cr, &fe);
+    cairo_text_extents(dc->cr, buf, &te);
+
+    if (dc->bk_mode == OPAQUE) {
+        double r, g, b;
+        wyn_colorref_to_rgb(dc->bk_color, &r, &g, &b);
+        cairo_set_source_rgb(dc->cr, r, g, b);
+        cairo_rectangle(dc->cr, nXStart, nYStart, te.x_advance, fe.height);
+        cairo_fill(dc->cr);
+    }
+    double r, g, b;
+    wyn_colorref_to_rgb(dc->text_color, &r, &g, &b);
+    cairo_set_source_rgb(dc->cr, r, g, b);
+    cairo_move_to(dc->cr, (double)nXStart, (double)nYStart + fe.ascent);
+    cairo_show_text(dc->cr, buf);
+    return TRUE;
+}
+
+int DrawText(HDC hDC, LPCSTR lpString, int nCount, LPRECT lpRect, UINT uFormat) {
+    WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
+    if (!dc || !lpString || !lpRect) return 0;
+    int len = (nCount < 0) ? (int)strlen(lpString) : nCount;
+    char buf[1024];
+    if (len >= (int)sizeof(buf)) len = (int)sizeof(buf) - 1;
+    memcpy(buf, lpString, (size_t)len);
+    buf[len] = '\0';
+
+    cairo_font_extents_t fe;
+    cairo_text_extents_t te;
+    cairo_font_extents(dc->cr, &fe);
+    cairo_text_extents(dc->cr, buf, &te);
+
+    int x = lpRect->left;
+    int y = lpRect->top;
+    int rw = lpRect->right - lpRect->left;
+    int rh = lpRect->bottom - lpRect->top;
+    if (uFormat & DT_CENTER)  x = lpRect->left + (rw - (int)te.x_advance) / 2;
+    else if (uFormat & DT_RIGHT) x = lpRect->right - (int)te.x_advance;
+    if (uFormat & DT_VCENTER) y = lpRect->top + (rh - (int)fe.height) / 2;
+    else if (uFormat & DT_BOTTOM) y = lpRect->bottom - (int)fe.height;
+
+    TextOut(hDC, x, y, buf, len);
+    return (int)fe.height;
+}
+
+COLORREF SetTextColor(HDC hdc, COLORREF crColor) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    COLORREF prev = dc->text_color;
+    dc->text_color = crColor;
+    return prev;
+}
+
+COLORREF SetBkColor(HDC hdc, COLORREF crColor) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    COLORREF prev = dc->bk_color;
+    dc->bk_color = crColor;
+    return prev;
+}
+
+int SetBkMode(HDC hdc, int iBkMode) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    int prev = dc->bk_mode;
+    dc->bk_mode = iBkMode;
+    return prev;
+}
+
+DWORD GetTextExtent(HDC hdc, LPCSTR lpString, int cbString) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpString) return 0;
+    char buf[1024];
+    int len = cbString < (int)sizeof(buf) - 1 ? cbString : (int)sizeof(buf) - 1;
+    memcpy(buf, lpString, (size_t)len);
+    buf[len] = '\0';
+    cairo_font_extents_t fe;
+    cairo_text_extents_t te;
+    cairo_font_extents(dc->cr, &fe);
+    cairo_text_extents(dc->cr, buf, &te);
+    return (DWORD)MAKELONG((WORD)te.x_advance, (WORD)fe.height);
+}
+
+BOOL GetTextMetrics(HDC hdc, LPTEXTMETRIC lptm) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lptm) return FALSE;
+    memset(lptm, 0, sizeof(*lptm));
+    cairo_font_extents_t fe;
+    cairo_font_extents(dc->cr, &fe);
+    lptm->tmHeight = (int)ceil(fe.height);
+    lptm->tmAscent = (int)ceil(fe.ascent);
+    lptm->tmDescent = (int)ceil(fe.descent);
+    lptm->tmAveCharWidth = 7;
+    lptm->tmMaxCharWidth = 14;
+    return TRUE;
+}
+
+BOOL DrawIcon(HDC hDC, int X, int Y, HICON hIcon) {
+    WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
+    WynIconObj *ic = wyn_handle_get(hIcon, WYN_OBJ_ICON);
+    if (!dc || !ic || !ic->surface) return FALSE;
+    cairo_save(dc->cr);
+    cairo_set_source_surface(dc->cr, ic->surface, (double)X, (double)Y);
+    cairo_pattern_set_filter(cairo_get_source(dc->cr), CAIRO_FILTER_NEAREST);
+    cairo_paint(dc->cr);
+    cairo_restore(dc->cr);
+    return TRUE;
+}
+
+void wyn_draw_bevel(cairo_t *cr, int x, int y, int w, int h, int raised, int thick) {
+    double hi = raised ? 1.0 : 0.5;
+    double lo = raised ? 0.5 : 1.0;
+    cairo_save(cr);
+    cairo_set_line_width(cr, 1.0);
+    for (int i = 0; i < thick; ++i) {
+        cairo_set_source_rgb(cr, hi, hi, hi);
+        cairo_move_to(cr, x + i + 0.5, y + h - i - 0.5);
+        cairo_line_to(cr, x + i + 0.5, y + i + 0.5);
+        cairo_line_to(cr, x + w - i - 0.5, y + i + 0.5);
+        cairo_stroke(cr);
+
+        cairo_set_source_rgb(cr, lo, lo, lo);
+        cairo_move_to(cr, x + w - i - 0.5, y + i + 0.5);
+        cairo_line_to(cr, x + w - i - 0.5, y + h - i - 0.5);
+        cairo_line_to(cr, x + i + 0.5, y + h - i - 0.5);
+        cairo_stroke(cr);
+    }
+    cairo_restore(cr);
+}
+
+void wyn_draw_text_with_mnemonic(cairo_t *cr, const char *text, int x, int y, COLORREF color, int bold) {
+    if (!text) return;
+    char clean[256];
+    int under_idx = -1;
+    size_t j = 0;
+    for (size_t i = 0; text[i] && j + 1 < sizeof(clean); ++i) {
+        if (text[i] == '&' && text[i + 1] != '&') {
+            under_idx = (int)j;
+            continue;
+        }
+        if (text[i] == '&' && text[i + 1] == '&') {
+            i++;
+        }
+        clean[j++] = text[i];
+    }
+    clean[j] = '\0';
+
+    cairo_save(cr);
+    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
+                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, 12.0);
+    cairo_font_extents_t fe;
+    cairo_font_extents(cr, &fe);
+    double r, g, b;
+    wyn_colorref_to_rgb(color, &r, &g, &b);
+    cairo_set_source_rgb(cr, r, g, b);
+    double base_y = (double)y + fe.ascent;
+    cairo_move_to(cr, (double)x, base_y);
+    cairo_show_text(cr, clean);
+
+    if (under_idx >= 0 && under_idx < (int)j) {
+        char prefix[256], ch[2];
+        memcpy(prefix, clean, (size_t)under_idx);
+        prefix[under_idx] = '\0';
+        ch[0] = clean[under_idx];
+        ch[1] = '\0';
+        cairo_text_extents_t te_pre, te_ch;
+        cairo_text_extents(cr, prefix, &te_pre);
+        cairo_text_extents(cr, ch, &te_ch);
+        double ux = (double)x + te_pre.x_advance;
+        cairo_set_line_width(cr, 1.0);
+        cairo_move_to(cr, ux, base_y + 2.5);
+        cairo_line_to(cr, ux + te_ch.x_advance, base_y + 2.5);
+        cairo_stroke(cr);
+    }
+    cairo_restore(cr);
+}
+
+/* Keep unused static helper silence-free until needed. */
+static inline uint32_t _wyn_unused_colorref_to_argb(COLORREF c) { return colorref_to_argb(c); }

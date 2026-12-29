@@ -1,0 +1,242 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "wyn_backend.h"
+
+static SDL_Window   *g_window = NULL;
+static SDL_Renderer *g_renderer = NULL;
+static SDL_Texture  *g_texture = NULL;
+static int           g_tex_w = 0;
+static int           g_tex_h = 0;
+static int           g_dumped = 0;
+
+int wyn_be_init(void) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        fprintf(stderr, "[sdl3] SDL_Init failed: %s\n", SDL_GetError());
+        return -1;
+    }
+    return 0;
+}
+
+void wyn_be_shutdown(void) {
+    if (g_texture)  { SDL_DestroyTexture(g_texture); g_texture = NULL; }
+    if (g_renderer) { SDL_DestroyRenderer(g_renderer); g_renderer = NULL; }
+    if (g_window)   { SDL_DestroyWindow(g_window); g_window = NULL; }
+    SDL_Quit();
+}
+
+int wyn_be_create_window(const char *title, int width, int height) {
+    if (g_window) wyn_be_destroy_window();
+    g_window = SDL_CreateWindow(title ? title : "Wynland", width, height, 0);
+    if (!g_window) {
+        fprintf(stderr, "[sdl3] SDL_CreateWindow failed: %s\n", SDL_GetError());
+        return -1;
+    }
+    g_renderer = SDL_CreateRenderer(g_window, NULL);
+    if (!g_renderer) {
+        fprintf(stderr, "[sdl3] SDL_CreateRenderer failed: %s\n", SDL_GetError());
+        return -1;
+    }
+    SDL_StartTextInput(g_window);
+    return 0;
+}
+
+void wyn_be_destroy_window(void) {
+    if (g_texture)  { SDL_DestroyTexture(g_texture); g_texture = NULL; g_tex_w = 0; g_tex_h = 0; }
+    if (g_renderer) { SDL_DestroyRenderer(g_renderer); g_renderer = NULL; }
+    if (g_window)   { SDL_DestroyWindow(g_window); g_window = NULL; }
+}
+
+void wyn_be_set_title(const char *title) {
+    if (g_window && title) SDL_SetWindowTitle(g_window, title);
+}
+
+void wyn_be_resize_window(int width, int height) {
+    if (g_window) SDL_SetWindowSize(g_window, width, height);
+}
+
+void wyn_be_set_icon_rgba(const uint32_t *argb, int w, int h) {
+    if (!g_window || !argb || w <= 0 || h <= 0) return;
+    SDL_Surface *surf = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_ARGB8888, (void *)argb, w * 4);
+    if (surf) {
+        SDL_SetWindowIcon(g_window, surf);
+        SDL_DestroySurface(surf);
+    }
+}
+
+void wyn_be_show_window(int show) {
+    if (!g_window) return;
+    if (show) SDL_ShowWindow(g_window);
+    else SDL_HideWindow(g_window);
+}
+
+void wyn_be_get_screen_size(int *w, int *h) {
+    SDL_DisplayID id = SDL_GetPrimaryDisplay();
+    const SDL_DisplayMode *dm = id ? SDL_GetCurrentDisplayMode(id) : NULL;
+    if (w) *w = dm ? dm->w : 1024;
+    if (h) *h = dm ? dm->h : 768;
+}
+
+static void maybe_dump_frame(const uint32_t *argb, int w, int h, int stride_bytes) {
+    const char *dump_path = getenv("WYN_DUMP_FRAME");
+    if (!dump_path || !dump_path[0] || g_dumped) return;
+    g_dumped = 1;
+    /* Write a minimal top-down 24-bit PPM (zero extra deps, universally viewable). */
+    FILE *fp = fopen(dump_path, "wb");
+    if (!fp) return;
+    fprintf(fp, "P6\n%d %d\n255\n", w, h);
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *row = (const uint32_t *)((const uint8_t *)argb + (size_t)y * (size_t)stride_bytes);
+        for (int x = 0; x < w; ++x) {
+            uint32_t px = row[x];
+            unsigned char rgb[3] = {
+                (unsigned char)((px >> 16) & 0xFFU),
+                (unsigned char)((px >> 8) & 0xFFU),
+                (unsigned char)(px & 0xFFU),
+            };
+            fwrite(rgb, 1, 3, fp);
+        }
+    }
+    fclose(fp);
+    if (getenv("WYN_EXIT_AFTER_DUMP")) {
+        SDL_Event q;
+        memset(&q, 0, sizeof(q));
+        q.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&q);
+    }
+}
+
+void wyn_be_present(const uint32_t *argb, int w, int h, int stride_bytes) {
+    if (!g_renderer || !argb || w <= 0 || h <= 0) return;
+    if (!g_texture || g_tex_w != w || g_tex_h != h) {
+        if (g_texture) SDL_DestroyTexture(g_texture);
+        g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING, w, h);
+        SDL_SetTextureScaleMode(g_texture, SDL_SCALEMODE_NEAREST);
+        g_tex_w = w;
+        g_tex_h = h;
+    }
+    SDL_UpdateTexture(g_texture, NULL, argb, stride_bytes);
+    SDL_RenderClear(g_renderer);
+    SDL_RenderTexture(g_renderer, g_texture, NULL, NULL);
+    SDL_RenderPresent(g_renderer);
+    maybe_dump_frame(argb, w, h, stride_bytes);
+}
+
+static unsigned int map_sdl_key(SDL_Keycode key) {
+    switch (key) {
+        case SDLK_ESCAPE:    return VK_ESCAPE;
+        case SDLK_RETURN:    return VK_RETURN;
+        case SDLK_TAB:       return VK_TAB;
+        case SDLK_BACKSPACE: return VK_BACK;
+        case SDLK_DELETE:    return VK_DELETE;
+        case SDLK_SPACE:     return VK_SPACE;
+        case SDLK_LEFT:      return VK_LEFT;
+        case SDLK_RIGHT:     return VK_RIGHT;
+        case SDLK_UP:        return VK_UP;
+        case SDLK_DOWN:      return VK_DOWN;
+        case SDLK_F1:        return VK_F1;
+        case SDLK_F2:        return VK_F2;
+        case SDLK_F3:        return VK_F3;
+        case SDLK_F4:        return VK_F4;
+        case SDLK_F5:        return VK_F5;
+        case SDLK_F6:        return VK_F6;
+        case SDLK_F7:        return VK_F7;
+        case SDLK_F8:        return VK_F8;
+        case SDLK_F9:        return VK_F9;
+        case SDLK_F10:       return VK_F10;
+        case SDLK_F11:       return VK_F11;
+        case SDLK_F12:       return VK_F12;
+        default:
+            if (key >= 'a' && key <= 'z') return (unsigned int)(key - 'a' + 'A');
+            if (key < 128) return (unsigned int)key;
+            return 0;
+    }
+}
+
+static int current_mods(void) {
+    SDL_Keymod m = SDL_GetModState();
+    int out = 0;
+    if (m & SDL_KMOD_SHIFT) out |= MK_SHIFT;
+    if (m & SDL_KMOD_CTRL)  out |= MK_CONTROL;
+    return out;
+}
+
+static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
+    memset(out, 0, sizeof(*out));
+    switch (sev->type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+            out->type = WYN_BE_QUIT;
+            return 1;
+        case SDL_EVENT_WINDOW_EXPOSED:
+            out->type = WYN_BE_EXPOSE;
+            return 1;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            out->type = WYN_BE_FOCUS_IN;
+            return 1;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            out->type = WYN_BE_FOCUS_OUT;
+            return 1;
+        case SDL_EVENT_MOUSE_MOTION:
+            out->type = WYN_BE_MOUSE_MOVE;
+            out->x = (int)sev->motion.x;
+            out->y = (int)sev->motion.y;
+            out->mods = current_mods();
+            if (sev->motion.state & SDL_BUTTON_LMASK) out->mods |= MK_LBUTTON;
+            if (sev->motion.state & SDL_BUTTON_RMASK) out->mods |= MK_RBUTTON;
+            if (sev->motion.state & SDL_BUTTON_MMASK) out->mods |= MK_MBUTTON;
+            return 1;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            out->type = WYN_BE_MOUSE_DOWN;
+            out->x = (int)sev->button.x;
+            out->y = (int)sev->button.y;
+            out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
+                        : (sev->button.button == SDL_BUTTON_MIDDLE) ? 2 : 1;
+            out->mods = current_mods();
+            return 1;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            out->type = WYN_BE_MOUSE_UP;
+            out->x = (int)sev->button.x;
+            out->y = (int)sev->button.y;
+            out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
+                        : (sev->button.button == SDL_BUTTON_MIDDLE) ? 2 : 1;
+            out->mods = current_mods();
+            return 1;
+        case SDL_EVENT_KEY_DOWN:
+            out->type = WYN_BE_KEY_DOWN;
+            out->vk = map_sdl_key(sev->key.key);
+            out->mods = current_mods();
+            return out->vk != 0;
+        case SDL_EVENT_TEXT_INPUT:
+            out->type = WYN_BE_TEXT;
+            snprintf(out->text, sizeof(out->text), "%s", sev->text.text);
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+int wyn_be_poll_event(WynBackendEvent *ev) {
+    SDL_Event sev;
+    while (SDL_PollEvent(&sev)) {
+        if (convert_event(&sev, ev)) return 1;
+    }
+    return 0;
+}
+
+int wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms) {
+    SDL_Event sev;
+    if (SDL_WaitEventTimeout(&sev, timeout_ms)) {
+        return convert_event(&sev, ev);
+    }
+    return 0;
+}
+
+void wyn_be_beep(void) {
+    /* Audio synth via PipeWire/SDL3 arrives in M4. */
+}

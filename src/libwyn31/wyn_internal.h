@@ -1,0 +1,182 @@
+#ifndef WYN_INTERNAL_H
+#define WYN_INTERNAL_H
+
+#include <cairo.h>
+#include <stdint.h>
+#include <stddef.h>
+#include "windows.h"
+#include "wyn_resources.h"
+
+typedef enum WynObjType {
+    WYN_OBJ_NONE = 0,
+    WYN_OBJ_MEM,
+    WYN_OBJ_RES,
+    WYN_OBJ_WINDOW,
+    WYN_OBJ_DC,
+    WYN_OBJ_BITMAP,
+    WYN_OBJ_PEN,
+    WYN_OBJ_BRUSH,
+    WYN_OBJ_FONT,
+    WYN_OBJ_ICON,
+    WYN_OBJ_CURSOR,
+    WYN_OBJ_MENU,
+    WYN_OBJ_ACCEL,
+} WynObjType;
+
+/* Handle table (IDs 1..65534). */
+HANDLE      wyn_handle_alloc(WynObjType type, void *ptr);
+void       *wyn_handle_get(HANDLE h, WynObjType expected_type);
+WynObjType  wyn_handle_type(HANDLE h);
+void        wyn_handle_free(HANDLE h);
+
+typedef struct WynMemObj {
+    void  *ptr;
+    size_t size;
+    UINT   flags;
+    int    lock_count;
+} WynMemObj;
+
+typedef struct WynResObj {
+    const WynRawResource *raw;
+} WynResObj;
+
+typedef struct WynBitmapObj {
+    int              width;
+    int              height;
+    int              bpp;
+    cairo_surface_t *surface; /* CAIRO_FORMAT_ARGB32 */
+    int              is_stock;
+} WynBitmapObj;
+
+typedef struct WynPenObj {
+    int      style;
+    int      width;
+    COLORREF color;
+    int      is_stock;
+} WynPenObj;
+
+typedef struct WynBrushObj {
+    int      style;
+    COLORREF color;
+    int      is_stock;
+} WynBrushObj;
+
+typedef struct WynFontObj {
+    char family[64];
+    int  pixel_size;
+    int  bold;
+    int  italic;
+    int  is_stock;
+} WynFontObj;
+
+typedef struct WynIconObj {
+    int              width;
+    int              height;
+    cairo_surface_t *surface;
+} WynIconObj;
+
+typedef struct WynMenuNode {
+    char               *text;
+    UINT                id;
+    UINT                flags;
+    HMENU               submenu;
+    struct WynMenuNode *next;
+} WynMenuNode;
+
+typedef struct WynMenuObj {
+    WynMenuNode *items;
+    int          is_popup;
+} WynMenuObj;
+
+typedef struct WynDCObj {
+    cairo_surface_t *surface;
+    cairo_t         *cr;
+    int              owns_surface;
+    int              width;
+    int              height;
+    int              origin_x;
+    int              origin_y;
+    HBITMAP          selected_bmp;
+    HPEN             selected_pen;
+    HBRUSH           selected_brush;
+    HFONT            selected_font;
+    COLORREF         text_color;
+    COLORREF         bk_color;
+    int              bk_mode;
+    int              rop2;
+    int              cur_x;
+    int              cur_y;
+    HWND             hwnd;
+} WynDCObj;
+
+typedef struct WynWndClass {
+    char                name[64];
+    UINT                style;
+    WNDPROC             proc;
+    int                 cls_extra;
+    int                 wnd_extra;
+    HINSTANCE           hinst;
+    HICON               hicon;
+    HCURSOR             hcursor;
+    HBRUSH              hbr_bg;
+    char               *menu_name;
+    WORD                menu_id;
+    struct WynWndClass *next;
+} WynWndClass;
+
+typedef struct WynWindow {
+    HWND              hwnd;
+    WynWndClass      *wndclass;
+    char              text[512];
+    DWORD             style;
+    DWORD             ex_style;
+    int               x, y, w, h;        /* relative to parent (or screen for top-level) */
+    int               client_x, client_y, client_w, client_h;
+    HWND              parent;
+    HMENU             hmenu;
+    int               ctrl_id;
+    HINSTANCE         hinst;
+    int               visible;
+    int               enabled;
+    int               iconic;
+    int               needs_paint;
+    int               is_top_level;
+    int               is_dialog;
+    int               dlg_done;
+    int               dlg_result;
+    DLGPROC           dlg_proc;
+    int               checked;           /* for buttons/checkboxes/radios */
+    int               pressed;           /* for button visuals */
+    LONG              extra[16];         /* cbWndExtra storage */
+    cairo_surface_t  *fb;                /* top-level framebuffer (client + menu bar) */
+    struct WynWindow *first_child;
+    struct WynWindow *next_sibling;
+    struct WynWindow *prev_sibling;
+} WynWindow;
+
+/* GDI internal helpers. */
+void             wyn_gdi_init(void);
+void             wyn_gdi_shutdown(void);
+HDC              wyn_gdi_create_window_dc(WynWindow *win, int client_only);
+cairo_surface_t *wyn_decode_dib_to_surface(const uint8_t *dib, size_t max_len, int *out_w, int *out_h);
+cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int desired_size, int *out_w, int *out_h);
+void             wyn_colorref_to_rgb(COLORREF cr, double *r, double *g, double *b);
+void             wyn_draw_bevel(cairo_t *cr, int x, int y, int w, int h, int raised, int thick);
+void             wyn_draw_text_with_mnemonic(cairo_t *cr, const char *text, int x, int y, COLORREF color, int bold);
+
+/* Menu internal helpers. */
+WynMenuObj      *wyn_get_menu_obj(HMENU hmenu);
+int              wyn_menu_bar_height(WynWindow *win);
+void             wyn_menu_draw_bar(cairo_t *cr, WynWindow *win, int active_idx);
+int              wyn_menu_hit_bar(WynWindow *win, int mx, int my);
+
+/* User internal helpers. */
+void             wyn_user_init(HINSTANCE hinst);
+void             wyn_user_shutdown(void);
+WynWindow       *wyn_get_window(HWND hwnd);
+void             wyn_draw_window_tree(WynWindow *top);
+int              wyn_is_top_level(HWND hwnd);
+void             wyn_set_app_name(const char *argv0);
+const char      *wyn_get_app_exe_path(void);
+
+#endif /* WYN_INTERNAL_H */
