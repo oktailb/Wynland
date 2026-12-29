@@ -366,7 +366,7 @@ HFONT CreateFontIndirect(const LOGFONT *lplf) {
     }
     snprintf(f->family, sizeof(f->family), "%s", face);
     int h = lplf->lfHeight < 0 ? -lplf->lfHeight : lplf->lfHeight;
-    f->pixel_size = (h > 4) ? h : 12;
+    f->pixel_size = (h > 0) ? h : 12;
     f->bold = (lplf->lfWeight >= FW_BOLD);
     f->italic = (lplf->lfItalic != 0);
     return wyn_handle_alloc(WYN_OBJ_FONT, f);
@@ -523,6 +523,8 @@ int GetDeviceCaps(HDC hdc, int nIndex) {
         case NUMCOLORS:   return 256;
         case LOGPIXELSX:  return 96;
         case LOGPIXELSY:  return 96;
+        case HORZSIZE:    return 270;
+        case VERTSIZE:    return 203;
         case HORZRES:     return 1024;
         case VERTRES:     return 768;
         case SIZEPALETTE: return 256;
@@ -666,7 +668,12 @@ BOOL LineTo(HDC hdc, int XEnd, int YEnd) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return FALSE;
     WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
-    if (dc->rop2 == R2_WHITE) {
+    cairo_save(dc->cr);
+    if (dc->rop2 == R2_NOT) {
+        cairo_set_operator(dc->cr, CAIRO_OPERATOR_DIFFERENCE);
+        cairo_set_source_rgb(dc->cr, 1, 1, 1);
+        cairo_set_line_width(dc->cr, 1.0);
+    } else if (dc->rop2 == R2_WHITE) {
         cairo_set_source_rgb(dc->cr, 1, 1, 1);
         cairo_set_line_width(dc->cr, 1.0);
     } else if (dc->rop2 == R2_BLACK) {
@@ -678,6 +685,7 @@ BOOL LineTo(HDC hdc, int XEnd, int YEnd) {
         cairo_set_source_rgb(dc->cr, r, g, b);
         cairo_set_line_width(dc->cr, (double)p->width);
     } else {
+        cairo_restore(dc->cr);
         dc->cur_x = XEnd;
         dc->cur_y = YEnd;
         return TRUE;
@@ -686,6 +694,7 @@ BOOL LineTo(HDC hdc, int XEnd, int YEnd) {
     cairo_move_to(dc->cr, (double)dc->cur_x + 0.5, (double)dc->cur_y + 0.5);
     cairo_line_to(dc->cr, (double)XEnd + 0.5, (double)YEnd + 0.5);
     cairo_stroke(dc->cr);
+    cairo_restore(dc->cr);
     dc->cur_x = XEnd;
     dc->cur_y = YEnd;
     return TRUE;
@@ -712,6 +721,46 @@ BOOL Rectangle(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottom
         cairo_set_line_width(dc->cr, (double)p->width);
         cairo_rectangle(dc->cr, nLeftRect + 0.5, nTopRect + 0.5, w - 1, h - 1);
         cairo_stroke(dc->cr);
+    }
+    return TRUE;
+}
+
+BOOL RoundRect(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidth, int nHeight) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    double x = (double)nLeftRect + 0.5;
+    double y = (double)nTopRect + 0.5;
+    double w = (double)(nRightRect - nLeftRect - 1);
+    double h = (double)(nBottomRect - nTopRect - 1);
+    double r = (double)(nWidth < nHeight ? nWidth : nHeight) / 2.0;
+    if (w <= 0 || h <= 0) return TRUE;
+    if (r > w / 2.0) r = w / 2.0;
+    if (r > h / 2.0) r = h / 2.0;
+    if (r < 0) r = 0;
+
+    cairo_new_sub_path(dc->cr);
+    cairo_arc(dc->cr, x + w - r, y + r, r, -M_PI / 2.0, 0);
+    cairo_arc(dc->cr, x + w - r, y + h - r, r, 0, M_PI / 2.0);
+    cairo_arc(dc->cr, x + r, y + h - r, r, M_PI / 2.0, M_PI);
+    cairo_arc(dc->cr, x + r, y + r, r, M_PI, 3.0 * M_PI / 2.0);
+    cairo_close_path(dc->cr);
+
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    if (b && b->style == BS_SOLID) {
+        double rr, gg, bb;
+        wyn_colorref_to_rgb(b->color, &rr, &gg, &bb);
+        cairo_set_source_rgb(dc->cr, rr, gg, bb);
+        cairo_fill_preserve(dc->cr);
+    }
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (p && p->style != PS_NULL) {
+        double rr, gg, bb;
+        wyn_colorref_to_rgb(p->color, &rr, &gg, &bb);
+        cairo_set_source_rgb(dc->cr, rr, gg, bb);
+        cairo_set_line_width(dc->cr, (double)p->width);
+        cairo_stroke(dc->cr);
+    } else {
+        cairo_new_path(dc->cr);
     }
     return TRUE;
 }
@@ -903,6 +952,11 @@ int SetBkMode(HDC hdc, int iBkMode) {
     int prev = dc->bk_mode;
     dc->bk_mode = iBkMode;
     return prev;
+}
+
+UINT SetTextAlign(HDC hdc, UINT fMode) {
+    (void)hdc; (void)fMode;
+    return TA_LEFT | TA_TOP;
 }
 
 DWORD GetTextExtent(HDC hdc, LPCSTR lpString, int cbString) {

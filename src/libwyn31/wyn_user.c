@@ -99,6 +99,8 @@ int GetSystemMetrics(int nIndex) {
         case SM_CYDLGFRAME:   return 3;
         case SM_CXFRAME:      return 4;
         case SM_CYFRAME:      return 4;
+        case SM_CXSIZE:       return 18;
+        case SM_CYSIZE:       return 18;
         case SM_CXICON:       return 32;
         case SM_CYICON:       return 32;
         case SM_CXCURSOR:     return 32;
@@ -135,6 +137,24 @@ BOOL IntersectRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2) {
         return FALSE;
     }
     SetRect(lprcDst, l, t, r, b);
+    return TRUE;
+}
+
+BOOL InflateRect(LPRECT lprc, int dx, int dy) {
+    if (!lprc) return FALSE;
+    lprc->left -= dx;
+    lprc->right += dx;
+    lprc->top -= dy;
+    lprc->bottom += dy;
+    return TRUE;
+}
+
+BOOL OffsetRect(LPRECT lprc, int dx, int dy) {
+    if (!lprc) return FALSE;
+    lprc->left += dx;
+    lprc->right += dx;
+    lprc->top += dy;
+    lprc->bottom += dy;
     return TRUE;
 }
 
@@ -182,10 +202,11 @@ static void fill_fb_background(WynWindow *top) {
     COLORREF col = RGB(192, 192, 192);
     if (top->wndclass && top->wndclass->hbr_bg) {
         HBRUSH hb = top->wndclass->hbr_bg;
-        if (hb > 0 && hb < 32) col = GetSysColor((int)(hb - 1));
-        else {
-            WynBrushObj *bo = wyn_handle_get(hb, WYN_OBJ_BRUSH);
-            if (bo && bo->style == BS_SOLID) col = bo->color;
+        WynBrushObj *bo = wyn_handle_get(hb, WYN_OBJ_BRUSH);
+        if (bo && bo->style == BS_SOLID) {
+            col = bo->color;
+        } else if (hb > 0 && hb < 32 && !bo) {
+            col = GetSysColor((int)(hb - 1));
         }
     }
     double r, g, b;
@@ -675,7 +696,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 1);
             }
             cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-            cairo_set_font_size(cr, 12.0);
+            cairo_set_font_size(cr, 11.0);
             char clean[128];
             size_t cj = 0;
             for (size_t ci = 0; win->text[ci] && cj + 1 < sizeof(clean); ++ci) {
@@ -1246,6 +1267,22 @@ int   GetKeyState(int nVirtKey) { return wyn_be_get_key_state(nVirtKey); }
 int   GetAsyncKeyState(int vKey) { return wyn_be_get_key_state(vKey); }
 
 BOOL BringWindowToTop(HWND hWnd) { (void)hWnd; return TRUE; }
+void SwitchToThisWindow(HWND hWnd, BOOL fAltTab) { (void)hWnd; (void)fAltTab; }
+UINT ArrangeIconicWindows(HWND hWnd) { (void)hWnd; return 0; }
+void TileChildWindows(HWND hwndParent, WORD wAction) { (void)hwndParent; (void)wAction; }
+void CascadeChildWindows(HWND hwndParent, WORD wAction) { (void)hwndParent; (void)wAction; }
+BOOL IsWinoldapTask(HTASK hTask) { (void)hTask; return FALSE; }
+HWND SetActiveWindow(HWND hWnd) { return hWnd; }
+int  ShowCursor(BOOL bShow) { return bShow ? 1 : 0; }
+BOOL MapDialogRect(HWND hDlg, LPRECT lpRect) {
+    (void)hDlg;
+    if (!lpRect) return FALSE;
+    lpRect->left   = (lpRect->left * 9) / 4;
+    lpRect->right  = (lpRect->right * 9) / 4;
+    lpRect->top    = lpRect->top * 2;
+    lpRect->bottom = lpRect->bottom * 2;
+    return TRUE;
+}
 BOOL IsIconic(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->iconic : FALSE; }
 BOOL IsZoomed(HWND hWnd) { (void)hWnd; return FALSE; }
 BOOL IsWindow(HWND hWnd) { return wyn_get_window(hWnd) != NULL; }
@@ -1361,6 +1398,10 @@ BOOL EndPaint(HWND hWnd, const PAINTSTRUCT *lpPaint) {
 }
 
 HDC GetDC(HWND hWnd) {
+    if (hWnd == 0) {
+        /* Screen DC (used for GetTextMetrics / GetDeviceCaps). */
+        return CreateCompatibleDC(0);
+    }
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
     return wyn_gdi_create_window_dc(w, 1);
@@ -1368,7 +1409,7 @@ HDC GetDC(HWND hWnd) {
 
 int ReleaseDC(HWND hWnd, HDC hDC) {
     int ok = DeleteDC(hDC) ? 1 : 0;
-    if (g_top_window && hWnd == g_top_window->hwnd && !g_modal_dialog) {
+    if (g_top_window && g_top_window->visible && hWnd == g_top_window->hwnd && !g_modal_dialog) {
         wyn_present_top_window(g_top_window);
     }
     return ok;

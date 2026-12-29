@@ -461,6 +461,13 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define DT_NOCLIP          0x0100
 #define DT_NOPREFIX        0x0800
 
+#define TA_LEFT            0
+#define TA_RIGHT           2
+#define TA_CENTER          6
+#define TA_TOP             0
+#define TA_BOTTOM          8
+#define TA_BASELINE        24
+
 /* DeviceCaps indices. */
 #define HORZSIZE      4
 #define VERTSIZE      6
@@ -511,6 +518,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WS_ICONIC       WS_MINIMIZE
 #define WS_SIZEBOX      WS_THICKFRAME
 #define WS_OVERLAPPEDWINDOW (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+#define WS_TILEDWINDOW      WS_OVERLAPPEDWINDOW
 #define WS_POPUPWINDOW  (WS_POPUP | WS_BORDER | WS_SYSMENU)
 #define WS_CHILDWINDOW  WS_CHILD
 
@@ -604,6 +612,17 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CTLCOLOR_SCROLLBAR 5
 #define CTLCOLOR_STATIC    6
 #define WM_WININICHANGE    0x001A
+#define WM_TIMECHANGE      0x001E
+#define WM_MOUSEACTIVATE   0x0021
+#define WM_QUERYDRAGICON   0x0037
+#define WM_NCHITTEST       0x0084
+#define WM_NCLBUTTONDBLCLK 0x00A3
+#define WM_NCRBUTTONDOWN   0x00A4
+#define WM_NCRBUTTONUP     0x00A5
+#define MA_ACTIVATE        1
+#define MA_NOACTIVATE      3
+#define HTCLIENT           1
+#define HTCAPTION          2
 #define WM_ACTIVATEAPP     0x001C
 #define WM_SETFONT         0x0030
 #define WM_GETFONT         0x0031
@@ -1068,6 +1087,19 @@ HTASK   GetWindowTask(HWND hWnd);
 int     GetKeyState(int nVirtKey);
 int     GetAsyncKeyState(int vKey);
 BOOL    BringWindowToTop(HWND hWnd);
+void    SwitchToThisWindow(HWND hWnd, BOOL fAltTab);
+UINT    ArrangeIconicWindows(HWND hWnd);
+void    TileChildWindows(HWND hwndParent, WORD wAction);
+void    CascadeChildWindows(HWND hwndParent, WORD wAction);
+BOOL    IsWinoldapTask(HTASK hTask);
+HWND    SetActiveWindow(HWND hWnd);
+int     GetInstanceData(HINSTANCE hInstance, BYTE *pData, int nCount);
+int     ShowCursor(BOOL bShow);
+BOOL    MapDialogRect(HWND hDlg, LPRECT lpRect);
+DWORD   GlobalCompact(DWORD dwMinFree);
+HLOCAL  LocalReAlloc(HLOCAL hMem, UINT uBytes, UINT uFlags);
+char   *itoa(int value, char *str, int radix);
+char   *ltoa(long value, char *str, int radix);
 BOOL    IsIconic(HWND hWnd);
 BOOL    IsZoomed(HWND hWnd);
 BOOL    IsWindow(HWND hWnd);
@@ -1166,6 +1198,8 @@ BOOL    WinHelp(HWND hWndMain, LPCSTR lpszHelp, UINT uCommand, DWORD dwData);
 void    SetRect(LPRECT lprc, int xLeft, int yTop, int xRight, int yBottom);
 BOOL    PtInRect(const RECT *lprc, POINT pt);
 BOOL    IntersectRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2);
+BOOL    InflateRect(LPRECT lprc, int dx, int dy);
+BOOL    OffsetRect(LPRECT lprc, int dx, int dy);
 
 /* ---- GDI API ---- */
 HDC     CreateCompatibleDC(HDC hdc);
@@ -1197,6 +1231,7 @@ int     SetROP2(HDC hdc, int fnDrawMode);
 BOOL    MoveTo(HDC hdc, int X, int Y);
 BOOL    LineTo(HDC hdc, int XEnd, int YEnd);
 BOOL    Rectangle(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
+BOOL    RoundRect(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidth, int nHeight);
 BOOL    Ellipse(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
 int     FillRect(HDC hDC, const RECT *lprc, HBRUSH hbr);
 int     FrameRect(HDC hDC, const RECT *lprc, HBRUSH hbr);
@@ -1208,6 +1243,7 @@ int     DrawText(HDC hDC, LPCSTR lpString, int nCount, LPRECT lpRect, UINT uForm
 COLORREF SetTextColor(HDC hdc, COLORREF crColor);
 COLORREF SetBkColor(HDC hdc, COLORREF crColor);
 int     SetBkMode(HDC hdc, int iBkMode);
+UINT    SetTextAlign(HDC hdc, UINT fMode);
 DWORD   GetTextExtent(HDC hdc, LPCSTR lpString, int cbString);
 BOOL    GetTextMetrics(HDC hdc, LPTEXTMETRIC lptm);
 BOOL    DrawIcon(HDC hDC, int X, int Y, HICON hIcon);

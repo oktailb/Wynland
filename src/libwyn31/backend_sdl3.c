@@ -175,6 +175,9 @@ void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes)
     SDL_RenderClear(g_dlg_renderer);
     SDL_RenderTexture(g_dlg_renderer, g_dlg_texture, NULL, NULL);
     SDL_RenderPresent(g_dlg_renderer);
+    if (!g_window) {
+        maybe_dump_frame(argb, w, h, stride_bytes);
+    }
 }
 
 static unsigned int map_sdl_key(SDL_Keycode key) {

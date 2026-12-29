@@ -1,4 +1,4 @@
-#define _XOPEN_SOURCE 700
+#define _GNU_SOURCE
 
 #include <ctype.h>
 #include <errno.h>
@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -16,10 +17,18 @@
 #include "commdlg.h"
 
 static const WynResourceTable *g_resources = NULL;
+static const WynRawResource   *g_extra_raw[16];
+static size_t                  g_extra_raw_count = 0;
 static char g_exe_path[512] = "wynapp.exe";
 
 void wyn_register_resources(const WynResourceTable *table) {
     g_resources = table;
+}
+
+void wyn_register_extra_raw(const WynRawResource *raw) {
+    if (raw && g_extra_raw_count < 16) {
+        g_extra_raw[g_extra_raw_count++] = raw;
+    }
 }
 
 const WynResourceTable *wyn_get_resources(void) {
@@ -39,11 +48,63 @@ const char *wyn_get_app_exe_path(void) {
     return g_exe_path;
 }
 
-/* ---- Memory ---- */
+/* ---- Memory ----
+ * Win16 apps routinely cast LMEM_FIXED / GMEM_FIXED (LPTR / GPTR) handles
+ * straight to pointers without calling LocalLock/GlobalLock. Back fixed
+ * allocations from a 32-bit-addressable mmap arena so handles fit in uint32_t. */
+#define WYN_FIXED_ARENA_SIZE (32U * 1024U * 1024U)
+#define WYN_FIXED_MAGIC      0x57594E46U
+
+typedef struct WynFixedHdr {
+    uint32_t magic;
+    uint32_t size;
+    uint32_t pad[2];
+} WynFixedHdr;
+
+static uint8_t *g_fixed_arena = NULL;
+static size_t   g_fixed_off = 0;
+
+static void *fixed_arena_alloc(size_t sz, int zero_init) {
+    if (!g_fixed_arena) {
+        void *p = mmap(NULL, WYN_FIXED_ARENA_SIZE, PROT_READ | PROT_WRITE,
+                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+        if (p == MAP_FAILED) return NULL;
+        g_fixed_arena = (uint8_t *)p;
+        g_fixed_off = 0;
+    }
+    size_t align_sz = (sz + 15U) & ~15U;
+    size_t total = sizeof(WynFixedHdr) + align_sz;
+    if (g_fixed_off + total > WYN_FIXED_ARENA_SIZE) return NULL;
+    WynFixedHdr *hdr = (WynFixedHdr *)(g_fixed_arena + g_fixed_off);
+    g_fixed_off += total;
+    hdr->magic = WYN_FIXED_MAGIC;
+    hdr->size = (uint32_t)sz;
+    void *payload = (void *)(hdr + 1);
+    if (zero_init) memset(payload, 0, sz);
+    return payload;
+}
+
+static int is_fixed_ptr(HANDLE h) {
+    if (!g_fixed_arena) return 0;
+    uintptr_t lo = (uintptr_t)g_fixed_arena;
+    uintptr_t hi = lo + WYN_FIXED_ARENA_SIZE;
+    uintptr_t v = (uintptr_t)h;
+    return (v >= lo + sizeof(WynFixedHdr) && v < hi);
+}
+
+static WynFixedHdr *fixed_hdr(HANDLE h) {
+    WynFixedHdr *hdr = ((WynFixedHdr *)(uintptr_t)h) - 1;
+    return (hdr->magic == WYN_FIXED_MAGIC) ? hdr : NULL;
+}
+
 HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes) {
+    size_t sz = dwBytes ? (size_t)dwBytes : 1;
+    if (!(uFlags & GMEM_MOVEABLE)) {
+        void *p = fixed_arena_alloc(sz, (uFlags & GMEM_ZEROINIT) != 0);
+        return (HGLOBAL)(uintptr_t)p;
+    }
     WynMemObj *obj = calloc(1, sizeof(*obj));
     if (!obj) return 0;
-    size_t sz = dwBytes ? (size_t)dwBytes : 1;
     obj->ptr = (uFlags & GMEM_ZEROINIT) ? calloc(1, sz) : malloc(sz);
     if (!obj->ptr) {
         free(obj);
@@ -55,6 +116,16 @@ HGLOBAL GlobalAlloc(UINT uFlags, DWORD dwBytes) {
 }
 
 HGLOBAL GlobalReAlloc(HGLOBAL hMem, DWORD dwBytes, UINT uFlags) {
+    if (is_fixed_ptr(hMem)) {
+        WynFixedHdr *hdr = fixed_hdr(hMem);
+        if (!hdr) return 0;
+        size_t sz = dwBytes ? (size_t)dwBytes : 1;
+        if (sz <= hdr->size) return hMem;
+        void *np = fixed_arena_alloc(sz, (uFlags & GMEM_ZEROINIT) != 0);
+        if (!np) return 0;
+        memcpy(np, (void *)(uintptr_t)hMem, hdr->size);
+        return (HGLOBAL)(uintptr_t)np;
+    }
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     if (!obj) return GlobalAlloc(uFlags, dwBytes);
     size_t sz = dwBytes ? (size_t)dwBytes : 1;
@@ -69,11 +140,18 @@ HGLOBAL GlobalReAlloc(HGLOBAL hMem, DWORD dwBytes, UINT uFlags) {
 }
 
 DWORD GlobalSize(HGLOBAL hMem) {
+    if (is_fixed_ptr(hMem)) {
+        WynFixedHdr *hdr = fixed_hdr(hMem);
+        return hdr ? hdr->size : 0;
+    }
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     return obj ? (DWORD)obj->size : 0;
 }
 
 LPVOID GlobalLock(HGLOBAL hMem) {
+    if (is_fixed_ptr(hMem)) return (LPVOID)(uintptr_t)hMem;
+    WynResObj *robj = wyn_handle_get(hMem, WYN_OBJ_RES);
+    if (robj) return robj->raw->data;
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     if (!obj) return NULL;
     obj->lock_count++;
@@ -81,6 +159,8 @@ LPVOID GlobalLock(HGLOBAL hMem) {
 }
 
 BOOL GlobalUnlock(HGLOBAL hMem) {
+    if (is_fixed_ptr(hMem)) return FALSE;
+    if (wyn_handle_get(hMem, WYN_OBJ_RES)) return FALSE;
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     if (!obj) return FALSE;
     if (obj->lock_count > 0) obj->lock_count--;
@@ -88,6 +168,7 @@ BOOL GlobalUnlock(HGLOBAL hMem) {
 }
 
 HGLOBAL GlobalFree(HGLOBAL hMem) {
+    if (is_fixed_ptr(hMem)) return 0;
     WynMemObj *obj = wyn_handle_get(hMem, WYN_OBJ_MEM);
     if (!obj) return hMem;
     free(obj->ptr);
@@ -106,6 +187,59 @@ LPVOID LocalLock(HLOCAL hMem) {
 
 BOOL LocalUnlock(HLOCAL hMem) {
     return GlobalUnlock(hMem);
+}
+
+HLOCAL LocalReAlloc(HLOCAL hMem, UINT uBytes, UINT uFlags) {
+    return GlobalReAlloc(hMem, uBytes, uFlags);
+}
+
+DWORD GlobalCompact(DWORD dwMinFree) {
+    (void)dwMinFree;
+    return 16U * 1024U * 1024U;
+}
+
+int GetInstanceData(HINSTANCE hInstance, BYTE *pData, int nCount) {
+    (void)hInstance; (void)pData; (void)nCount;
+    return 0;
+}
+
+/* Provide linkable min() symbol for Win16 sources that call it after #undef min. */
+#undef min
+int min(int a, int b) {
+    return a < b ? a : b;
+}
+
+static char *int_to_base(unsigned long val, int neg, char *buf, int radix) {
+    static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    char tmp[68];
+    int i = 0;
+    if (radix < 2 || radix > 36) radix = 10;
+    if (val == 0) {
+        buf[0] = '0';
+        buf[1] = '\0';
+        return buf;
+    }
+    while (val > 0) {
+        tmp[i++] = digits[val % (unsigned long)radix];
+        val /= (unsigned long)radix;
+    }
+    int pos = 0;
+    if (neg && radix == 10) buf[pos++] = '-';
+    while (i > 0) buf[pos++] = tmp[--i];
+    buf[pos] = '\0';
+    return buf;
+}
+
+char *itoa(int value, char *str, int radix) {
+    if (!str) return NULL;
+    if (radix == 10 && value < 0) return int_to_base((unsigned long)(-(long)value), 1, str, radix);
+    return int_to_base((unsigned long)(unsigned int)value, 0, str, radix);
+}
+
+char *ltoa(long value, char *str, int radix) {
+    if (!str) return NULL;
+    if (radix == 10 && value < 0) return int_to_base((unsigned long)(-(value + 1)) + 1UL, 1, str, radix);
+    return int_to_base((unsigned long)value, 0, str, radix);
 }
 
 HLOCAL LocalFree(HLOCAL hMem) {
@@ -147,13 +281,28 @@ static int match_res_key(WORD id, const char *name, LPCSTR key) {
     return name != NULL && strcasecmp(name, key) == 0;
 }
 
+static int match_res_type(const WynRawResource *rr, LPCSTR lpType) {
+    if (IS_INTRESOURCE(lpType)) {
+        return rr->type_name == NULL && rr->type == (WORD)(uintptr_t)lpType;
+    }
+    return rr->type_name != NULL && strcasecmp(rr->type_name, lpType) == 0;
+}
+
 HRSRC FindResource(HINSTANCE hInstance, LPCSTR lpName, LPCSTR lpType) {
     (void)hInstance;
-    if (!g_resources || !IS_INTRESOURCE(lpType)) return 0;
-    WORD type_id = (WORD)(uintptr_t)lpType;
+    for (size_t i = 0; i < g_extra_raw_count; ++i) {
+        const WynRawResource *rr = g_extra_raw[i];
+        if (match_res_type(rr, lpType) && match_res_key(rr->id, rr->name, lpName)) {
+            WynResObj *obj = calloc(1, sizeof(*obj));
+            if (!obj) return 0;
+            obj->raw = rr;
+            return wyn_handle_alloc(WYN_OBJ_RES, obj);
+        }
+    }
+    if (!g_resources) return 0;
     for (size_t i = 0; i < g_resources->raw_count; ++i) {
         const WynRawResource *rr = &g_resources->raw[i];
-        if (rr->type == type_id && match_res_key(rr->id, rr->name, lpName)) {
+        if (match_res_type(rr, lpType) && match_res_key(rr->id, rr->name, lpName)) {
             WynResObj *obj = calloc(1, sizeof(*obj));
             if (!obj) return 0;
             obj->raw = rr;
@@ -291,8 +440,12 @@ int GetPrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault
     } else if (fp) {
         fclose(fp);
     }
-    int n = snprintf(lpReturnedString, (size_t)nSize, "%s", def);
-    return (n < 0) ? 0 : (n >= nSize ? nSize - 1 : n);
+    /* lpDefault and lpReturnedString may alias (e.g. Win3.1 clock.c); copy safely. */
+    size_t dlen = strlen(def);
+    if (dlen >= (size_t)nSize) dlen = (size_t)nSize - 1;
+    memmove(lpReturnedString, def, dlen);
+    lpReturnedString[dlen] = '\0';
+    return (int)dlen;
 }
 
 UINT GetPrivateProfileInt(LPCSTR lpAppName, LPCSTR lpKeyName, INT nDefault, LPCSTR lpFileName) {
