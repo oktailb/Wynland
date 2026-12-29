@@ -554,18 +554,31 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 cairo_stroke(cr);
                 wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 1);
             }
-            int tw = (int)strlen(win->text) * 6;
-            wyn_draw_text_with_mnemonic(cr, win->text, x + (w - tw) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+            cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+            cairo_set_font_size(cr, 12.0);
+            char clean[128];
+            size_t cj = 0;
+            for (size_t ci = 0; win->text[ci] && cj + 1 < sizeof(clean); ++ci) {
+                if (win->text[ci] == '&' && win->text[ci + 1] != '&') continue;
+                clean[cj++] = win->text[ci];
+            }
+            clean[cj] = '\0';
+            cairo_text_extents_t te;
+            cairo_text_extents(cr, clean, &te);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + (w - (int)te.x_advance) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "static") == 0) {
         DWORD ss = win->style & 0x0FL;
         if (ss == SS_ICON) {
             if (g_dlg_icon) wyn_draw_icon_at(cr, g_dlg_icon, x, y);
+        } else if (!strchr(win->text, '\n') && strchr(win->text, '&') && !(win->style & SS_NOPREFIX)) {
+            wyn_draw_text_with_mnemonic(cr, win->text, x, y + (h - 14) / 2, RGB(0, 0, 0), 0);
         } else {
             int center = (ss == SS_CENTER);
             int bold = (win->ex_style == 1);
-            wyn_draw_multiline_text(cr, win->text, x, y + 1, w, h, RGB(0, 0, 0), 12, center, bold);
+            int fpx = (win->ex_style == 2) ? 12 : 11;
+            wyn_draw_multiline_text(cr, win->text, x, y, w, h, RGB(0, 0, 0), fpx, center, bold);
         }
     } else if (strcasecmp(cls, "edit") == 0) {
         cairo_save(cr);
@@ -580,7 +593,9 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             cairo_rectangle(cr, x + 1.5, y + 1.5, w - 3, h - 3);
             cairo_stroke(cr);
         }
-        wyn_draw_text_with_mnemonic(cr, win->text, x + 4, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+        cairo_rectangle(cr, x + 3, y + 2, w - 6, h - 4);
+        cairo_clip(cr);
+        wyn_draw_multiline_text(cr, win->text, x + 4, y + (h - 13) / 2, w - 8, h - 2, RGB(0, 0, 0), 11, 0, 0);
         cairo_restore(cr);
     }
 }
@@ -1518,11 +1533,11 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
     }
     if (!dr) return -1;
 
-    /* Win16 dialog units: 1 DLU_X ≈ 1.5 px, 1 DLU_Y ≈ 1.7 px (classic 8pt Helv). */
-    int dw = (dr->cx * 3) / 2 + 12;
-    int dh = (dr->cy * 17) / 10 + 12;
-    if (dw < 180) dw = 180;
-    if (dh < 90) dh = 90;
+    /* Win16 VGA dialog base units (baseX=9, baseY=16 -> ~2.25x X, 2.0x Y for DejaVu Sans 11px). */
+    int dw = (dr->cx * 9) / 4 + 16;
+    int dh = dr->cy * 2 + 12;
+    if (dw < 200) dw = 200;
+    if (dh < 96) dh = 96;
 
     WynWindow *dlg = calloc(1, sizeof(*dlg));
     dlg->wndclass = find_class("#32770");
@@ -1541,13 +1556,18 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
 
     for (size_t i = 0; i < dr->item_count; ++i) {
         const WynDialogItemDef *it = &dr->items[i];
-        int ix = (it->x * 3) / 2 + 6;
-        int iy = (it->y * 17) / 10 + 6;
-        int iw = (it->cx * 3) / 2;
-        int ih = (it->cy * 17) / 10;
+        int ix = (it->x * 9) / 4 + 6;
+        int iy = it->y * 2 + 6;
+        int iw = (it->cx * 9) / 4;
+        int ih = it->cy * 2;
+        if (ix + iw + 6 > dw) dw = ix + iw + 6;
+        if (iy + ih + 6 > dh) dh = iy + ih + 6;
         CreateWindow(it->class_name, it->text, it->style,
                      ix, iy, iw, ih, dlg->hwnd, (HMENU)(uintptr_t)it->id, hInstance, NULL);
     }
+    dlg->w = dw;
+    dlg->h = dh;
+    update_client_metrics(dlg);
     return run_modal_dialog(dlg);
 }
 
@@ -1647,8 +1667,10 @@ int wyn_show_about_dialog(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hI
     WynWindow *wt = wyn_get_window(hTitle);
     if (wt) wt->ex_style = 1; /* bold title */
 
-    CreateWindow("static", body, WS_CHILD | WS_VISIBLE | SS_LEFT,
-                 text_x, 38, dw - text_x - 18, th + 6, dlg->hwnd, (HMENU)101, g_hinst, NULL);
+    HWND hBody = CreateWindow("static", body, WS_CHILD | WS_VISIBLE | SS_LEFT,
+                              text_x, 38, dw - text_x - 18, th + 6, dlg->hwnd, (HMENU)101, g_hinst, NULL);
+    WynWindow *wb = wyn_get_window(hBody);
+    if (wb) wb->ex_style = 2; /* 12px About text */
     CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
                  dw - 88, dh - 36, 72, 24, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
     return run_modal_dialog(dlg);

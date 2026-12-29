@@ -1024,7 +1024,7 @@ void wyn_measure_multiline_text(const char *text, int max_w, int font_px, int *o
         cairo_text_extents(cr, lines[i], &te);
         if (te.x_advance > mw) mw = te.x_advance;
     }
-    int line_h = (int)ceil(fe.height) + 2;
+    int line_h = (int)ceil(fe.height);
     if (out_w) *out_w = (int)ceil(mw);
     if (out_h) *out_h = (n > 0 ? n : 1) * line_h;
     cairo_destroy(cr);
@@ -1033,12 +1033,15 @@ void wyn_measure_multiline_text(const char *text, int max_w, int font_px, int *o
 
 void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w, int h,
                              COLORREF color, int font_px, int center, int bold) {
-    (void)h;
     if (!cr || !text) return;
     cairo_save(cr);
+    if (w > 0 && h > 0) {
+        cairo_rectangle(cr, (double)x, (double)y, (double)w, (double)h);
+        cairo_clip(cr);
+    }
     cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
                            bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 12));
+    cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 11));
     cairo_font_extents_t fe;
     cairo_font_extents(cr, &fe);
     double r, g, b;
@@ -1046,7 +1049,7 @@ void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w,
     cairo_set_source_rgb(cr, r, g, b);
     char lines[32][256];
     int n = wrap_text_lines(cr, text, w, lines);
-    int line_h = (int)ceil(fe.height) + 2;
+    int line_h = (int)ceil(fe.height);
     for (int i = 0; i < n; ++i) {
         cairo_text_extents_t te;
         cairo_text_extents(cr, lines[i], &te);
