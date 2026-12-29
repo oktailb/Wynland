@@ -648,6 +648,148 @@ COLORREF GetPixel(HDC hdc, int X, int Y) {
     return argb_to_colorref(data[py * stride_px + px]);
 }
 
+static uint8_t rop2_byte(uint8_t d, uint8_t p, int rop2) {
+    switch (rop2) {
+        case R2_BLACK:       return 0x00;
+        case R2_NOTMERGEPEN: return (uint8_t)~(p | d);
+        case R2_MASKNOTPEN:  return (uint8_t)((~p) & d);
+        case R2_NOTCOPYPEN:  return (uint8_t)(~p);
+        case R2_MASKPENNOT:  return (uint8_t)(p & (~d));
+        case R2_NOT:         return (uint8_t)(~d);
+        case R2_XORPEN:      return (uint8_t)(p ^ d);
+        case R2_NOTMASKPEN:  return (uint8_t)~(p & d);
+        case R2_MASKPEN:     return (uint8_t)(p & d);
+        case R2_NOTXORPEN:   return (uint8_t)~(p ^ d);
+        case R2_NOP:         return d;
+        case R2_MERGENOTPEN: return (uint8_t)((~p) | d);
+        case R2_COPYPEN:     return p;
+        case R2_MERGEPENNOT: return (uint8_t)(p | (~d));
+        case R2_MERGEPEN:    return (uint8_t)(p | d);
+        case R2_WHITE:       return 0xFF;
+        default:             return p;
+    }
+}
+
+static void rop2_apply_mask_bbox(WynDCObj *dc, cairo_path_t *path,
+                                 int do_fill, int do_stroke,
+                                 double stroke_w, COLORREF color) {
+    if (!dc || !dc->surface || !path) return;
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    cairo_new_path(dc->cr);
+    cairo_append_path(dc->cr, path);
+    cairo_path_extents(dc->cr, &x1, &y1, &x2, &y2);
+    cairo_new_path(dc->cr);
+    cairo_user_to_device(dc->cr, &x1, &y1);
+    cairo_user_to_device(dc->cr, &x2, &y2);
+
+    int pad = do_stroke ? (int)ceil(stroke_w) + 2 : 1;
+    int bx0 = (int)floor(x1 < x2 ? x1 : x2) - pad;
+    int by0 = (int)floor(y1 < y2 ? y1 : y2) - pad;
+    int bx1 = (int)ceil(x1 > x2 ? x1 : x2) + pad;
+    int by1 = (int)ceil(y1 > y2 ? y1 : y2) + pad;
+
+    int sw = cairo_image_surface_get_width(dc->surface);
+    int sh = cairo_image_surface_get_height(dc->surface);
+    int cx0 = dc->hwnd ? dc->origin_x : 0;
+    int cy0 = dc->hwnd ? dc->origin_y : 0;
+    int cx1 = dc->hwnd ? (dc->origin_x + dc->width) : sw;
+    int cy1 = dc->hwnd ? (dc->origin_y + dc->height) : sh;
+    if (cx0 < 0) cx0 = 0;
+    if (cy0 < 0) cy0 = 0;
+    if (cx1 > sw) cx1 = sw;
+    if (cy1 > sh) cy1 = sh;
+    if (bx0 < cx0) bx0 = cx0;
+    if (by0 < cy0) by0 = cy0;
+    if (bx1 > cx1) bx1 = cx1;
+    if (by1 > cy1) by1 = cy1;
+    int bw = bx1 - bx0;
+    int bh = by1 - by0;
+    if (bw <= 0 || bh <= 0) return;
+
+    cairo_surface_t *mask = cairo_image_surface_create(CAIRO_FORMAT_A8, bw, bh);
+    cairo_t *mcr = cairo_create(mask);
+    cairo_set_antialias(mcr, CAIRO_ANTIALIAS_NONE);
+    cairo_matrix_t mat;
+    cairo_get_matrix(dc->cr, &mat);
+    mat.x0 -= (double)bx0;
+    mat.y0 -= (double)by0;
+    cairo_set_matrix(mcr, &mat);
+    cairo_set_source_rgba(mcr, 1, 1, 1, 1);
+    cairo_append_path(mcr, path);
+    if (do_fill && do_stroke) {
+        cairo_fill_preserve(mcr);
+        cairo_set_line_width(mcr, stroke_w);
+        cairo_stroke(mcr);
+    } else if (do_fill) {
+        cairo_fill(mcr);
+    } else if (do_stroke) {
+        cairo_set_line_width(mcr, stroke_w);
+        cairo_stroke(mcr);
+    }
+    cairo_destroy(mcr);
+    cairo_surface_flush(mask);
+    cairo_surface_flush(dc->surface);
+
+    const uint8_t *mdata = cairo_image_surface_get_data(mask);
+    int mstride = cairo_image_surface_get_stride(mask);
+    uint32_t *ddata = (uint32_t *)cairo_image_surface_get_data(dc->surface);
+    int dstride_px = cairo_image_surface_get_stride(dc->surface) / 4;
+    uint8_t pr = GetRValue(color);
+    uint8_t pg = GetGValue(color);
+    uint8_t pb = GetBValue(color);
+
+    for (int y = 0; y < bh; ++y) {
+        const uint8_t *mr = mdata + (size_t)y * (size_t)mstride;
+        uint32_t *dr = ddata + (size_t)(by0 + y) * (size_t)dstride_px + bx0;
+        for (int x = 0; x < bw; ++x) {
+            if (mr[x] < 128) continue;
+            uint32_t px = dr[x];
+            uint8_t r = rop2_byte((uint8_t)((px >> 16) & 0xFFU), pr, dc->rop2);
+            uint8_t g = rop2_byte((uint8_t)((px >> 8) & 0xFFU), pg, dc->rop2);
+            uint8_t b = rop2_byte((uint8_t)(px & 0xFFU), pb, dc->rop2);
+            dr[x] = 0xFF000000U | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+        }
+    }
+    cairo_surface_mark_dirty(dc->surface);
+    cairo_surface_destroy(mask);
+}
+
+static void paint_path_with_rop2(WynDCObj *dc, WynBrushObj *b, WynPenObj *p) {
+    int has_fill = (b && b->style == BS_SOLID);
+    int has_stroke = (p && p->style != PS_NULL);
+    if (!has_fill && !has_stroke) {
+        cairo_new_path(dc->cr);
+        return;
+    }
+    if (dc->rop2 != R2_COPYPEN) {
+        cairo_path_t *path = cairo_copy_path(dc->cr);
+        double sw = has_stroke ? (double)p->width : 1.0;
+        if (has_fill && has_stroke && b->color == p->color) {
+            /* Single mask avoids double-inverting overlapping border pixels. */
+            rop2_apply_mask_bbox(dc, path, 1, 1, sw, b->color);
+        } else {
+            if (has_fill) rop2_apply_mask_bbox(dc, path, 1, 0, sw, b->color);
+            if (has_stroke) rop2_apply_mask_bbox(dc, path, 0, 1, sw, p->color);
+        }
+        cairo_path_destroy(path);
+        return;
+    }
+    if (has_fill) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(b->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        if (has_stroke) cairo_fill_preserve(dc->cr);
+        else cairo_fill(dc->cr);
+    }
+    if (has_stroke) {
+        double r, g, bl;
+        wyn_colorref_to_rgb(p->color, &r, &g, &bl);
+        cairo_set_source_rgb(dc->cr, r, g, bl);
+        cairo_set_line_width(dc->cr, (double)p->width);
+        cairo_stroke(dc->cr);
+    }
+}
+
 int SetROP2(HDC hdc, int fnDrawMode) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return 0;
@@ -668,33 +810,32 @@ BOOL LineTo(HDC hdc, int XEnd, int YEnd) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return FALSE;
     WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
-    cairo_save(dc->cr);
-    if (dc->rop2 == R2_NOT) {
-        cairo_set_operator(dc->cr, CAIRO_OPERATOR_DIFFERENCE);
-        cairo_set_source_rgb(dc->cr, 1, 1, 1);
-        cairo_set_line_width(dc->cr, 1.0);
-    } else if (dc->rop2 == R2_WHITE) {
-        cairo_set_source_rgb(dc->cr, 1, 1, 1);
-        cairo_set_line_width(dc->cr, 1.0);
-    } else if (dc->rop2 == R2_BLACK) {
-        cairo_set_source_rgb(dc->cr, 0, 0, 0);
-        cairo_set_line_width(dc->cr, 1.0);
-    } else if (p && p->style != PS_NULL) {
+    if (!p || p->style == PS_NULL) {
+        if (dc->rop2 != R2_NOT && dc->rop2 != R2_WHITE && dc->rop2 != R2_BLACK) {
+            dc->cur_x = XEnd;
+            dc->cur_y = YEnd;
+            return TRUE;
+        }
+    }
+    /* Match Win16 LineTo: draws from (cur_x, cur_y) up to (but not including) endpoint. */
+    cairo_new_path(dc->cr);
+    cairo_move_to(dc->cr, (double)dc->cur_x + 0.5, (double)dc->cur_y + 0.5);
+    cairo_line_to(dc->cr, (double)XEnd + 0.5, (double)YEnd + 0.5);
+    if (dc->rop2 != R2_COPYPEN) {
+        cairo_path_t *path = cairo_copy_path(dc->cr);
+        double sw = (p && p->width > 0) ? (double)p->width : 1.0;
+        COLORREF col = p ? p->color : RGB(0, 0, 0);
+        rop2_apply_mask_bbox(dc, path, 0, 1, sw, col);
+        cairo_path_destroy(path);
+    } else {
+        cairo_save(dc->cr);
         double r, g, b;
         wyn_colorref_to_rgb(p->color, &r, &g, &b);
         cairo_set_source_rgb(dc->cr, r, g, b);
         cairo_set_line_width(dc->cr, (double)p->width);
-    } else {
+        cairo_stroke(dc->cr);
         cairo_restore(dc->cr);
-        dc->cur_x = XEnd;
-        dc->cur_y = YEnd;
-        return TRUE;
     }
-    /* Match Win16 LineTo: draws from (cur_x, cur_y) up to (but not including) endpoint. */
-    cairo_move_to(dc->cr, (double)dc->cur_x + 0.5, (double)dc->cur_y + 0.5);
-    cairo_line_to(dc->cr, (double)XEnd + 0.5, (double)YEnd + 0.5);
-    cairo_stroke(dc->cr);
-    cairo_restore(dc->cr);
     dc->cur_x = XEnd;
     dc->cur_y = YEnd;
     return TRUE;
@@ -705,7 +846,15 @@ BOOL Rectangle(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottom
     if (!dc) return FALSE;
     int w = nRightRect - nLeftRect;
     int h = nBottomRect - nTopRect;
+    if (w <= 0 || h <= 0) return TRUE;
     WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (dc->rop2 != R2_COPYPEN) {
+        cairo_new_path(dc->cr);
+        cairo_rectangle(dc->cr, nLeftRect + 0.5, nTopRect + 0.5, w - 1, h - 1);
+        paint_path_with_rop2(dc, b, p);
+        return TRUE;
+    }
     if (b && b->style == BS_SOLID) {
         double r, g, bl;
         wyn_colorref_to_rgb(b->color, &r, &g, &bl);
@@ -713,8 +862,7 @@ BOOL Rectangle(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottom
         cairo_rectangle(dc->cr, nLeftRect, nTopRect, w, h);
         cairo_fill(dc->cr);
     }
-    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
-    if (p && p->style != PS_NULL && w > 0 && h > 0) {
+    if (p && p->style != PS_NULL) {
         double r, g, bl;
         wyn_colorref_to_rgb(p->color, &r, &g, &bl);
         cairo_set_source_rgb(dc->cr, r, g, bl);
@@ -746,22 +894,8 @@ BOOL RoundRect(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottom
     cairo_close_path(dc->cr);
 
     WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
-    if (b && b->style == BS_SOLID) {
-        double rr, gg, bb;
-        wyn_colorref_to_rgb(b->color, &rr, &gg, &bb);
-        cairo_set_source_rgb(dc->cr, rr, gg, bb);
-        cairo_fill_preserve(dc->cr);
-    }
     WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
-    if (p && p->style != PS_NULL) {
-        double rr, gg, bb;
-        wyn_colorref_to_rgb(p->color, &rr, &gg, &bb);
-        cairo_set_source_rgb(dc->cr, rr, gg, bb);
-        cairo_set_line_width(dc->cr, (double)p->width);
-        cairo_stroke(dc->cr);
-    } else {
-        cairo_new_path(dc->cr);
-    }
+    paint_path_with_rop2(dc, b, p);
     return TRUE;
 }
 
@@ -779,22 +913,8 @@ BOOL Ellipse(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int nBottomRe
     cairo_arc(dc->cr, 0, 0, 1.0, 0, 2.0 * M_PI);
     cairo_restore(dc->cr);
     WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
-    if (b && b->style == BS_SOLID) {
-        double r, g, bl;
-        wyn_colorref_to_rgb(b->color, &r, &g, &bl);
-        cairo_set_source_rgb(dc->cr, r, g, bl);
-        cairo_fill_preserve(dc->cr);
-    }
     WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
-    if (p && p->style != PS_NULL) {
-        double r, g, bl;
-        wyn_colorref_to_rgb(p->color, &r, &g, &bl);
-        cairo_set_source_rgb(dc->cr, r, g, bl);
-        cairo_set_line_width(dc->cr, (double)p->width);
-        cairo_stroke(dc->cr);
-    } else {
-        cairo_new_path(dc->cr);
-    }
+    paint_path_with_rop2(dc, b, p);
     return TRUE;
 }
 
