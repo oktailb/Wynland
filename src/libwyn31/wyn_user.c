@@ -827,10 +827,30 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_rectangle(cr, x + 1, y + 1, w - 2, h - 2);
         cairo_clip(cr);
         int row_h = 16;
+        int owner_draw = (win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) != 0;
         for (int i = win->lb_top; i < win->lb_count; ++i) {
             int ry = y + 2 + (i - win->lb_top) * row_h;
             if (ry >= y + h - 1) break;
             int sel = (i == win->lb_sel);
+            if (owner_draw && win->parent) {
+                HDC hdc_lb = wyn_gdi_create_window_dc(win, 1);
+                if (hdc_lb) {
+                    DRAWITEMSTRUCT dis;
+                    memset(&dis, 0, sizeof(dis));
+                    dis.CtlType = 2; /* ODT_LISTBOX */
+                    dis.CtlID = (UINT)win->ctrl_id;
+                    dis.itemID = (UINT)i;
+                    dis.itemAction = ODA_DRAWENTIRE;
+                    dis.itemState = sel ? ODS_SELECTED : 0;
+                    dis.hwndItem = win->hwnd;
+                    dis.hDC = hdc_lb;
+                    SetRect(&dis.rcItem, 0, (i - win->lb_top) * row_h, w - 2, (i - win->lb_top + 1) * row_h);
+                    dis.itemData = win->lb_items[i].data;
+                    SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
+                    DeleteDC(hdc_lb);
+                }
+                continue;
+            }
             if (sel) {
                 cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
                 cairo_rectangle(cr, x + 1, ry, w - 2, row_h);
@@ -871,7 +891,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 wyn_draw_multiline_text(cr, mc->text, mx + 6, my + 4, mw - 12, 14,
                                         RGB(255, 255, 255), 11, 1, 1);
             }
-            /* Repaint MDI child client directly onto the composite surface. */
+            /* Repaint MDI child client and recurse into its child panes. */
             if (g_top_window && g_top_window->fb) {
                 cairo_surface_t *old_fb = g_top_window->fb;
                 g_top_window->fb = cairo_get_target(cr);
@@ -880,10 +900,21 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 mc->client_w = mw - 4;
                 mc->client_h = mh - 23;
                 SendMessage(mc->hwnd, WM_PAINT, 0, 0);
+                for (WynWindow *ch = mc->first_child; ch; ch = ch->next_sibling) {
+                    if (ch->visible) draw_builtin_control(cr, ch, mx + mc->client_x, my + mc->client_y);
+                }
                 g_top_window->fb = old_fb;
             }
         }
         cairo_restore(cr);
+    } else if (win->wndclass && win->wndclass->proc) {
+        /* Custom nested child window (e.g. winfile drives/tree/dir panes). */
+        if (g_top_window && g_top_window->fb) {
+            SendMessage(win->hwnd, WM_PAINT, 0, 0);
+        }
+        for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
+            if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
+        }
     }
 }
 
@@ -1187,7 +1218,9 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return win->lb_sel >= 0 ? win->lb_sel : LB_ERR;
         }
         if (msg == LB_ADDSTRING || msg == LB_INSERTSTRING) {
-            const char *s = lp ? (const char *)(uintptr_t)lp : "";
+            int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+                             !(win->style & LBS_HASSTRINGS));
+            const char *s = (!owner_raw && lp) ? (const char *)(uintptr_t)lp : "";
             if (win->lb_count >= win->lb_cap) {
                 int ncap = win->lb_cap ? win->lb_cap * 2 : 32;
                 WynListBoxItem *ni = realloc(win->lb_items, (size_t)ncap * sizeof(*ni));
@@ -1202,7 +1235,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         (size_t)(win->lb_count - pos) * sizeof(*win->lb_items));
             }
             win->lb_items[pos].text = strdup(s);
-            win->lb_items[pos].data = 0;
+            win->lb_items[pos].data = owner_raw ? (DWORD)lp : 0;
             win->lb_count++;
             return pos;
         }
@@ -1217,17 +1250,61 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return win->lb_count;
         }
         if (msg == LB_GETTEXT) {
+            int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+                             !(win->style & LBS_HASSTRINGS));
             int idx = (int)wp;
             char *dst = (char *)(uintptr_t)lp;
             if (idx < 0 || idx >= win->lb_count || !dst) return LB_ERR;
+            if (owner_raw) {
+                memcpy(dst, &win->lb_items[idx].data, sizeof(DWORD));
+                return (LRESULT)sizeof(DWORD);
+            }
             strcpy(dst, win->lb_items[idx].text);
             return (LRESULT)strlen(dst);
         }
         if (msg == LB_GETTEXTLEN) {
+            int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+                             !(win->style & LBS_HASSTRINGS));
             int idx = (int)wp;
             if (idx < 0 || idx >= win->lb_count) return LB_ERR;
-            return (LRESULT)strlen(win->lb_items[idx].text);
+            return owner_raw ? (LRESULT)sizeof(DWORD) : (LRESULT)strlen(win->lb_items[idx].text);
         }
+        if (msg == LB_GETITEMRECT) {
+            int idx = (int)wp;
+            LPRECT prc = (LPRECT)(uintptr_t)lp;
+            if (idx < 0 || idx >= win->lb_count || !prc) return LB_ERR;
+            prc->left = 0;
+            prc->top = (idx - win->lb_top) * 16;
+            prc->right = win->w;
+            prc->bottom = prc->top + 16;
+            return 1;
+        }
+        if (msg == LB_GETSELCOUNT) return (win->lb_sel >= 0) ? 1 : 0;
+        if (msg == LB_SELECTSTRING) {
+            int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+                             !(win->style & LBS_HASSTRINGS));
+            if (owner_raw) {
+                for (int i = 0; i < win->lb_count; ++i) {
+                    if (win->lb_items[i].data == (DWORD)lp) {
+                        win->lb_sel = i;
+                        return i;
+                    }
+                }
+                return LB_ERR;
+            }
+            const char *needle = lp ? (const char *)(uintptr_t)lp : "";
+            size_t nl = strlen(needle);
+            for (int i = 0; i < win->lb_count; ++i) {
+                if (strncasecmp(win->lb_items[i].text, needle, nl) == 0) {
+                    win->lb_sel = i;
+                    return i;
+                }
+            }
+            return LB_ERR;
+        }
+        if (msg == LB_GETTOPINDEX) return win->lb_top;
+        if (msg == LB_SETTOPINDEX) { win->lb_top = (int)wp; return 0; }
+        if (msg == LB_SETITEMHEIGHT || msg == LB_SETHORIZONTALEXTENT) return 0;
         if (msg == LB_SETITEMDATA) {
             int idx = (int)wp;
             if (idx < 0 || idx >= win->lb_count) return LB_ERR;
@@ -1493,16 +1570,21 @@ BOOL UpdateWindow(HWND hWnd) {
 BOOL MoveWindow(HWND hWnd, int x, int y, int nWidth, int nHeight, BOOL bRepaint) {
     WynWindow *win = wyn_get_window(hWnd);
     if (!win) return FALSE;
+    int nw = nWidth > 0 ? nWidth : 1;
+    int nh = nHeight > 0 ? nHeight : 1;
+    int resized = (nw != win->w || nh != win->h);
     win->x = x;
     win->y = y;
-    win->w = nWidth > 0 ? nWidth : 1;
-    win->h = nHeight > 0 ? nHeight : 1;
+    win->w = nw;
+    win->h = nh;
     update_client_metrics(win);
     if (win->is_top_level) {
         ensure_top_fb(win);
         wyn_be_resize_window(win->w, win->h);
         SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
         if (bRepaint) win->needs_paint = 1;
+    } else if (resized && win->wndclass && win->wndclass->proc) {
+        SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
     }
     return TRUE;
 }
@@ -1554,7 +1636,7 @@ LONG GetWindowLong(HWND hWnd, int nIndex) {
     if (nIndex == GWL_STYLE) return (LONG)w->style;
     if (nIndex == GWL_EXSTYLE) return (LONG)w->ex_style;
     if (nIndex == GWL_WNDPROC) return (LONG)(uintptr_t)(w->wndclass ? w->wndclass->proc : NULL);
-    if (nIndex >= 0 && nIndex < 64) return w->extra[nIndex / 4];
+    if (nIndex >= 0 && nIndex < 32) return w->extra[nIndex / 2];
     return 0;
 }
 
@@ -1563,7 +1645,7 @@ LONG SetWindowLong(HWND hWnd, int nIndex, LONG dwNewLong) {
     if (!w) return 0;
     if (nIndex == GWL_STYLE) { LONG old = (LONG)w->style; w->style = (DWORD)dwNewLong; return old; }
     if (nIndex == GWL_EXSTYLE) { LONG old = (LONG)w->ex_style; w->ex_style = (DWORD)dwNewLong; return old; }
-    if (nIndex >= 0 && nIndex < 64) { LONG old = w->extra[nIndex / 4]; w->extra[nIndex / 4] = dwNewLong; return old; }
+    if (nIndex >= 0 && nIndex < 32) { LONG old = w->extra[nIndex / 2]; w->extra[nIndex / 2] = dwNewLong; return old; }
     return 0;
 }
 
@@ -1573,7 +1655,7 @@ WORD GetWindowWord(HWND hWnd, int nIndex) {
     if (nIndex == GWW_ID) return (WORD)w->ctrl_id;
     if (nIndex == GWW_HINSTANCE) return (WORD)w->hinst;
     if (nIndex == GWW_HWNDPARENT) return (WORD)w->parent;
-    if (nIndex >= 0 && nIndex < 64) return (WORD)w->extra[nIndex / 4];
+    if (nIndex >= 0 && nIndex < 32) return (WORD)w->extra[nIndex / 2];
     return 0;
 }
 
@@ -1581,7 +1663,7 @@ WORD SetWindowWord(HWND hWnd, int nIndex, WORD wNewWord) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
     if (nIndex == GWW_ID) { WORD old = (WORD)w->ctrl_id; w->ctrl_id = wNewWord; return old; }
-    if (nIndex >= 0 && nIndex < 64) { WORD old = (WORD)w->extra[nIndex / 4]; w->extra[nIndex / 4] = wNewWord; return old; }
+    if (nIndex >= 0 && nIndex < 32) { WORD old = (WORD)w->extra[nIndex / 2]; w->extra[nIndex / 2] = wNewWord; return old; }
     return 0;
 }
 

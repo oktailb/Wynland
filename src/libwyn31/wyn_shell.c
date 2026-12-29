@@ -45,6 +45,12 @@ ATOM GlobalDeleteAtom(ATOM nAtom) {
     return 0;
 }
 
+UINT GlobalGetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize) {
+    int idx = (int)nAtom - 0xC000;
+    if (!lpBuffer || nSize <= 0 || idx < 0 || idx >= 64 || !g_atom_used[idx]) return 0;
+    return (UINT)snprintf(lpBuffer, (size_t)nSize, "%s", g_atoms[idx]);
+}
+
 /* ---- Shell execution (real fork/exec inheriting WAYLAND_DISPLAY / DISPLAY) ---- */
 static void launch_command_line(const char *cmd) {
     if (!cmd || !cmd[0]) return;
@@ -119,7 +125,7 @@ UINT GetSystemDirectory(LPSTR lpBuffer, UINT uSize) {
     return GetWindowsDirectory(lpBuffer, uSize);
 }
 
-UINT GetDriveType(int nDrive) { (void)nDrive; return DRIVE_FIXED; }
+UINT GetDriveType(int nDrive) { return (nDrive == 2) ? DRIVE_FIXED : 0; }
 DWORD GetFreeSpace(UINT wFlags) { (void)wFlags; return 64U * 1024U * 1024U; }
 int GetNumTasks(void) { return 1; }
 UINT SetErrorMode(UINT uMode) { (void)uMode; return 0; }
