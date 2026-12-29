@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Wynland
+Comment=Windows 3.1 inspired native Wayland compositor and desktop
+Exec=wynland
+Type=Application
+DesktopNames=Wynland
