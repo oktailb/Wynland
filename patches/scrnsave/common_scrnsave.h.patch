@@ -1,0 +1,17 @@
+--- common/scrnsave.h
++++ common/scrnsave.h
+@@ -23,8 +23,12 @@
+ 
+ #ifndef _INC_WINDOWS    /* If not included with 3.1 headers... */
+ #define LPCSTR      LPSTR
+-#define WINAPI      FAR PASCAL
+-#define CALLBACK    FAR PASCAL
++#ifndef WINAPI
++#define WINAPI
++#endif
++#ifndef CALLBACK
++#define CALLBACK
++#endif
+ #define UINT        WORD
+ #define LPARAM      LONG
+ #define WPARAM      WORD

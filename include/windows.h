@@ -105,6 +105,7 @@ typedef DWORD     COLORREF;
 
 typedef long      (*WNDPROC)(HWND, unsigned int, WORD, LPARAM);
 typedef BOOL      (*DLGPROC)(HWND, unsigned int, WORD, LPARAM);
+typedef long      (*HOOKPROC)(int, WPARAM, LPARAM);
 typedef long      (*FARPROC)(void);
 typedef void      (*TIMERPROC)(HWND, unsigned int, UINT, DWORD);
 
@@ -125,6 +126,7 @@ typedef struct tagWYNPOINTS { short x; short y; } _WYN_POINTS;
 #define GetGValue(rgb)      ((BYTE)(((WORD)(rgb)) >> 8))
 #define GetBValue(rgb)      ((BYTE)((rgb) >> 16))
 #define MAKEINTRESOURCE(i)  ((LPSTR)((uintptr_t)(WORD)(i)))
+#define MAKEINTATOM(i)      ((LPSTR)((uintptr_t)(WORD)(i)))
 #define IS_INTRESOURCE(p)   (((uintptr_t)(p) >> 16) == 0)
 
 #define DECLARE_HANDLE(name) typedef HANDLE name
@@ -688,6 +690,14 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_MBUTTONUP       0x0208
 #define WM_MBUTTONDBLCLK   0x0209
 #define WM_MOUSELAST       0x0209
+#define WS_EX_TOPMOST      0x00000008L
+#define SC_SCREENSAVE      0xF140
+#define SC_HOTKEY          0xF150
+#define OUT_TT_PRECIS      4
+#define CLIP_TT_ALWAYS     32
+#define LF_FACESIZE        32
+#define TT_ENABLED         0x0002
+#define WM_SETCURSOR       0x0020
 #define WM_MDICREATE       0x0220
 #define WM_MDIDESTROY      0x0221
 #define WM_MDIACTIVATE     0x0222
@@ -1519,6 +1529,14 @@ typedef struct tagDELETEITEMSTRUCT {
     HWND  hwndItem;
     DWORD itemData;
 } DELETEITEMSTRUCT, *LPDELETEITEMSTRUCT;
+
+typedef struct tagRASTERIZER_STATUS {
+    short nSize;
+    short wFlags;
+    short nLanguageID;
+} RASTERIZER_STATUS, *LPRASTERIZER_STATUS;
+
+BOOL    GetRasterizerCaps(LPRASTERIZER_STATUS lprs, int cb);
 
 /* ---- Win16 File I/O API ---- */
 HFILE   OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle);

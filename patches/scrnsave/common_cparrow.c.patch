@@ -1,0 +1,14 @@
+--- common/cparrow.c
++++ common/cparrow.c
+@@ -47,9 +47,9 @@
+   WORD retval;
+ 
+   pt = GetMessagePos();
+-  if (PtInRect((LPRECT)&rUp, MAKEPOINT(pt)))
++  if (PtInRect((LPRECT)&rUp, (POINT){MAKEPOINT(pt).x,MAKEPOINT(pt).y}))
+       retval = SB_LINEUP;
+-  else if (PtInRect((LPRECT)&rDown, MAKEPOINT(pt)))
++  else if (PtInRect((LPRECT)&rDown, (POINT){MAKEPOINT(pt).x,MAKEPOINT(pt).y}))
+       retval = SB_LINEDOWN;
+   else
+       retval = -1;      /* -1, because SB_LINEUP == 0 */

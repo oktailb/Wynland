@@ -1365,5 +1365,53 @@ LONG TabbedTextOut(HDC hdc, int X, int Y, LPCSTR lpString, int nCount,
     return (LONG)GetTextExtent(hdc, lpString, nCount);
 }
 
+BOOL GetRasterizerCaps(LPRASTERIZER_STATUS lprs, int cb) {
+    if (!lprs || cb < (int)sizeof(RASTERIZER_STATUS)) return FALSE;
+    lprs->nSize = sizeof(RASTERIZER_STATUS);
+    lprs->wFlags = TT_ENABLED;
+    lprs->nLanguageID = 0x0409;
+    return TRUE;
+}
+
+HDC CreateIC(LPCSTR lpszDriver, LPCSTR lpszDevice, LPCSTR lpszOutput, const void *lpInitData) {
+    return CreateDC(lpszDriver, lpszDevice, lpszOutput, lpInitData);
+}
+
+HFONT CreateFont(int h, int w, int esc, int orient, int weight, BYTE italic, BYTE under,
+                 BYTE strike, BYTE charset, BYTE outp, BYTE clip, BYTE qual, BYTE pitch, LPCSTR face) {
+    (void)w; (void)esc; (void)orient; (void)under; (void)strike; (void)charset;
+    (void)outp; (void)clip; (void)qual; (void)pitch;
+    LOGFONT lf;
+    memset(&lf, 0, sizeof(lf));
+    lf.lfHeight = h;
+    lf.lfWeight = weight;
+    lf.lfItalic = italic;
+    if (face) snprintf(lf.lfFaceName, sizeof(lf.lfFaceName), "%s", face);
+    return CreateFontIndirect(&lf);
+}
+
+int GetTextFace(HDC hdc, int nCount, LPSTR lpFaceName) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpFaceName || nCount <= 0) return 0;
+    WynFontObj *f = wyn_handle_get(dc->selected_font, WYN_OBJ_FONT);
+    int n = snprintf(lpFaceName, (size_t)nCount, "%s", f ? f->family : "DejaVu Sans");
+    return (n < 0) ? 0 : (n >= nCount ? nCount - 1 : n);
+}
+
+BOOL Polygon(HDC hdc, const POINT *lpPoints, int nCount) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpPoints || nCount < 2) return FALSE;
+    cairo_new_path(dc->cr);
+    cairo_move_to(dc->cr, (double)lpPoints[0].x + 0.5, (double)lpPoints[0].y + 0.5);
+    for (int i = 1; i < nCount; ++i) {
+        cairo_line_to(dc->cr, (double)lpPoints[i].x + 0.5, (double)lpPoints[i].y + 0.5);
+    }
+    cairo_close_path(dc->cr);
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    paint_path_with_rop2(dc, b, p);
+    return TRUE;
+}
+
 /* Keep unused static helper silence-free until needed. */
 static inline uint32_t _wyn_unused_colorref_to_argb(COLORREF c) { return colorref_to_argb(c); }

@@ -290,6 +290,12 @@ int GetKeyNameText(LONG lParam, LPSTR lpString, int nSize) {
 UINT MapVirtualKey(UINT uCode, UINT uMapType) { (void)uMapType; return uCode; }
 HWND SetSysModalWindow(HWND hWnd) { (void)hWnd; return 0; }
 FARPROC SetWindowsHook(int nFilterType, FARPROC lpfnFilterProc) { (void)nFilterType; (void)lpfnFilterProc; return NULL; }
+BOOL UnhookWindowsHook(int nCode, FARPROC lpfnFilterProc) { (void)nCode; (void)lpfnFilterProc; return TRUE; }
+void GetCursorPos(LPPOINT lpPoint) {
+    if (lpPoint) { lpPoint->x = 0; lpPoint->y = 0; }
+}
+void SetCursorPos(int X, int Y) { (void)X; (void)Y; }
+DWORD GetMessagePos(void) { return 0; }
 DWORD DefHookProc(int nCode, WPARAM wParam, LPARAM lParam, FARPROC *lpfnNextHook) {
     (void)nCode; (void)wParam; (void)lParam; (void)lpfnNextHook;
     return 0;

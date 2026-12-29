@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -361,6 +361,68 @@ $(PROGMAN_BIN): $(PROGMAN_OBJS) $(PROGMAN_STUB_O) $(PROGMAN_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 progman: $(PROGMAN_BIN)
+
+# --- Win3.1 Screen Savers (Starfield & Flying Windows from build/extracted/) ---
+SS_WORK_DIR := $(WORK_DIR)/scrnsave
+SS_COMMON_SRC := $(EXTRACTED_DIR)/win31/core/shell/scrnsave/common
+SS_CTRL_INC := $(WORK_DIR)/control
+
+$(SS_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/scrnsave/*.patch)
+	@rm -rf $(SS_WORK_DIR)
+	@mkdir -p $(SS_WORK_DIR)/common $(SS_WORK_DIR)/stars $(SS_WORK_DIR)/flywin $(SS_CTRL_INC)
+	@cp -r $(SS_COMMON_SRC)/* $(SS_WORK_DIR)/common/
+	@cp $(SS_COMMON_SRC)/messages/usa/* $(SS_WORK_DIR)/common/
+	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/stars/* $(SS_WORK_DIR)/stars/
+	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/flywin/* $(SS_WORK_DIR)/flywin/
+	@cp $(EXTRACTED_DIR)/win31/core/shell/control/cphelp.h $(SS_CTRL_INC)/
+	@for p in patches/scrnsave/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(SS_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(GEN_DIR)/stars_res.c: $(SS_WORK_DIR)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SS_WORK_DIR)/stars/messages/usa/stars.rc \
+		-I include -I $(SS_WORK_DIR)/stars -I $(SS_WORK_DIR)/stars/messages/usa \
+		-I $(SS_WORK_DIR)/common -I $(EXTRACTED_DIR)/win31/core/inc -A $(SS_WORK_DIR)/stars -o $@
+
+$(GEN_DIR)/flywin_res.c: $(SS_WORK_DIR)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SS_WORK_DIR)/flywin/messages/usa/flywin.rc \
+		-I include -I $(SS_WORK_DIR)/flywin -I $(SS_WORK_DIR)/flywin/messages/usa \
+		-I $(SS_WORK_DIR)/common -I $(EXTRACTED_DIR)/win31/core/inc -A $(SS_WORK_DIR)/flywin -o $@
+
+SS_CFLAGS := $(WIN16_CFLAGS) -I$(SS_WORK_DIR)/common -I$(EXTRACTED_DIR)/win31/core/inc
+
+$(OBJ_DIR)/ss_common_%.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(SS_CFLAGS) -c $(SS_WORK_DIR)/common/$*.c -o $@
+
+$(OBJ_DIR)/ss_stars.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(SS_CFLAGS) -I$(SS_WORK_DIR)/stars -I$(SS_WORK_DIR)/stars/messages/usa -c $(SS_WORK_DIR)/stars/stars.c -o $@
+
+$(OBJ_DIR)/ss_flywin.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(SS_CFLAGS) -I$(SS_WORK_DIR)/flywin -I$(SS_WORK_DIR)/flywin/messages/usa -c $(SS_WORK_DIR)/flywin/flywin.c -o $@
+
+$(OBJ_DIR)/ss_%_res.o: $(GEN_DIR)/%_res.c
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(BIN_DIR)/ssstars: $(OBJ_DIR)/ss_stars.o $(OBJ_DIR)/ss_common_skeleton.o $(OBJ_DIR)/ss_common_password.o $(OBJ_DIR)/ss_common_cparrow.o $(OBJ_DIR)/ss_stars_res.o $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+$(BIN_DIR)/ssflywin: $(OBJ_DIR)/ss_flywin.o $(OBJ_DIR)/ss_common_skeleton.o $(OBJ_DIR)/ss_common_password.o $(OBJ_DIR)/ss_common_cparrow.o $(OBJ_DIR)/ss_flywin_res.o $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+ssstars: $(BIN_DIR)/ssstars
+ssflywin: $(BIN_DIR)/ssflywin
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

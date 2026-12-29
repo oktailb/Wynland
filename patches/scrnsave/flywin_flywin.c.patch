@@ -1,0 +1,20 @@
+--- flywin/flywin.c
++++ flywin/flywin.c
+@@ -47,7 +47,7 @@
+ char szHelpFile[MAXFILELEN];
+ char szNoHelpMemory[BUFFLEN];
+ UINT MyHelpMessage;
+-FARPROC fpMessageFilter;
++HOOKPROC fpMessageFilter;
+ 
+ 
+ 
+@@ -411,7 +411,7 @@
+ 
+ BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
+ HWND        hDlg;                       
+-unsigned    message;                    
++UINT        message;                    
+ WORD        wParam;                     
+ LONG        lParam;                     
+ {

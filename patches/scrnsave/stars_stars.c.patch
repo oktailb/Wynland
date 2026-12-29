@@ -1,0 +1,20 @@
+--- stars/stars.c
++++ stars/stars.c
+@@ -36,7 +36,7 @@
+ char szHelpFile[MAXFILELEN];
+ char szNoHelpMemory[BUFFLEN];
+ UINT MyHelpMessage;
+-FARPROC fpMessageFilter;
++HOOKPROC fpMessageFilter;
+ 
+ void PASCAL srand(DWORD);
+ WORD PASCAL rand(void);
+@@ -198,7 +198,7 @@
+ 
+ BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
+ HWND        hDlg;                       
+-unsigned    message;                    
++UINT        message;                    
+ WORD        wParam;                     
+ LONG        lParam;                     
+ {
