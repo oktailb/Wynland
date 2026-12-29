@@ -40,7 +40,7 @@ typedef struct WynBackendEvent {
 int  wyn_be_init(void);
 void wyn_be_shutdown(void);
 
-int  wyn_be_create_window(const char *title, int width, int height);
+int  wyn_be_create_window(const char *title, int width, int height, int resizable);
 void wyn_be_destroy_window(void);
 void wyn_be_set_title(const char *title);
 void wyn_be_resize_window(int width, int height);

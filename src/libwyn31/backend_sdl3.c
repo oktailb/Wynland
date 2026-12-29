@@ -38,9 +38,10 @@ void wyn_be_shutdown(void) {
     SDL_Quit();
 }
 
-int wyn_be_create_window(const char *title, int width, int height) {
+int wyn_be_create_window(const char *title, int width, int height, int resizable) {
     if (g_window) wyn_be_destroy_window();
-    g_window = SDL_CreateWindow(title ? title : "Wynland", width, height, 0);
+    SDL_WindowFlags flags = resizable ? SDL_WINDOW_RESIZABLE : 0;
+    g_window = SDL_CreateWindow(title ? title : "Wynland", width, height, flags);
     if (!g_window) {
         fprintf(stderr, "[sdl3] SDL_CreateWindow failed: %s\n", SDL_GetError());
         return -1;
@@ -236,6 +237,12 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
         case SDL_EVENT_WINDOW_EXPOSED:
             out->type = WYN_BE_EXPOSE;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            return 1;
+        case SDL_EVENT_WINDOW_RESIZED:
+            out->type = WYN_BE_RESIZE;
+            out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->width = sev->window.data1;
+            out->height = sev->window.data2;
             return 1;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             out->type = WYN_BE_FOCUS_IN;

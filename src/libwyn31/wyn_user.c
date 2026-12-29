@@ -1084,7 +1084,7 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
         update_client_metrics(win);
         ensure_top_fb(win);
         g_top_window = win;
-        wyn_be_create_window(win->text, win->w, win->h);
+        wyn_be_create_window(win->text, win->w, win->h, (dwStyle & WS_THICKFRAME) != 0);
         if (wc->hicon) {
             WynIconObj *ic = wyn_handle_get(wc->hicon, WYN_OBJ_ICON);
             if (ic && ic->surface) {
@@ -1315,7 +1315,18 @@ BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return FALSE;
     snprintf(w->text, sizeof(w->text), "%s", lpString ? lpString : "");
-    if (w->is_top_level) wyn_be_set_title(w->text);
+    if (w->is_top_level) {
+        wyn_be_set_title(w->text);
+    } else if (w->visible && w->parent) {
+        WynWindow *top = wyn_get_window(w->parent);
+        while (top && !top->is_top_level && !top->is_dialog && top->parent) {
+            top = wyn_get_window(top->parent);
+        }
+        if (top && top->visible && top->fb) {
+            if (top->is_dialog) render_dialog_window(top);
+            else wyn_present_top_window(top);
+        }
+    }
     return TRUE;
 }
 
@@ -1479,6 +1490,19 @@ static void translate_backend_event(const WynBackendEvent *ev) {
     }
     if (ev->type == WYN_BE_EXPOSE) {
         top->needs_paint = 1;
+        return;
+    }
+    if (ev->type == WYN_BE_RESIZE && !ev->is_dialog) {
+        int nw = ev->width > 0 ? ev->width : 1;
+        int nh = ev->height > 0 ? ev->height : 1;
+        if (nw != top->w || nh != top->h) {
+            top->w = nw;
+            top->h = nh;
+            update_client_metrics(top);
+            ensure_top_fb(top);
+            SendMessage(top->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(top->client_w, top->client_h));
+            if (top->visible) paint_top_window(top);
+        }
         return;
     }
     if (ev->type == WYN_BE_FOCUS_IN) {
