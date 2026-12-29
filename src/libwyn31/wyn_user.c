@@ -744,21 +744,77 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             wyn_draw_multiline_text(cr, win->text, x, y, w, h, RGB(0, 0, 0), fpx, center, bold);
         }
     } else if (strcasecmp(cls, "edit") == 0) {
+        int multi = (win->style & ES_MULTILINE) != 0;
+        int has_border = (win->style & WS_BORDER) != 0 || !multi;
         cairo_save(cr);
         cairo_set_source_rgb(cr, 1, 1, 1);
         cairo_rectangle(cr, x, y, w, h);
         cairo_fill(cr);
-        cairo_set_source_rgb(cr, 0, 0, 0);
-        cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
-        cairo_stroke(cr);
-        if (g_focus_hwnd == win->hwnd) {
-            cairo_set_source_rgb(cr, 0, 0, 0.5);
-            cairo_rectangle(cr, x + 1.5, y + 1.5, w - 3, h - 3);
+        if (has_border) {
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
             cairo_stroke(cr);
+            if (g_focus_hwnd == win->hwnd) {
+                cairo_set_source_rgb(cr, 0, 0, 0.5);
+                cairo_rectangle(cr, x + 1.5, y + 1.5, w - 3, h - 3);
+                cairo_stroke(cr);
+            }
         }
-        cairo_rectangle(cr, x + 3, y + 2, w - 6, h - 4);
+        cairo_rectangle(cr, x + 2, y + 2, w - 4, h - 4);
         cairo_clip(cr);
-        wyn_draw_multiline_text(cr, win->text, x + 4, y + (h - 13) / 2, w - 8, h - 2, RGB(0, 0, 0), 11, 0, 0);
+        if (multi) {
+            const char *txt = win->edit_buf ? win->edit_buf : win->text;
+            size_t len = win->edit_buf ? win->edit_len : strlen(win->text);
+            size_t caret = win->edit_caret <= len ? win->edit_caret : len;
+            cairo_select_font_face(cr, "DejaVu Sans Mono", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+            cairo_set_font_size(cr, 13.0);
+            cairo_font_extents_t fe;
+            cairo_font_extents(cr, &fe);
+            double line_h = fe.height > 15.0 ? fe.height : 15.0;
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            size_t pos = 0;
+            int row = 0;
+            int caret_x = x + 4, caret_y = y + 3;
+            int caret_drawn = 0;
+            while (pos <= len) {
+                size_t lstart = pos;
+                while (pos < len && txt[pos] != '\n') pos++;
+                size_t lend = pos;
+                if (lend > lstart && txt[lend - 1] == '\r') lend--;
+                char line[1024];
+                size_t clen = lend - lstart;
+                if (clen >= sizeof(line)) clen = sizeof(line) - 1;
+                memcpy(line, txt + lstart, clen);
+                line[clen] = '\0';
+                double ly = (double)(y + 3) + (double)row * line_h;
+                if (ly > (double)(y + h)) break;
+                cairo_move_to(cr, (double)(x + 4), ly + fe.ascent);
+                cairo_show_text(cr, line);
+                if (!caret_drawn && caret >= lstart && caret <= pos) {
+                    char pre[1024];
+                    size_t plen = caret - lstart;
+                    if (plen > clen) plen = clen;
+                    memcpy(pre, line, plen);
+                    pre[plen] = '\0';
+                    cairo_text_extents_t te;
+                    cairo_text_extents(cr, pre, &te);
+                    caret_x = x + 4 + (int)te.x_advance;
+                    caret_y = (int)ly;
+                    caret_drawn = 1;
+                }
+                row++;
+                if (pos >= len) break;
+                pos++;
+            }
+            if (g_focus_hwnd == win->hwnd) {
+                cairo_set_line_width(cr, 1.0);
+                cairo_move_to(cr, (double)caret_x + 0.5, (double)caret_y);
+                cairo_line_to(cr, (double)caret_x + 0.5, (double)caret_y + line_h);
+                cairo_stroke(cr);
+            }
+        } else {
+            wyn_draw_multiline_text(cr, win->text, x + 4, y + (h - 13) / 2, w - 8, h - 2, RGB(0, 0, 0), 11, 0, 0);
+        }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "listbox") == 0) {
         cairo_save(cr);
@@ -858,45 +914,202 @@ static void paint_top_window(WynWindow *top) {
     wyn_present_top_window(top);
 }
 
+static void edit_ensure_buf(WynWindow *win, size_t need) {
+    if (!win->edit_buf) {
+        win->edit_cap = need > 1024 ? need + 256 : 1024;
+        win->edit_buf = calloc(1, win->edit_cap);
+        size_t sl = strlen(win->text);
+        if (sl > 0 && sl < win->edit_cap) {
+            memcpy(win->edit_buf, win->text, sl + 1);
+            win->edit_len = sl;
+            win->edit_caret = sl;
+        }
+    } else if (need + 1 > win->edit_cap) {
+        size_t ncap = win->edit_cap * 2;
+        if (ncap < need + 256) ncap = need + 256;
+        if (ncap > 65536) ncap = 65536;
+        if (ncap > win->edit_cap) {
+            char *nb = realloc(win->edit_buf, ncap);
+            if (nb) { win->edit_buf = nb; win->edit_cap = ncap; }
+        }
+    }
+}
+
+static void edit_sync_hmem(WynWindow *win) {
+    if (!win->edit_hmem) return;
+    char *p = (char *)LocalLock(win->edit_hmem);
+    size_t sz = 4096;
+    if (p && sz > 0) {
+        const char *src = win->edit_buf ? win->edit_buf : win->text;
+        size_t sl = win->edit_buf ? win->edit_len : strlen(win->text);
+        if (sl >= sz) sl = sz - 1;
+        memcpy(p, src, sl);
+        p[sl] = '\0';
+    }
+}
+
+static void edit_set_text(WynWindow *win, const char *s) {
+    if (!s) s = "";
+    snprintf(win->text, sizeof(win->text), "%s", s);
+    size_t sl = strlen(s);
+    edit_ensure_buf(win, sl);
+    if (win->edit_buf) {
+        if (sl >= win->edit_cap) sl = win->edit_cap - 1;
+        memcpy(win->edit_buf, s, sl);
+        win->edit_buf[sl] = '\0';
+        win->edit_len = sl;
+        win->edit_caret = sl;
+    }
+    edit_sync_hmem(win);
+}
+
+static void edit_insert_chars(WynWindow *win, const char *s, size_t n) {
+    if (!s || n == 0) return;
+    edit_ensure_buf(win, win->edit_len + n);
+    if (!win->edit_buf || win->edit_len + n + 1 > win->edit_cap) return;
+    if (win->edit_caret > win->edit_len) win->edit_caret = win->edit_len;
+    memmove(win->edit_buf + win->edit_caret + n, win->edit_buf + win->edit_caret,
+            win->edit_len - win->edit_caret + 1);
+    memcpy(win->edit_buf + win->edit_caret, s, n);
+    win->edit_len += n;
+    win->edit_caret += n;
+    win->edit_modified = 1;
+    snprintf(win->text, sizeof(win->text), "%s", win->edit_buf);
+    edit_sync_hmem(win);
+}
+
 static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     WynWindow *win = wyn_get_window(hwnd);
     if (!win || !win->wndclass) return 0;
     const char *cls = win->wndclass->name;
 
     if (msg == WM_SETTEXT) {
-        snprintf(win->text, sizeof(win->text), "%s", lp ? (const char *)(uintptr_t)lp : "");
-        if (g_top_window) wyn_present_top_window(g_top_window);
+        if (strcasecmp(cls, "edit") == 0) edit_set_text(win, lp ? (const char *)(uintptr_t)lp : "");
+        else snprintf(win->text, sizeof(win->text), "%s", lp ? (const char *)(uintptr_t)lp : "");
+        if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
         return TRUE;
     }
     if (msg == WM_GETTEXT) {
         char *dst = (char *)(uintptr_t)lp;
         if (!dst || wp == 0) return 0;
-        int n = snprintf(dst, (size_t)wp, "%s", win->text);
+        const char *src = (strcasecmp(cls, "edit") == 0 && win->edit_buf) ? win->edit_buf : win->text;
+        int n = snprintf(dst, (size_t)wp, "%s", src);
         return (n < 0) ? 0 : (n >= (int)wp ? (int)wp - 1 : n);
     }
     if (msg == WM_GETTEXTLENGTH) {
-        return (LRESULT)strlen(win->text);
+        return (strcasecmp(cls, "edit") == 0 && win->edit_buf)
+             ? (LRESULT)win->edit_len : (LRESULT)strlen(win->text);
     }
     if (msg == WM_SETFONT) {
         win->hfont = (HFONT)wp;
         return 0;
     }
-    if (msg == WM_COPY && strcasecmp(cls, "edit") == 0) {
-        wyn_be_set_clipboard_text(win->text);
-        return 0;
-    }
-    if (msg == WM_CUT && strcasecmp(cls, "edit") == 0) {
-        wyn_be_set_clipboard_text(win->text);
-        win->text[0] = '\0';
-        return 0;
-    }
-    if (msg == WM_PASTE && strcasecmp(cls, "edit") == 0) {
-        wyn_be_get_clipboard_text(win->text, sizeof(win->text));
-        return 0;
-    }
-    if (msg == WM_CLEAR && strcasecmp(cls, "edit") == 0) {
-        win->text[0] = '\0';
-        return 0;
+    if (strcasecmp(cls, "edit") == 0) {
+        if (msg == WM_COPY) {
+            wyn_be_set_clipboard_text(win->edit_buf ? win->edit_buf : win->text);
+            return 0;
+        }
+        if (msg == WM_CUT) {
+            wyn_be_set_clipboard_text(win->edit_buf ? win->edit_buf : win->text);
+            edit_set_text(win, "");
+            win->edit_modified = 1;
+            if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_PASTE) {
+            char clip[4096];
+            if (wyn_be_get_clipboard_text(clip, sizeof(clip))) {
+                edit_insert_chars(win, clip, strlen(clip));
+                if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            }
+            return 0;
+        }
+        if (msg == WM_CLEAR) {
+            edit_set_text(win, "");
+            win->edit_modified = 1;
+            if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_CHAR) {
+            char ch = (char)(wp & 0xFF);
+            if (ch == '\r') ch = '\n';
+            if ((unsigned char)ch >= 0x20 || ch == '\n' || ch == '\t') {
+                edit_insert_chars(win, &ch, 1);
+                if (win->parent) SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, EN_CHANGE));
+                if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            }
+            return 0;
+        }
+        if (msg == WM_KEYDOWN) {
+            edit_ensure_buf(win, 0);
+            if (wp == VK_BACK && win->edit_caret > 0 && win->edit_buf) {
+                memmove(win->edit_buf + win->edit_caret - 1, win->edit_buf + win->edit_caret,
+                        win->edit_len - win->edit_caret + 1);
+                win->edit_caret--;
+                win->edit_len--;
+                win->edit_modified = 1;
+                snprintf(win->text, sizeof(win->text), "%s", win->edit_buf);
+                edit_sync_hmem(win);
+            } else if (wp == VK_DELETE && win->edit_caret < win->edit_len && win->edit_buf) {
+                memmove(win->edit_buf + win->edit_caret, win->edit_buf + win->edit_caret + 1,
+                        win->edit_len - win->edit_caret);
+                win->edit_len--;
+                win->edit_modified = 1;
+                snprintf(win->text, sizeof(win->text), "%s", win->edit_buf);
+                edit_sync_hmem(win);
+            } else if (wp == VK_RETURN && (win->style & ES_MULTILINE)) {
+                edit_insert_chars(win, "\n", 1);
+            } else if (wp == VK_LEFT && win->edit_caret > 0) {
+                win->edit_caret--;
+            } else if (wp == VK_RIGHT && win->edit_caret < win->edit_len) {
+                win->edit_caret++;
+            } else if (wp == VK_HOME) {
+                while (win->edit_caret > 0 && win->edit_buf && win->edit_buf[win->edit_caret - 1] != '\n')
+                    win->edit_caret--;
+            } else if (wp == VK_END) {
+                while (win->edit_caret < win->edit_len && win->edit_buf && win->edit_buf[win->edit_caret] != '\n')
+                    win->edit_caret++;
+            }
+            if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == EM_GETHANDLE) {
+            if (!win->edit_hmem) {
+                win->edit_hmem = LocalAlloc(LPTR, 4096);
+                edit_sync_hmem(win);
+            }
+            return (LRESULT)win->edit_hmem;
+        }
+        if (msg == EM_SETHANDLE) {
+            win->edit_hmem = (HLOCAL)wp;
+            char *p = (char *)LocalLock(win->edit_hmem);
+            if (p) edit_set_text(win, p);
+            return 0;
+        }
+        if (msg == EM_GETMODIFY) return win->edit_modified ? 1 : 0;
+        if (msg == EM_SETMODIFY) { win->edit_modified = wp ? 1 : 0; return 0; }
+        if (msg == EM_GETSEL) { return MAKELONG((WORD)win->edit_caret, (WORD)win->edit_caret); }
+        if (msg == EM_SETSEL) {
+            size_t pos = (size_t)HIWORD(lp);
+            edit_ensure_buf(win, 0);
+            win->edit_caret = pos <= win->edit_len ? pos : win->edit_len;
+            return 0;
+        }
+        if (msg == EM_REPLACESEL && lp) {
+            const char *s = (const char *)(uintptr_t)lp;
+            edit_insert_chars(win, s, strlen(s));
+            if (g_top_window && !g_modal_dialog) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == EM_GETLINECOUNT) {
+            const char *src = win->edit_buf ? win->edit_buf : win->text;
+            int lines = 1;
+            for (const char *p = src; *p; ++p) if (*p == '\n') lines++;
+            return lines;
+        }
+        if (msg == EM_CANUNDO) return 0;
+        if (msg == EM_UNDO) return 0;
+        if (msg == EM_LIMITTEXT) return 0;
     }
 
     if (strcasecmp(cls, "button") == 0) {
@@ -1138,6 +1351,7 @@ BOOL DestroyWindow(HWND hWnd) {
         win->first_child = ch->next_sibling;
         DestroyWindow(ch->hwnd);
     }
+    if (win->edit_buf) free(win->edit_buf);
     if (win->lb_items) {
         for (int i = 0; i < win->lb_count; ++i) free(win->lb_items[i].text);
         free(win->lb_items);
@@ -1559,10 +1773,26 @@ static void translate_backend_event(const WynBackendEvent *ev) {
             wyn_present_top_window(top);
             return;
         }
+        if (g_active_menu_idx < 0 && g_focus_hwnd && !(ev->mods & MK_CONTROL)) {
+            WynWindow *fw = wyn_get_window(g_focus_hwnd);
+            if (fw && fw->visible && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
+                SendMessage(fw->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
+                return;
+            }
+        }
         queue_push(top->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
         return;
     }
     if (ev->type == WYN_BE_TEXT) {
+        if (g_active_menu_idx < 0 && g_focus_hwnd) {
+            WynWindow *fw = wyn_get_window(g_focus_hwnd);
+            if (fw && fw->visible && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
+                for (const char *p = ev->text; *p; ++p) {
+                    SendMessage(fw->hwnd, WM_CHAR, (WPARAM)(unsigned char)*p, 0);
+                }
+                return;
+            }
+        }
         for (const char *p = ev->text; *p; ++p) {
             queue_push(top->hwnd, WM_CHAR, (WPARAM)(unsigned char)*p, 0);
         }
@@ -1633,6 +1863,11 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     DWORD bs = c->style & 0x0FL;
                     if (bs == BS_AUTOCHECKBOX) c->checked = !c->checked;
                     SendMessage(top->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
+                    wyn_present_top_window(top);
+                    return;
+                }
+                if (strcasecmp(cname, "edit") == 0) {
+                    g_focus_hwnd = c->hwnd;
                     wyn_present_top_window(top);
                     return;
                 }
