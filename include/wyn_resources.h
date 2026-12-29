@@ -10,7 +10,8 @@ extern "C" {
 #endif
 
 typedef struct WynRawResource {
-    WORD        type;      /* RT_* integer ID (e.g. 2 = RT_BITMAP, 3 = RT_ICON, 1 = RT_CURSOR) */
+    WORD        type;      /* RT_* integer ID (0 if custom named type) */
+    const char *type_name; /* NULL for standard RT_* types, e.g. "data" for custom */
     WORD        id;        /* 0 if named */
     const char *name;      /* NULL if integer ID */
     uint8_t    *data;      /* Mutable buffer (Win3.1 apps mutate DIB palettes in place) */
@@ -87,6 +88,7 @@ typedef struct WynResourceTable {
 } WynResourceTable;
 
 void wyn_register_resources(const WynResourceTable *table);
+void wyn_register_extra_raw(const WynRawResource *raw);
 const WynResourceTable *wyn_get_resources(void);
 
 #ifdef __cplusplus

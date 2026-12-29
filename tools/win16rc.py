@@ -795,7 +795,7 @@ def emit_c(
     out.append("static const WynRawResource wyn_raw_table[] = {")
     for idx, rr in enumerate(raw_res):
         name_c = c_escape(rr.name) if rr.name is not None else "NULL"
-        out.append(f"    {{ {rr.res_type}, {rr.res_id}, {name_c}, wyn_raw_data_{idx}, sizeof(wyn_raw_data_{idx}) }},")
+        out.append(f"    {{ {rr.res_type}, NULL, {rr.res_id}, {name_c}, wyn_raw_data_{idx}, sizeof(wyn_raw_data_{idx}) }},")
     out.append("};")
     out.append("")
 
