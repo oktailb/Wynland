@@ -30,9 +30,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine clean
+.PHONY: all extract libwyn31 winmine taskman calc clock clean
 
-all: winmine
+all: winmine taskman calc clock
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -89,6 +89,131 @@ $(WINMINE_BIN): $(WINMINE_OBJS) $(WINMINE_RES_O) $(LIBWYN_A)
 	$(CC) -O2 -Wl,--defsym=hWndMain=hwndMain $^ -o $@ $(PKG_LIBS)
 
 winmine: $(WINMINE_BIN)
+
+# --- Win3.1 Task Manager (original source from build/extracted/) ---
+TASKMAN_SRC_DIR  := $(EXTRACTED_DIR)/win31/core/shell/taskman
+TASKMAN_WORK_DIR := $(WORK_DIR)/taskman
+TASKMAN_RES_C    := $(GEN_DIR)/taskman_res.c
+TASKMAN_RES_O    := $(OBJ_DIR)/taskman_res.o
+TASKMAN_BIN      := $(BIN_DIR)/taskman
+
+$(TASKMAN_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/taskman/*.patch)
+	@rm -rf $(TASKMAN_WORK_DIR)
+	@mkdir -p $(TASKMAN_WORK_DIR)
+	@cp -r $(TASKMAN_SRC_DIR)/* $(TASKMAN_WORK_DIR)/
+	@for p in patches/taskman/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(TASKMAN_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(TASKMAN_RES_C): $(TASKMAN_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(TASKMAN_WORK_DIR)/messages/usa/taskman.rc \
+		-I include -I $(TASKMAN_WORK_DIR) -A $(TASKMAN_WORK_DIR) -o $@
+
+$(TASKMAN_RES_O): $(TASKMAN_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/taskman_taskman.o: $(TASKMAN_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(TASKMAN_WORK_DIR) -c $(TASKMAN_WORK_DIR)/taskman.c -o $@
+
+$(TASKMAN_BIN): $(OBJ_DIR)/taskman_taskman.o $(TASKMAN_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+taskman: $(TASKMAN_BIN)
+
+# --- Win3.1 Calculator (original source from build/extracted/) ---
+CALC_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/calc
+CALC_WORK_DIR := $(WORK_DIR)/calc
+CALC_SRCS     := scicomm.c scidisp.c scidraw.c sciexp.c scifunc.c scikeys.c scimain.c scimenu.c scioper.c sciproc.c sciset.c scistat.c
+CALC_OBJS     := $(patsubst %.c,$(OBJ_DIR)/calc_%.o,$(CALC_SRCS))
+CALC_RES_C    := $(GEN_DIR)/calc_res.c
+CALC_RES_O    := $(OBJ_DIR)/calc_res.o
+CALC_BIN      := $(BIN_DIR)/calc
+
+$(CALC_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/calc/*.patch)
+	@rm -rf $(CALC_WORK_DIR)
+	@mkdir -p $(CALC_WORK_DIR)
+	@cp -r $(CALC_SRC_DIR)/* $(CALC_WORK_DIR)/
+	@for p in patches/calc/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CALC_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(CALC_RES_C): $(CALC_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CALC_WORK_DIR)/messages/usa/calc.rc \
+		-I include -I $(CALC_WORK_DIR) -I $(EXTRACTED_DIR)/win31/core/inc \
+		-A $(CALC_WORK_DIR) -o $@
+
+$(CALC_RES_O): $(CALC_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(CALC_OBJS): $(OBJ_DIR)/calc_%.o: $(CALC_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CALC_WORK_DIR) -c $(CALC_WORK_DIR)/$*.c -o $@
+
+$(CALC_BIN): $(CALC_OBJS) $(CALC_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+calc: $(CALC_BIN)
+
+# --- Win3.1 Clock (original source from build/extracted/) ---
+CLOCK_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/clock
+CLOCK_WORK_DIR := $(WORK_DIR)/clock
+CLOCK_SRCS     := clkinit.c clock.c
+CLOCK_OBJS     := $(patsubst %.c,$(OBJ_DIR)/clock_%.o,$(CLOCK_SRCS))
+CLOCK_STUB_O   := $(OBJ_DIR)/clock_stub.o
+CLOCK_RES_C    := $(GEN_DIR)/clock_res.c
+CLOCK_RES_O    := $(OBJ_DIR)/clock_res.o
+CLOCK_BIN      := $(BIN_DIR)/clock
+
+$(CLOCK_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/clock/*.patch)
+	@rm -rf $(CLOCK_WORK_DIR)
+	@mkdir -p $(CLOCK_WORK_DIR)
+	@cp -r $(CLOCK_SRC_DIR)/* $(CLOCK_WORK_DIR)/
+	@for p in patches/clock/*.patch; do \
+		if [ -f "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CLOCK_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(CLOCK_RES_C): $(CLOCK_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CLOCK_WORK_DIR)/messages/usa/clock.rc \
+		-I include -I $(CLOCK_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-A $(CLOCK_WORK_DIR) -o $@
+
+$(CLOCK_RES_O): $(CLOCK_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(CLOCK_OBJS): $(OBJ_DIR)/clock_%.o: $(CLOCK_WORK_DIR)/.patched include/windows.h include/wyn_compat.h include/commdlg.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CLOCK_WORK_DIR) -c $(CLOCK_WORK_DIR)/$*.c -o $@
+
+$(CLOCK_STUB_O): stubs/clock_compat.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(CLOCK_BIN): $(CLOCK_OBJS) $(CLOCK_STUB_O) $(CLOCK_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+clock: $(CLOCK_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR)
