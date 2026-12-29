@@ -30,9 +30,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock clean
+.PHONY: all extract libwyn31 winmine taskman calc clock compositor clean
 
-all: winmine taskman calc clock
+all: winmine taskman calc clock compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -214,6 +214,29 @@ $(CLOCK_BIN): $(CLOCK_OBJS) $(CLOCK_STUB_O) $(CLOCK_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 clock: $(CLOCK_BIN)
+
+# --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
+COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm
+COMP_CFLAGS := -std=gnu99 -Wall -Wextra -O2 -DWLR_USE_UNSTABLE -Isrc/compositor $(shell pkg-config --cflags $(COMP_PKGS))
+COMP_LIBS   := $(shell pkg-config --libs $(COMP_PKGS))
+XDG_XML     := $(shell pkg-config --variable=pkgdatadir wayland-protocols)/stable/xdg-shell/xdg-shell.xml
+XDG_HDR     := $(GEN_DIR)/xdg-shell-protocol.h
+COMP_BIN    := $(BIN_DIR)/wynland
+COMP_OBJS   := $(OBJ_DIR)/comp_wyn_deco.o $(OBJ_DIR)/comp_wyn_main.o
+
+$(XDG_HDR):
+	@mkdir -p $(GEN_DIR)
+	wayland-scanner server-header $(XDG_XML) $@
+
+$(OBJ_DIR)/comp_%.o: src/compositor/%.c src/compositor/wyn_compositor.h $(XDG_HDR)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(COMP_CFLAGS) -I$(GEN_DIR) -c $< -o $@
+
+$(COMP_BIN): $(COMP_OBJS)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(COMP_LIBS)
+
+compositor: $(COMP_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR)
