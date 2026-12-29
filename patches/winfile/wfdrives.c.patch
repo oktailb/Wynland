@@ -1,0 +1,103 @@
+--- wfdrives.c
++++ wfdrives.c
+@@ -71,7 +71,7 @@
+ 
+ 	GetSelectedDirectory(iDrive + 1, szDir);
+ 	AddBackslash(szDir);
+-	SendMessage(hWnd, FS_GETFILESPEC,  MAXPATHLEN, (LONG)(LPSTR)szDir+lstrlen(szDir));
++	SendMessage(hWnd, FS_GETFILESPEC,  MAXPATHLEN, (LPARAM)(LPSTR)szDir+lstrlen(szDir));
+ 
+ 	hwnd = CreateTreeWindow(szDir, CW_USEDEFAULT, 0, CW_USEDEFAULT, 0, dxSplit);
+ 
+@@ -91,7 +91,7 @@
+ 
+ 	// clean up any old label
+ 
+-	if (pVol = (PSTR)GetWindowWord(hWnd, GWW_PSTRVOLUME)) {
++	if (pVol = (PSTR)GetWindowLong(hWnd, GWW_PSTRVOLUME)) {
+ 		LocalFree((HANDLE)pVol);
+ 	}
+ 
+@@ -100,7 +100,7 @@
+ 	if (pVol = (PSTR)LocalAlloc(LPTR, lstrlen(szVolShare)+1))
+ 		lstrcpy(pVol, szVolShare);
+ 
+-	SetWindowWord(hWnd, GWW_PSTRVOLUME, (WORD)pVol);
++	SetWindowLong(hWnd, GWW_PSTRVOLUME, (LONG)pVol);
+ }
+ 
+ 
+@@ -121,7 +121,7 @@
+ 	HFONT hOld;
+ 	DWORD dw;
+ 
+-	lstrcpy(szVolShare, (LPSTR)(PSTR)GetWindowWord(hwndDrives, GWW_PSTRVOLUME));
++	lstrcpy(szVolShare, (LPSTR)(PSTR)GetWindowLong(hwndDrives, GWW_PSTRVOLUME));
+ 
+ 	hdc = GetDC(hwndDrives);
+ 
+@@ -366,7 +366,7 @@
+ 
+     if (bIconic) {
+ UseCurDir:
+-	  SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);
++	  SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+     } else {
+ 
+ 	  nDrive = DriveFromPoint(hWnd, lpds->ptDrop);
+@@ -439,7 +439,7 @@
+ 
+     // now figure out where to put that stupid volume string
+ 
+-    lstrcpy(szPath, (PSTR)GetWindowWord(hWnd, GWW_PSTRVOLUME));
++    lstrcpy(szPath, (PSTR)GetWindowLong(hWnd, GWW_PSTRVOLUME));
+ 
+     dw = GetTextExtent(hdc, szPath, lstrlen(szPath));
+ 
+@@ -530,8 +530,8 @@
+     if (hwndDir = HasDirWindow(GetParent(hWnd))) {
+ 
+ 	  AddBackslash(szPath);
+-	  SendMessage(hwndDir, FS_GETFILESPEC, MAXFILENAMELEN, (LONG)(LPSTR)szPath + lstrlen(szPath));
+-	  SendMessage(hwndDir, FS_CHANGEDISPLAY, CD_PATH_FORCE, (LONG)(LPSTR)szPath);
++	  SendMessage(hwndDir, FS_GETFILESPEC, MAXFILENAMELEN, (LPARAM)(LPSTR)szPath + lstrlen(szPath));
++	  SendMessage(hwndDir, FS_CHANGEDISPLAY, CD_PATH_FORCE, (LPARAM)(LPSTR)szPath);
+ 
+ 	  StripFilespec(szPath);
+     }
+@@ -543,7 +543,7 @@
+ 
+     // tell the tree control to do it's thing
+     if (hwndTree)
+-	  SendMessage(hwndTree, TC_SETDRIVE, GetKeyState(VK_SHIFT) < 0, MAKELONG((PSTR)szPath, 0));
++	  SendMessage(hwndTree, TC_SETDRIVE, GetKeyState(VK_SHIFT) < 0, (LPARAM)(LPSTR)szPath);
+     else // at least resize things
+     {
+         RECT rc;
+@@ -561,7 +561,7 @@
+ /*                                                                          */
+ /*--------------------------------------------------------------------------*/
+ 
+-LONG FAR PASCAL DrivesWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL DrivesWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   int nDrive, nDriveCurrent, nDriveFocus;
+   RECT rc;
+@@ -594,7 +594,7 @@
+ 	  }
+ 
+       case WM_DESTROY:
+-      	  LocalFree(GetWindowWord(hWnd, GWW_PSTRVOLUME));
++      	  LocalFree(GetWindowLong(hWnd, GWW_PSTRVOLUME));
+ 	  break;
+ 
+       case WM_VKEYTOITEM:
+@@ -626,7 +626,7 @@
+ 
+                    hwndLB = GetDlgItem (hwndDir,IDCW_LISTBOX);
+                    if (hwndLB) {
+-                      SendMessage (hwndLB,LB_GETTEXT,0,(LONG)(LPSTR) &dwTemp);
++                      SendMessage (hwndLB,LB_GETTEXT,0,(LPARAM)(LPSTR) &dwTemp);
+                       bDir = (BOOL) dwTemp;
+                    }
+                 }

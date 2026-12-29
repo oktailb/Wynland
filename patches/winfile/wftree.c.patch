@@ -1,0 +1,47 @@
+--- wftree.c
++++ wftree.c
+@@ -226,7 +226,7 @@
+            if (hwndDir) {
+               hwndLB = GetDlgItem (hwndDir,IDCW_LISTBOX);
+               if (hwndLB) {
+-                 SendMessage (hwndLB,LB_GETTEXT,0,(LONG)(LPSTR) &dwTemp);
++                 SendMessage (hwndLB,LB_GETTEXT,0,(LPARAM)(LPSTR) &dwTemp);
+                  if (!dwTemp)
+                     SetFocus (hwndDrives);
+               }
+@@ -270,7 +270,7 @@
+  * directory tree child windows.
+  */
+ 
+-LONG FAR PASCAL TreeWndProc(register HWND hWnd, WORD wMsg, register WORD wParam, LONG lParam)
++LONG FAR PASCAL TreeWndProc(register HWND hWnd, WORD wMsg, register WORD wParam, LPARAM lParam)
+ {
+   HWND hwndTree, hwndDir, hwndDrives, hwndFocus;
+   char szDir[MAXPATHLEN];
+@@ -338,7 +338,7 @@
+ 		GetSelectedDirectory(iNewDrive+1, szDir);
+ 
+ 	  	SendMessage(GetDlgItem(hWnd, IDCW_TREECONTROL), 
+-			TC_SETDRIVE, FALSE, MAKELONG((PSTR)szDir, 0));
++			TC_SETDRIVE, FALSE, (LPARAM)(LPSTR)szDir);
+ 	  }
+ 
+           break;
+@@ -356,7 +356,7 @@
+ 	  } else {
+ 	  	p = (PSTR)LocalAlloc(LPTR, MAXPATHLEN);
+ 	  	if (p) {
+-		    SendMessage(hWnd, FS_GETDIRECTORY, MAXPATHLEN, (DWORD)(LPSTR)p);
++		    SendMessage(hWnd, FS_GETDIRECTORY, MAXPATHLEN, (LPARAM)(LPSTR)p);
+ 		    StripBackslash(p);
+ #ifdef LFN
+ 		    CheckEscapes(p);
+@@ -443,7 +443,7 @@
+ 
+ 	  SetWindowWord(hWnd, GWW_TYPE, wDrive);
+ 
+-	  dxSplit = LOWORD(lpmdics->lParam);
++	  dxSplit = (short)LOWORD(lpmdics->lParam);
+ 
+ 	  // if dxSplit is negative we split in the middle
+ 

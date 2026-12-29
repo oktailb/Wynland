@@ -1,0 +1,88 @@
+--- winfile.h
++++ winfile.h
+@@ -17,7 +17,7 @@
+ #include "userproc.h"
+ #include "wfext.h"
+ #include "wfhelp.h"
+-#include "../lstrfns.h"
++#include "lstrfns.h"
+ 
+ typedef HWND NEAR *PHWND;
+ 
+@@ -207,41 +207,41 @@
+ 
+ void FAR PASCAL ResizeWindows(HWND hwndParent,WORD dxWindow, WORD dyWindow);
+ BOOL FAR PASCAL CheckDrive(HWND hwnd, int nDrive);
+-LONG FAR PASCAL FrameWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-BOOL FAR PASCAL AppCommandProc(WORD wParam, LONG lParam);
+-LONG FAR PASCAL TreeWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL DriveWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL DrivesWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL VolumeWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL TreeChildWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL TreeControlWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL DirWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG FAR PASCAL SearchWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-
+-int FAR PASCAL DrivesDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL AssociateDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL SearchDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL SelectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL FontDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL SuperDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL AttribsDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL MakeDirDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL ExitDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL DiskLabelDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL ChooseDriveDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL FormatDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL Format2DlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL ProgressDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL DiskCopyDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL DiskCopy2DlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL ConnectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL PreviousDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL OtherDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL SortByDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL IncludeDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL ConfirmDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-int FAR PASCAL AboutDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
++LONG FAR PASCAL FrameWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++BOOL FAR PASCAL AppCommandProc(WORD wParam, LPARAM lParam);
++LONG FAR PASCAL TreeWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL DriveWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL DrivesWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL VolumeWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL TreeChildWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL TreeControlWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL DirWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++LONG FAR PASCAL SearchWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
++
++int FAR PASCAL DrivesDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL AssociateDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL SearchDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL SelectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL FontDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL SuperDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL AttribsDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL MakeDirDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL ExitDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL DiskLabelDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL ChooseDriveDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL FormatDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL Format2DlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL ProgressDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL DiskCopyDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL DiskCopy2DlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL ConnectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL PreviousDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL OtherDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL SortByDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL IncludeDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL ConfirmDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
++int FAR PASCAL AboutDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
+ void FAR PASCAL SaveWindows(HWND hwndMain);
+ int FAR PASCAL PutDate(register WORD wDate, PSTR szStr);
+ int FAR PASCAL PutTime(register WORD wTime, PSTR szStr);

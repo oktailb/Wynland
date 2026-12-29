@@ -1,0 +1,43 @@
+--- wfext.c
++++ wfext.c
+@@ -57,19 +57,19 @@
+ 				
+ 				lpDTATemp = &(lpDTASearch[(int)SendMessage(hwndLB, LB_GETITEMDATA, i, 0L)]);
+ 
+-				SendMessage(hwndLB, LB_GETTEXT, i, (DWORD)(LPSTR)szPath);
++				SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)szPath);
+ 				lpSel->bAttr = lpDTATemp->Attrib;
+ 				lpSel->wTime = lpDTATemp->Time;
+ 				lpSel->wDate = lpDTATemp->Date;
+ 				lpSel->dwSize = lpDTATemp->Length;
+ 			} else {
+ 
+-				SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)&dwTemp);
++				SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 				if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT)
+ 					continue;
+ 
+-				SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);
++				SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 				lstrcat(szPath, GETDTAPTR(lpDTA, dwTemp)->szName);
+ 				lpSel->bAttr = GETDTAPTR(lpDTA, dwTemp)->Attrib;
+ 				lpSel->wTime = GETDTAPTR(lpDTA, dwTemp)->Time;
+@@ -109,7 +109,7 @@
+ 
+ 	// this has to work for hwnd a tree or search window
+ 
+-	SendMessage(hwnd, FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);
++	SendMessage(hwnd, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 	StripBackslash(szPath);
+ 	FixAnsiPathForDos(szPath);
+ 
+@@ -146,7 +146,7 @@
+ }
+ 
+ 
+-LONG FAR PASCAL ExtensionMsgProc(WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL ExtensionMsgProc(UINT wMsg, UINT wParam, LPARAM lParam)
+ {
+ 	HWND hwndActive;
+ 	HWND hwndTree, hwndDir, hwndDrives, hwndFocus;

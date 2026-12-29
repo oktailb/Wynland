@@ -1,0 +1,11 @@
+--- wfinit.c
++++ wfinit.c
+@@ -106,7 +106,7 @@
+ 
+ 				bias = (IDM_EXTENSIONS + iNumExtensions + 1)*100;
+ 				ls.wMenuDelta = bias;
+-				if ((*fp)(hwndFrame, FMEVENT_LOAD, (LONG)(LPFMS_LOAD)&ls)) {
++				if ((*fp)(hwndFrame, FMEVENT_LOAD, (LPARAM)(LPFMS_LOAD)&ls)) {
+ 
+ 					if (ls.dwSize != sizeof(FMS_LOAD) || !ls.hMenu)
+ 						goto LoadFail;

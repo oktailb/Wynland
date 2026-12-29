@@ -1,0 +1,289 @@
+--- wfdir.c
++++ wfdir.c
+@@ -24,7 +24,7 @@
+ char	szAttr[]	= "RHSA";
+ int	iLastSel = -1;
+ 
+-LONG FAR PASCAL DirWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
++LONG FAR PASCAL DirWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam);
+ 
+ DWORD NEAR PASCAL DirGetSelection(HWND hwndDir, HWND hwndLB, int iSelType);
+ void NEAR PASCAL DirGetAnchorFocus(register HWND hwndLB, HANDLE hDTA, PSTR szAnchor, PSTR szCaret, PSTR szTopIndex, BOOL bScrollFocus);
+@@ -333,7 +333,7 @@
+ 		 * Note that lpTemp-pPath>2, pPath[3] is not in the file spec
+ 		 */
+ 		pPath[3] = '\0';
+-		SendMessage(hwndTree, TC_SETDIRECTORY, 0, (LONG)(LPSTR)pPath);
++		SendMessage(hwndTree, TC_SETDIRECTORY, 0, (LPARAM)(LPSTR)pPath);
+ 		SendMessage(hwndTree, TC_COLLAPSELEVEL, 0, 0L);
+ 	      }
+ 
+@@ -447,6 +447,7 @@
+ 		if ((wSize + dwCurrentSize) > dwBlockSize) {
+ 			// grow the block
+ 
++			size_t dta_off = (size_t)((LPSTR)lpDTA - (LPSTR)lpStart);
+ 			dwBlockSize += BLOCK_SIZE_GRANULARITY;
+ 
+ 			GlobalUnlock(hMem);
+@@ -462,11 +463,7 @@
+ 				goto CDBMemoryErr;
+ 
+ 			lpStart = (LPDTASTUFF)GlobalLock(hMem);
+-
+-			// in case this thing moved in real mode
+-			// reset this guys segment!
+-
+-			lpDTA = (LPDTASTUFF)MAKELONG(LOWORD(lpDTA), HIWORD(lpStart));
++			lpDTA = (LPDTASTUFF)((LPSTR)lpStart + dta_off);
+ 		}
+ 
+ 		lpStart->Length++;
+@@ -577,7 +574,7 @@
+     {
+       // determine if the directory it self is long...
+       iSelType = FALSE;
+-      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+       StripBackslash(szPath);
+       if (IsLFN(szPath))
+ 	  return TRUE;
+@@ -624,13 +621,13 @@
+ 	  	iLastSel = i;
+ 
+ 	  /* Get the DTA index. */
+-	  SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	  lstrcpy(szFile, GETDTAPTR(lpDTA, dwTemp)->szName);
+ 
+ 	  if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_DIR) {  // is this a dir
+ 
+-	      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 
+ 	      if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT) {	// parent dir?
+ 
+@@ -769,7 +766,7 @@
+   nSel = (int)lpDTA->Length;
+ 
+   for (i = 0; i < nSel; i++) {
+-      SendMessage(hwndLB, LB_GETTEXT, (WORD)i, (LONG)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, (WORD)i, (LPARAM)(LPSTR)&dwTemp);
+ 
+       if (!lstrcmpi(szFile, GETDTAPTR(lpDTA, dwTemp)->szName))
+ 	  goto DFIExit;
+@@ -808,7 +805,7 @@
+ 
+   if (iSel >= 0 && iSel < iCount)
+     {
+-      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LONG)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LPARAM)(LPSTR)&dwTemp);
+ 
+       lstrcpy(szAnchor, GETDTAPTR(lpDTA, dwTemp)->szName);
+     }
+@@ -816,7 +813,7 @@
+   iSel = (int)SendMessage(hwndLB, LB_GETCARETINDEX, 0, 0L);
+   if (iSel >= 0 && iSel < iCount)
+     {
+-      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LONG)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LPARAM)(LPSTR)&dwTemp);
+       lstrcpy(szCaret, GETDTAPTR(lpDTA, dwTemp)->szName);
+     }
+ 
+@@ -835,7 +832,7 @@
+       iSel = (WORD)SendMessage(hwndLB, LB_GETTOPINDEX, 0, 0L);
+   if (iSel >= 0 && iSel < iCount)
+     {
+-      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LONG)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, (WORD)iSel, (LPARAM)(LPSTR)&dwTemp);
+       lstrcpy(szTopIndex, GETDTAPTR(lpDTA, dwTemp)->szName);
+     }
+ 
+@@ -1322,23 +1319,7 @@
+ 		} else {
+ 			if (lFreeSpace == -1L) {
+ 				void FAR PASCAL DOS3Call(void);
+-				_asm {
+-	    			    mov   dx,wDrive
+-	    			    inc   dx		; 1 based drive #
+-	    			    mov   ah,36h	; this call is SLOW
+-	    			    call  DOS3Call
+-	    			    cmp   ax,0FFFFh
+-	    			    je    err
+-	    			    mov	  sec_per_clus,ax
+-				    mov	  bytes_per_sec,cx
+-				    mov   free,bx
+-				    mov   total,dx
+-	    			    jmp	  short exit
+-				err:
+-				    xor   ax,ax		; zero on error
+-	    			    mov	  sec_per_clus, ax
+-				exit:
+-				}
++				sec_per_clus = 1; bytes_per_sec = 4096; free = (WORD)(GetFreeDiskSpace(wDrive) / 4096); total = (WORD)(GetTotalDiskSpace(wDrive) / 4096);
+ #if 0
+ 				lFreeSpace = (sec_per_clus * bytes_per_sec) * (LONG)free;
+ 				lTotalSpace = (sec_per_clus * bytes_per_sec) * (LONG)total;
+@@ -1396,7 +1377,7 @@
+ 
+   	for (i = 0; i < count; i++) {
+ 
+-	      	SendMessage(hwndLB, LB_GETTEXT, (WORD)i, (DWORD)(LPSTR)&dwTemp);
++	      	SendMessage(hwndLB, LB_GETTEXT, (WORD)i, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 		if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT)
+ 			continue;
+@@ -1566,7 +1547,7 @@
+ 	if ((VIEW_EVERYTHING & wViewFlags) == VIEW_NAMEONLY) {
+ 		SendMessage(hwndLB, LB_SETCOLUMNWIDTH, dxMaxExtent + dxFolder + dyBorderx2, 0L);
+ 	} else {
+-        FixTabsAndThings(hwndLB,(WORD *)GetWindowWord(hWnd, GWW_TABARRAY),
++        FixTabsAndThings(hwndLB,(WORD *)GetWindowLong(hWnd, GWW_TABARRAY),
+                dxMaxExtent, wViewFlags);
+ 	}
+ }
+@@ -1580,7 +1561,7 @@
+ 	for (i=0; i < count; i++) {
+ 
+      		if ((BOOL)SendMessage(hwndLB, LB_GETSEL, i, 0L)) {
+-			SendMessage(hwndLB, LB_GETITEMRECT, i, (LONG)(LPRECT)&rc);
++			SendMessage(hwndLB, LB_GETITEMRECT, i, (LPARAM)(LPRECT)&rc);
+ 			InvalidateRect(hwndLB, &rc, TRUE);
+ 		}
+ 	}
+@@ -1588,7 +1569,7 @@
+ 
+ 
+ 
+-LONG NEAR PASCAL CreateFSCChangeDisplayMess(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG NEAR PASCAL CreateFSCChangeDisplayMess(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+       char	   szCaret[MAXFILENAMELEN+1];
+       char	   szAnchor[MAXFILENAMELEN+1];
+@@ -1678,7 +1659,7 @@
+ 
+ 		  if ((VIEW_EVERYTHING & wNewView) && (VIEW_EVERYTHING & wCurView)) {
+ 		      SetWindowWord(GetParent(hWnd), GWW_VIEW, wNewView);
+-              FixTabsAndThings(hwndLB,(WORD *)GetWindowWord(hWnd, GWW_TABARRAY),
++              FixTabsAndThings(hwndLB,(WORD *)GetWindowLong(hWnd, GWW_TABARRAY),
+                       GetMaxExtent(hwndLB, hDTA), wNewView);
+ 
+ 		      InvalidateRect(hwndLB, NULL, TRUE);
+@@ -1797,7 +1778,7 @@
+         if ((pwTabs = (WORD *)LocalAlloc(LPTR,sizeof(WORD) * 4)) == NULL)
+ 	        return -1L;
+ 
+-        SetWindowWord(hWnd, GWW_TABARRAY, (WORD)pwTabs);
++        SetWindowLong(hWnd, GWW_TABARRAY, (LONG)pwTabs);
+ 
+ CreateNewPath:
+ 
+@@ -1944,7 +1925,7 @@
+ 
+ 		      iSel = 0;
+ 		      while (iSel < iLBCount) {
+-			  SendMessage(hwndLB, LB_GETTEXT, iSel, (LONG)(LPSTR)&dwTemp);
++			  SendMessage(hwndLB, LB_GETTEXT, iSel, (LPARAM)(LPSTR)&dwTemp);
+ 			  if (!(GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT))
+ 			    {
+ 			      iTop = iSel;
+@@ -1994,7 +1975,7 @@
+ }
+ 
+ 
+-LONG FAR PASCAL DirWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL DirWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   int	   iSel, i;
+   PSTR	   pSel;
+@@ -2091,7 +2072,7 @@
+                 if (hwnd = HasTreeWindow(GetParent(hWnd))) 
+ 	                SetFocus(hwnd);
+ 
+-            if (hMem = GetWindowWord(hWnd, GWW_TABARRAY))
++            if (hMem = GetWindowLong(hWnd, GWW_TABARRAY))
+ 	            LocalFree(hMem);
+ 	     }
+ 	  break;
+@@ -2122,7 +2103,7 @@
+ 	  szTemp[2] = NULL;
+ 
+ 	  for (j=1; j <= cItems; j++) {
+-	      SendMessage(hwndLB, LB_GETTEXT, (i + j) % cItems, (LONG)(LPSTR)&dwTemp);
++	      SendMessage(hwndLB, LB_GETTEXT, (i + j) % cItems, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	      szTemp[0] = GETDTAPTR(lpDTA, dwTemp)->szName[0];
+ 	      if (IsDBCSLeadByte(szTemp[0]))
+@@ -2151,7 +2132,7 @@
+ 	  wParam &= 255;
+ 
+ 	  for (j=1; j <= cItems; j++) {
+-	      SendMessage(hwndLB, LB_GETTEXT, (i + j) % cItems, (LONG)(LPSTR)&dwTemp);
++	      SendMessage(hwndLB, LB_GETTEXT, (i + j) % cItems, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	      szTemp[0] = GETDTAPTR(lpDTA, dwTemp)->szName[0];
+ 
+@@ -2312,7 +2293,7 @@
+ 		      	CreateLBLine(wViewFlags, lpDTA, szTemp);
+ 	      		DrawItem(lpLBItem, szTemp, lpDTA->Attrib, lpDTA->iBitmap, 
+ 			    GetFocus()==lpLBItem->hwndItem,
+-                            (WORD *)GetWindowWord(hWnd, GWW_TABARRAY));
++                            (WORD *)GetWindowLong(hWnd, GWW_TABARRAY));
+ 	  	} else
+ 		      	DrawItemFast(hWnd, lpLBItem, lpDTA, GetFocus()==lpLBItem->hwndItem);
+ 	  }
+@@ -2349,7 +2330,7 @@
+ 	  }
+ 
+ 	  // set the destination, assume move/copy case below (c:\foo\)
+-	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 
+ 	  // Are we dropping on a unused portion of some listbox?
+ 	  if (iSelSink == 0xFFFF)
+@@ -2359,7 +2340,7 @@
+ 	  if (!(hDTA = GetWindowWord(hWnd, GWW_HDTA)))
+ 	      goto NormalMoveCopy;
+ 	  lpDTA = (LPDTASTUFF)GlobalLock(hDTA);
+-	  SendMessage(hwndLB, LB_GETTEXT, iSelSink, (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, iSelSink, (LPARAM)(LPSTR)&dwTemp);
+ 	  lstrcpy(szSourceFile, GETDTAPTR(lpDTA, dwTemp)->szName);
+ 	  wAttrib = GETDTAPTR(lpDTA, dwTemp)->Attrib;
+ 	  GlobalUnlock(hDTA);
+@@ -2391,7 +2372,7 @@
+ 
+ 	  // set the directory to that of the program to exec
+ 
+-	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 	  StripBackslash(szTemp);
+ 	  FixAnsiPathForDos(szTemp);
+ 	  SetCurrentDirectory(szTemp);
+@@ -2420,7 +2401,7 @@
+ 	  if (lpds->hwndSource == hwndSearch) {
+ 	      szTemp[0] = NULL;
+ 	  } else {
+-	      SendMessage(lpds->hwndSource, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++	      SendMessage(lpds->hwndSource, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 	  }
+ 
+ 	  lstrcat(szTemp, pSel);	// this is the parameter to the exec
+@@ -2605,7 +2586,7 @@
+ 		  }
+ 
+ 	      case VK_BACK:
+-		  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++		  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 
+ 		  // are we already at the root?
+ 		  if (lstrlen(szTemp) <= 3)
+@@ -2663,7 +2644,7 @@
+     DWORD dwTemp;
+     HWND hwndLB = GetDlgItem(hwndDir, IDCW_LISTBOX);
+ 
+-    SendMessage (hwndLB,LB_GETTEXT,0,(LONG)(LPSTR) &dwTemp);
++    SendMessage (hwndLB,LB_GETTEXT,0,(LPARAM)(LPSTR) &dwTemp);
+ 
+     if (!dwTemp) 
+     {

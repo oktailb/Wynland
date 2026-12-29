@@ -1,0 +1,451 @@
+--- treectl.c
++++ treectl.c
+@@ -180,7 +180,7 @@
+       /* Search past all of the sub-directories. */
+       do {
+   	  iNode++;
+-	  if ((WORD)SendMessage(hwndLB, LB_GETTEXT, iNode, (DWORD)(LPSTR)&dwTemp) == LB_ERR)
++	  if ((WORD)SendMessage(hwndLB, LB_GETTEXT, iNode, (LPARAM)(LPSTR)&dwTemp) == LB_ERR)
+ 	      goto InsertAtEnd;
+ 
+ 	  pTempNode = (PNODE)dwTemp;
+@@ -276,6 +276,8 @@
+ // and have children.
+ //
+ 
++static PNODE g_last_pnode = NULL;
++
+ DWORD NEAR PASCAL InsertDirectory(HWND hwndTreeCtl, PNODE pParentNode, WORD iParentNode, PSTR szName)
+ {
+   WORD	len, x;
+@@ -330,7 +332,7 @@
+   	do {
+   		iMid = (iMax + iMin) / 2;
+ 
+-		SendMessage(hwndLB, LB_GETTEXT, iMid, (DWORD)(LPSTR)&dwTemp);
++		SendMessage(hwndLB, LB_GETTEXT, iMid, (LPARAM)(LPSTR)&dwTemp);
+ 		pMid = (PNODE)dwTemp;
+ 
+ 		if (CompareNodes(pNode, pMid) > 0)
+@@ -340,7 +342,7 @@
+ 
+   	} while (iMax > iMin);
+ 
+-	SendMessage(hwndLB, LB_GETTEXT, iMax, (DWORD)(LPSTR)&dwTemp);
++	SendMessage(hwndLB, LB_GETTEXT, iMax, (LPARAM)(LPSTR)&dwTemp);
+ 	if (CompareNodes(pNode, (PNODE)dwTemp) > 0)
+ 		iMax++;		// insert after this one
+   }
+@@ -353,7 +355,7 @@
+   iMid = iMax - 1;
+ 
+   while (iMid >= 0) {
+-  	SendMessage(hwndLB, LB_GETTEXT, iMid--, (DWORD)(LPSTR)&dwTemp);
++  	SendMessage(hwndLB, LB_GETTEXT, iMid--, (LPARAM)(LPSTR)&dwTemp);
+ 	pMid = (PNODE)dwTemp;
+ 	if (pMid->nLevels == pNode->nLevels) {
+ 		pMid->wFlags &= ~TF_LASTLEVELENTRY;
+@@ -365,13 +367,13 @@
+   // if no one below me or the level of the guy below is less, then
+   // this is the last entry for this level
+ 
+-  if (((int)SendMessage(hwndLB, LB_GETTEXT, iMax, (DWORD)(LPSTR)&dwTemp)
++  if (((int)SendMessage(hwndLB, LB_GETTEXT, iMax, (LPARAM)(LPSTR)&dwTemp)
+ 	== LB_ERR) || (((PNODE)dwTemp)->nLevels < pNode->nLevels))
+       pNode->wFlags |=  TF_LASTLEVELENTRY;
+ 
+   SendMessage(hwndLB, LB_INSERTSTRING, iMax, SHOVEIT(pNode));
+-
+-  return MAKELONG(iMax, pNode);
++  g_last_pnode = pNode;
++  return MAKELONG(iMax, 0);
+ }
+ #endif
+ 
+@@ -386,9 +388,7 @@
+ 
+ WORD FAR PASCAL StackAvail(VOID)
+ {
+-_asm	mov	ax,sp
+-_asm	sub	ax,pStackTop
+-  if (0) return 0;	// get rid of warning, optimized out
++  return 0x7FFF;
+ }
+ 
+ 
+@@ -498,11 +498,11 @@
+   	if ((hwndDir = HasDirWindow(hwndParent)) &&
+       	    (GetWindowWord(hwndParent, GWW_ATTRIBS) & ATTR_DIR)) {
+ 
+-		SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szMessage), (DWORD)(LPSTR)szMessage);
++		SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szMessage), (LPARAM)(LPSTR)szMessage);
+ 		StripBackslash(szMessage);
+ 
+         	if (!lstrcmpi(szMessage, szPath)) {
+-			SendMessage(hwndDir, FS_GETFILESPEC, sizeof(szMessage), (DWORD)(LPSTR)szMessage);
++			SendMessage(hwndDir, FS_GETFILESPEC, sizeof(szMessage), (LPARAM)(LPSTR)szMessage);
+ 
+ 			if (!lstrcmp(szMessage, szStarDotStar)) {
+ 				if (hDTA = GetWindowWord(hwndDir, GWW_HDTA)) {
+@@ -536,7 +536,7 @@
+ 
+ 	if (count > 0) {
+ 		bFound = TRUE;
+-		lmemcpy(&(DTA.Attrib), &(lpDTA->Attrib), IMPORTANT_DTA_SIZE + lstrlen(lpDTA->szName));
++		DTA.Attrib = lpDTA->Attrib; DTA.Time = lpDTA->Time; DTA.Date = lpDTA->Date; DTA.Length = lpDTA->Length; lstrcpy(DTA.szName, lpDTA->szName);
+ 	} else
+ 		bFound = FALSE;
+   } else {
+@@ -557,7 +557,7 @@
+      
+       dwTemp = InsertDirectory(hwndTreeCtl, pParentNode, iParentNode, p);
+       iNode = LOWORD(dwTemp);
+-      pNode = (PNODE)HIWORD(dwTemp);
++      pNode = g_last_pnode;
+       pParentNode->wFlags |= TF_DISABLED;
+      
+       /* Construct the path to this new subdirectory. */
+@@ -596,7 +596,7 @@
+ 
+ 	  dwTemp = InsertDirectory(hwndTreeCtl, pParentNode, iParentNode, DTA.szName);
+ 	  iNode = LOWORD(dwTemp);
+-	  pNode = (PNODE)HIWORD(dwTemp);
++	  pNode = g_last_pnode;
+ 
+ 	  if (bStatusBar && ((cNodes % 7) == 0)) {
+ 
+@@ -643,7 +643,7 @@
+ 
+ 	  if (count > 0) {
+ 		bFound = TRUE;
+-		lmemcpy(&(DTA.Attrib), &(lpDTA->Attrib), IMPORTANT_DTA_SIZE + lstrlen(lpDTA->szName));
++		DTA.Attrib = lpDTA->Attrib; DTA.Time = lpDTA->Time; DTA.Date = lpDTA->Date; DTA.Length = lpDTA->Length; lstrcpy(DTA.szName, lpDTA->szName);
+ 	  } else
+ 		bFound = FALSE;
+       } else {
+@@ -685,13 +685,13 @@
+ 	PNODE pNode;
+ 
+ 	while (TRUE) {
+-		if (SendMessage(hwndLB, LB_GETTEXT, iStartInd, (DWORD)(LPSTR)&dwTemp) == LB_ERR)
++		if (SendMessage(hwndLB, LB_GETTEXT, iStartInd, (LPARAM)(LPSTR)&dwTemp) == LB_ERR)
+ 			return NULL;
+ 
+ 		pNode = (PNODE)dwTemp;
+ 
+ 		if (pNode->nLevels == (BYTE)iLevelParent) {
+-			SendMessage(hwndLB, LB_GETTEXT, iStartInd, (DWORD)(LPSTR)&dwTemp);
++			SendMessage(hwndLB, LB_GETTEXT, iStartInd, (LPARAM)(LPSTR)&dwTemp);
+ 			return (PNODE)dwTemp;
+ 		}
+ 
+@@ -726,7 +726,7 @@
+ 		    (wView  == (GetWindowWord(hwndSrc, GWW_VIEW) & VIEW_PLUSES)) &&
+ 		    (wAttribs == (GetWindowWord(hwndSrc, GWW_ATTRIBS) & ATTR_HS))) {
+ 
+-			SendMessage(hwndSrc, FS_GETDIRECTORY, sizeof(szSrc), (DWORD)(LPSTR)szSrc);
++			SendMessage(hwndSrc, FS_GETDIRECTORY, sizeof(szSrc), (LPARAM)(LPSTR)szSrc);
+ 			StripBackslash(szSrc);
+ 
+ 			if (!lstrcmpi(szDir, szSrc))	 // are they the same?
+@@ -750,7 +750,7 @@
+ 
+ 		pLastParent = NULL;
+ 
+-		for (i = 0; SendMessage(hwndLBSrc, LB_GETTEXT, i, (DWORD)(LPSTR)&dwTemp) != LB_ERR; i++) {
++		for (i = 0; SendMessage(hwndLBSrc, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp) != LB_ERR; i++) {
+ 
+ 			pNode = (PNODE)dwTemp;
+ 
+@@ -789,7 +789,7 @@
+ 
+   nIndex = (int)SendMessage(hwndLB, LB_GETCOUNT, 0, 0L);
+   while (--nIndex >= 0) {
+-      SendMessage(hwndLB, LB_GETTEXT, nIndex, (DWORD)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, nIndex, (LPARAM)(LPSTR)&dwTemp);
+       LocalFree((HANDLE)(PNODE)dwTemp);
+   }
+   SendMessage(hwndLB, LB_RESETCONTENT, 0, 0L);
+@@ -824,7 +824,8 @@
+   if (bDontSteal || bFullyExpand || !StealTreeData(hwndTC, hwndLB, szDefaultDir)) {
+ 
+   	wsprintf(szTemp, "%c:\\", DRIVEID(szDefaultDir) + 'A');
+-  	pNode = (PNODE)HIWORD(InsertDirectory(hwndTC, NULL, 0, szTemp));
++  	InsertDirectory(hwndTC, NULL, 0, szTemp);
++  	pNode = g_last_pnode;
+ 
+ 	if (pNode) {
+ 
+@@ -878,7 +879,7 @@
+   	dwTemp = FindItemFromPath(hwndLB, szDefaultDir, FALSE);
+ 
+ 	if (LOWORD(dwTemp) != 0xFFFF) {
+-		pNode = (PNODE)HIWORD(dwTemp);
++		pNode = g_last_pnode;
+ 	}
+   }
+ 
+@@ -985,13 +986,14 @@
+ 	  /* We're at the end of a path which includes a filename.  Return
+ 	   * the previously found parent.
+ 	   */
+-	  return MAKELONG(i, pPreviousNode);
++	  g_last_pnode = pPreviousNode;
++	  return MAKELONG(i, 0);
+ 	}
+ 
+       while (TRUE)
+ 	{
+ 	  /* Out of LB items?  Not found. */
+-	  if (SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)&dwTemp) == LB_ERR)
++	  if (SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp) == LB_ERR)
+ 	      return 0xFFFF;
+ 
+ 	  pNode = (PNODE)dwTemp;
+@@ -1008,7 +1010,8 @@
+ 	  i++;
+ 	}
+     }
+-  return MAKELONG(i, pPreviousNode);
++  g_last_pnode = pPreviousNode;
++  return MAKELONG(i, 0);
+ }
+ 
+ 
+@@ -1041,10 +1044,10 @@
+   if (bSel && (hwndDragging == hwndLB))
+       return;
+ 
+-  SendMessage(hwndLB, LB_GETTEXT, iItem, (DWORD)(LPSTR)&dwTemp);
++  SendMessage(hwndLB, LB_GETTEXT, iItem, (LPARAM)(LPSTR)&dwTemp);
+   pNode = (PNODE)dwTemp;
+ 
+-  SendMessage(hwndLB, LB_GETITEMRECT, iItem, (DWORD)(LPRECT)&rc);
++  SendMessage(hwndLB, LB_GETITEMRECT, iItem, (LPARAM)(LPRECT)&rc);
+ 
+   hdc = GetDC(hwndLB);
+ 
+@@ -1145,7 +1148,7 @@
+   while (TRUE)
+   {
+     /* Make sure we don't run off the end of the listbox. */
+-    if (SendMessage(hwndLB, LB_GETTEXT, nIndexT, (DWORD)(LPSTR)&dwTemp) == LB_ERR)
++    if (SendMessage(hwndLB, LB_GETTEXT, nIndexT, (LPARAM)(LPSTR)&dwTemp) == LB_ERR)
+       break;
+ 
+     pNode = (PNODE)dwTemp;
+@@ -1187,7 +1190,7 @@
+       if ((nIndex = (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L)) == LB_ERR)
+ 	  return;
+ 
+-  SendMessage(hwndLB, LB_GETTEXT, nIndex, (DWORD)(LPSTR)&dwTemp);
++  SendMessage(hwndLB, LB_GETTEXT, nIndex, (LPARAM)(LPSTR)&dwTemp);
+   pNode = (PNODE)dwTemp;
+ 
+   // collapse the current contents so we avoid doubling existing "plus" dirs
+@@ -1256,7 +1259,7 @@
+ 
+ /* WndProc for the directory tree control. */
+ 
+-LONG FAR PASCAL TreeControlWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL TreeControlWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   WORD		    iSel;
+   int		    i, j;
+@@ -1288,7 +1291,7 @@
+ 		  break;
+ 	    }
+ 
+-	  SendMessage(hwndLB, LB_GETTEXT, nIndex, (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, nIndex, (LPARAM)(LPSTR)&dwTemp);
+ 	  pParentNode = (PNODE)dwTemp;
+ 
+ 	  // short circuit if we are already in this state
+@@ -1312,7 +1315,7 @@
+       	  if (GetWindowWord(hWnd, GWW_READLEVEL))
+ 	  	return 1;
+ 
+-	  SendMessage(hwndLB, LB_GETTEXT, (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L), (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L), (LPARAM)(LPSTR)&dwTemp);
+ 	  pNode = (PNODE)dwTemp;
+ 
+ 	  if (pNode->wFlags & TF_EXPANDED)
+@@ -1328,7 +1331,8 @@
+ 	  // wParam is the listbox index of path to get
+ 	  // lParam LOWORD is PSTR to buffer to fill in
+ 
+-	  SendMessage(hwndLB, LB_GETTEXT, wParam, (DWORD)(LPSTR)&dwTemp);
++	  dwTemp = 0;
++	  if (SendMessage(hwndLB, LB_GETTEXT, wParam, (LPARAM)(LPSTR)&dwTemp) == LB_ERR || !dwTemp) { if (lParam) ((PSTR)lParam)[0] = 0; break; }
+ 	  pNode = (PNODE)dwTemp;
+ 	  GetTreePath(pNode, (PSTR)lParam);
+ 	  break;
+@@ -1364,7 +1368,7 @@
+ 	  if ((PSTR)lParam) {
+ 	  	lstrcpy(szPath, (PSTR)lParam);			// yes, use it
+ 	  } else {
+-		SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);	// no, use current
++		SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);	// no, use current
+ 		StripBackslash(szPath);
+ 	  }
+ 
+@@ -1422,7 +1426,7 @@
+ #endif
+ 	  for (j=1; j < cItems; j++)
+ 	    {
+-	      SendMessage(hwndLB, LB_GETTEXT, (i+j) % cItems, (DWORD)(LPSTR)&dwTemp);
++	      SendMessage(hwndLB, LB_GETTEXT, (i+j) % cItems, (LPARAM)(LPSTR)&dwTemp);
+ 	      szB[0] = ((PNODE)dwTemp)->szName[0];
+ #ifdef DBCS
+ 	      if (IsDBCSLeadByte(szB[0]))
+@@ -1636,7 +1640,7 @@
+ 	  	break;
+ 
+ 	  dwTemp = FindItemFromPath(hwndLB, (LPSTR)lParam, wParam == FSC_MKDIR);
+-	  pNode = (PNODE)HIWORD(dwTemp);
++	  pNode = g_last_pnode;
+ 	  nIndex = LOWORD(dwTemp);
+ 
+ 	  if (nIndex == 0xFFFF)	  /* Did we find it? */
+@@ -1671,12 +1675,12 @@
+ 		  if (GetWindowWord(hwndParent, GWW_VIEW) & VIEW_PLUSES)
+ 		    {
+ 		      lstrcpy(szPath, (LPSTR)lParam);
+-		      ScanDirLevel((PNODE)HIWORD(dwTemp), szPath, ATTR_DIR |
++		      ScanDirLevel(g_last_pnode, szPath, ATTR_DIR |
+ 			    (GetWindowWord(hwndParent, GWW_ATTRIBS) & ATTR_HS));
+ 
+ 		      // Invalidate the window so the plus gets drawn if needed
+ 
+-		      if (((PNODE)HIWORD(dwTemp))->wFlags & TF_HASCHILDREN)
++		      if (g_last_pnode->wFlags & TF_HASCHILDREN)
+ 			  InvalidateRect(hWnd, NULL, FALSE);
+ 		    }
+ 
+@@ -1706,7 +1710,7 @@
+ 		      // the level of that being deleted.
+ 		      i = nIndex;
+ 		      do {
+-			  SendMessage(hwndLB, LB_GETTEXT, --i, (DWORD)(LPSTR)&dwTemp);
++			  SendMessage(hwndLB, LB_GETTEXT, --i, (LPARAM)(LPSTR)&dwTemp);
+ 			  pNodePrev = (PNODE)LOWORD(dwTemp);
+ 		      } while (pNodePrev->nLevels > pNode->nLevels);
+ 
+@@ -1765,9 +1769,9 @@
+ 		hwndParent = GetParent(hWnd);
+ 
+ 	  	CurSel = (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L);
+-		SendMessage(hWnd, TC_GETDIR, CurSel, MAKELONG(szPath, 0));
++		SendMessage(hWnd, TC_GETDIR, CurSel, (LPARAM)(LPSTR)szPath);
+ 		AddBackslash(szPath);
+-		SendMessage(hwndParent, FS_GETFILESPEC,  sizeof(szPath) - lstrlen(szPath), (LONG)(LPSTR)szPath+lstrlen(szPath));
++		SendMessage(hwndParent, FS_GETFILESPEC,  sizeof(szPath) - lstrlen(szPath), (LPARAM)(LPSTR)szPath+lstrlen(szPath));
+ 
+ 		if (hwndDir = HasDirWindow(hwndParent)) {
+ 
+@@ -1781,7 +1785,7 @@
+ 	  			CurSel != ((int)SendMessage(hwndLB, LB_GETCOUNT, 0, 0L) - 1)) {
+ 	  			wParam = CD_PATH | CD_ALLOWABORT;
+ 			}
+-			SendMessage(hwndDir, FS_CHANGEDISPLAY, wParam, (DWORD)(LPSTR)szPath);
++			SendMessage(hwndDir, FS_CHANGEDISPLAY, wParam, (LPARAM)(LPSTR)szPath);
+ 
+ 		} else {
+ 			SetMDIWindowText(hwndParent, szPath);
+@@ -1832,7 +1836,7 @@
+ 	  	return 1;
+ 
+ 	  /* Get the node they clicked on. */
+-	  SendMessage(hwndLB, LB_GETTEXT, wParam, (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, wParam, (LPARAM)(LPSTR)&dwTemp);
+ 	  pNode = (PNODE)dwTemp;
+           lstrcpy(szPath, pNode->szName);
+ 	  if ((wTextAttribs & TA_LOWERCASE) && !(pNode->wFlags & TF_LFN))
+@@ -1899,7 +1903,7 @@
+ 	      return 1;
+ 
+ 	  /* Enter Danger Mouse's BatCave. */
+-	  SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	  SendMessage(GetParent(hWnd), FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 	  StripBackslash(szPath);
+ 	  hwndDragging = hwndLB;
+ 	  iCurDrag = SINGLECOPYCURSOR;
+@@ -1957,7 +1961,7 @@
+ 		  else if (GetKeyState(VK_MENU)<0 || GetKeyState(VK_SHIFT)<0)	// ALT || SHIFT
+ 		      bCopy = FALSE;
+ 		  else
+-		      bCopy = (GetDrive(lpds->hwndSink, lpds->ptDrop) != GetDrive(lpds->hwndSource, MAKEPOINT(lpds->ptDrop)));
++		      bCopy = (GetDrive(lpds->hwndSink, lpds->ptDrop) != GetDrive(lpds->hwndSource, lpds->ptDrop));
+           } else {
+               bCopy = TRUE;
+ 	  }
+@@ -1970,7 +1974,7 @@
+ 
+ 	      iSel = (WORD)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L);
+ 
+-	      if (!(BOOL)SendMessage(hwndLB, LB_GETITEMRECT, iSel, (DWORD)(LPRECT)&rc))
++	      if (!(BOOL)SendMessage(hwndLB, LB_GETITEMRECT, iSel, (LPARAM)(LPRECT)&rc))
+                   break;
+ 
+ 	      InvalidateRect(hwndLB, &rc, FALSE);
+@@ -2035,7 +2039,7 @@
+ 
+           // Get the destination
+ 
+-	  SendMessage(hWnd, TC_GETDIR, nIndex, (DWORD)(LPSTR)szPath);
++	  SendMessage(hWnd, TC_GETDIR, nIndex, (LPARAM)(LPSTR)szPath);
+ 	  CheckEscapes(szPath);
+ 
+ 	  // if source and dest are the same make this a NOP
+@@ -2070,13 +2074,13 @@
+ 	  	return -2L;
+ 
+ 	  j = 1;
+-	  SendMessage(hwndLB, LB_GETTEXT, i, (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp);
+ 	  pNode = (PNODE)dwTemp;
+ 
+ 	  switch (wParam)
+ 	    {
+ 	      case VK_LEFT:
+-		  while (SendMessage(hwndLB, LB_GETTEXT, --i, (DWORD)(LPSTR)&dwTemp) != LB_ERR)
++		  while (SendMessage(hwndLB, LB_GETTEXT, --i, (LPARAM)(LPSTR)&dwTemp) != LB_ERR)
+ 		    {
+ 		      if (((PNODE)dwTemp) == pNode->pParent)
+ 			  return(SHOVEIT(i));
+@@ -2084,7 +2088,7 @@
+ 		  goto SameSelection;
+ 
+ 	      case VK_RIGHT:
+-		  if ((SendMessage(hwndLB, LB_GETTEXT, i+1, (DWORD)(LPSTR)&dwTemp) == LB_ERR)
++		  if ((SendMessage(hwndLB, LB_GETTEXT, i+1, (LPARAM)(LPSTR)&dwTemp) == LB_ERR)
+ 		      || (((PNODE)dwTemp)->pParent != pNode))
+ 		    {
+ 		      goto SameSelection;
+@@ -2100,7 +2104,7 @@
+ 		  if (GetKeyState(VK_CONTROL) >= 0)
+ 		      return(-1L);
+ 
+-		  while (SendMessage(hwndLB, LB_GETTEXT, i += j, (DWORD)(LPSTR)&dwTemp) != LB_ERR)
++		  while (SendMessage(hwndLB, LB_GETTEXT, i += j, (LPARAM)(LPSTR)&dwTemp) != LB_ERR)
+ 		    {
+ 		      if (((PNODE)dwTemp)->pParent == pNode->pParent)
+ 			  return(SHOVEIT(i));
+@@ -2127,7 +2131,7 @@
+                      hwndLB = GetDlgItem (hwndDir,IDCW_LISTBOX);
+                      if (hwndLB) {
+                         SendMessage (hwndLB,LB_GETTEXT,0,
+-                                     (LONG)(LPSTR) &dwTemp);
++                                     (LPARAM)(LPSTR) &dwTemp);
+                         bDir = (BOOL) dwTemp;
+                      }
+                   }
+@@ -2152,7 +2156,7 @@
+ 		  nStartLevel = pNode->nLevels;
+ 
+ 		  do {
+-			SendMessage(hwndLB, LB_GETTEXT, --i, (DWORD)(LPSTR)&dwTemp);
++			SendMessage(hwndLB, LB_GETTEXT, --i, (LPARAM)(LPSTR)&dwTemp);
+ 		  } while (i > 0 && ((PNODE)dwTemp)->nLevels >= nStartLevel);
+ 
+ 		  return SHOVEIT(i);

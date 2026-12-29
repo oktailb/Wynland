@@ -1,0 +1,48 @@
+--- winfile.c
++++ winfile.c
+@@ -259,7 +259,7 @@
+ 
+   // cannot run in a long directory
+   SendMessage(hwndActive, FS_GETDIRECTORY, MAXPATHLEN,
+-	    (DWORD)(LPSTR)szTemp);
++	    (LPARAM)(LPSTR)szTemp);
+   StripBackslash(szTemp);
+   wMenuFlags = IsLFN(szTemp) ? MF_BYCOMMAND | MF_GRAYED
+ 				  : MF_BYCOMMAND | MF_ENABLED;
+@@ -274,7 +274,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-LONG FAR PASCAL FrameWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL FrameWndProc(HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   RECT	   rc;
+   HMENU    hMenu;
+@@ -963,17 +963,11 @@
+ {
+     int diff;
+ 
+-    _asm {
+-	;; lea	ax, end
+-	mov	ax, pStackTop
+-	sub	ax, sp
+-	mov	diff, ax
+-	}
++    diff = -8192;
+ 
+     if (diff >= 0)
+       {
+ 	OutputDebugString("WINFILE FATAL ERROR ** STACK OVERFLOW **\r\n");
+-	_asm { int 3 };
+ 	FatalExit(0x0CAC);
+ 	PostQuitMessage(0);
+       }
+@@ -1062,7 +1056,7 @@
+ 
+       /* Get the DTA index. */
+ 
+-      SendMessage (hwndLB,LB_GETTEXT,0,(LONG)(LPSTR) &dwTemp);
++      SendMessage (hwndLB,LB_GETTEXT,0,(LPARAM)(LPSTR) &dwTemp);
+       if ((GETDTAPTR (lpDTA,dwTemp)->Attrib & ATTR_DIR) &&
+ 	    (GETDTAPTR (lpDTA,dwTemp)->Attrib & ATTR_PARENT))
+ 	  goto ReturnFalse;

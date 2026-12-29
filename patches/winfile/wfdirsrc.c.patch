@@ -1,0 +1,88 @@
+--- wfdirsrc.c
++++ wfdirsrc.c
+@@ -127,11 +127,11 @@
+ 	for (i = 0; i < iMac; i++) {
+ 
+ 		if (bSearch) {
+-			SendMessage(hwndLB, LB_GETTEXT, i, (DWORD)(LPSTR)szTemp);
++			SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)szTemp);
+ 			StripPath(szTemp);
+ 		} else {
+ 
+-			SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)&dwTemp);
++			SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 			if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT)
+ 				continue;
+@@ -168,7 +168,7 @@
+   /* Invalidate the bitmap parts of all visible, selected items. */
+   iSel = (WORD)SendMessage(hwndLB, LB_GETTOPINDEX, 0, 0L);
+ 
+-  while (SendMessage(hwndLB, LB_GETITEMRECT, iSel, (DWORD)(LPRECT)&rc) != LB_ERR)
++  while (SendMessage(hwndLB, LB_GETITEMRECT, iSel, (LPARAM)(LPRECT)&rc) != LB_ERR)
+     {
+       /* Is this item selected? */
+       if ((BOOL)SendMessage(hwndLB, LB_GETSEL, iSel, 0L))
+@@ -448,7 +448,7 @@
+ 
+ 	  } else {
+ 
+-	      SendMessage(hwndLB, LB_GETTEXT, (WORD)(lpds->dwControlData), (DWORD)(LPSTR)&dwTemp);
++	      SendMessage(hwndLB, LB_GETTEXT, (WORD)(lpds->dwControlData), (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	      if (!(hDTA = GetWindowWord(GetParent(hwndLB), GWW_HDTA)))
+ 		  goto DragLoopCont;
+@@ -481,7 +481,7 @@
+ 
+ 	  // Are we over an Executable?
+ 
+-	  SendMessage(lpds->hwndSink, LB_GETTEXT, (WORD)(lpds->dwControlData), (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(lpds->hwndSink, LB_GETTEXT, (WORD)(lpds->dwControlData), (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	  if (!(hDTA = GetWindowWord(GetParent(lpds->hwndSink), GWW_HDTA)))
+ 	      goto DragLoopCont;
+@@ -540,7 +540,7 @@
+   /* We only put rectangles around directories and program items. */
+   if (bSearch)
+     {
+-      SendMessage(hwndLB, LB_GETTEXT, iItem, (DWORD)(LPSTR)szTemp);
++      SendMessage(hwndLB, LB_GETTEXT, iItem, (LPARAM)(LPSTR)szTemp);
+ 
+       // this is bused, we must test this as attributes
+ 
+@@ -552,7 +552,7 @@
+       if (!(hMem = GetWindowWord(GetParent(hwndLB), GWW_HDTA)))
+ 	  return;
+       lpDTA = (LPDTASTUFF)GlobalLock(hMem);
+-      SendMessage(hwndLB, LB_GETTEXT, iItem, (DWORD)(LPSTR)&dwTemp);
++      SendMessage(hwndLB, LB_GETTEXT, iItem, (LPARAM)(LPSTR)&dwTemp);
+ 
+       if (!(GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_DIR) && !IsProgram(GETDTAPTR(lpDTA, dwTemp)->szName))
+ 	{
+@@ -565,7 +565,7 @@
+ 
+   /* Turn the item's rectangle on or off. */
+ 
+-  SendMessage(hwndLB, LB_GETITEMRECT, iItem, (DWORD)(LPRECT)&rc);
++  SendMessage(hwndLB, LB_GETITEMRECT, iItem, (LPARAM)(LPRECT)&rc);
+   GetClientRect(hwndLB,&rcT);
+   IntersectRect(&rc,&rc,&rcT);
+ 
+@@ -815,7 +815,7 @@
+        */
+       if (bSearch)
+ 	{
+-	  SendMessage(hwndLB, LB_GETTEXT, wParam, (DWORD)(LPSTR)szFileName);
++	  SendMessage(hwndLB, LB_GETTEXT, wParam, (LPARAM)(LPSTR)szFileName);
+           bDir = GetSearchAttribs(hwndLB, wParam) & ATTR_DIR;
+ 	}
+       else
+@@ -827,7 +827,7 @@
+ 	  hDTA = GetWindowWord(hWnd, GWW_HDTA);
+ 	  lpDTA = (LPDTASTUFF)GlobalLock(hDTA);
+ 
+-	  SendMessage(hwndLB, LB_GETTEXT, wParam, (DWORD)(LPSTR)&dwTemp);
++	  SendMessage(hwndLB, LB_GETTEXT, wParam, (LPARAM)(LPSTR)&dwTemp);
+ 
+ 	  lstrcpy(szFileName, GETDTAPTR(lpDTA, dwTemp)->szName);
+ 	  bDir = GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_DIR;

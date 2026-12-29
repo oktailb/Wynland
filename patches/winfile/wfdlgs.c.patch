@@ -1,0 +1,74 @@
+--- wfdlgs.c
++++ wfdlgs.c
+@@ -115,7 +115,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL OtherDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL OtherDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   WORD		wView;
+   register HWND hwndActive;
+@@ -196,7 +196,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL IncludeDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL IncludeDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   WORD wAttribs;
+   HWND hwndActive;
+@@ -210,7 +210,7 @@
+     {
+       case WM_INITDIALOG:
+ 
+-	  SendMessage(hwndActive, FS_GETFILESPEC, sizeof(szTemp), (LONG)(LPSTR)szTemp);
++	  SendMessage(hwndActive, FS_GETFILESPEC, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 	  SetDlgItemText(hDlg, IDD_NAME, szTemp);
+ 	  SendDlgItemMessage(hDlg, IDD_NAME, EM_LIMITTEXT, MAXFILENAMELEN-1, 0L);
+     
+@@ -262,7 +262,7 @@
+ 		  // flags.  major bummer...  FIX31
+ 
+ 		  if (hwndDir = HasDirWindow(hwndActive)) {
+-		      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++		      SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 		      lstrcat(szTemp, szInclude);
+ 		      SetWindowText(hwndActive, szTemp);
+ 		      SetWindowWord(hwndActive, GWW_ATTRIBS, wAttribs);
+@@ -289,7 +289,7 @@
+ }
+ 
+ 
+-int FAR PASCAL SelectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL SelectDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	HWND hwndActive, hwnd;
+ 	char szList[128];
+@@ -336,7 +336,7 @@
+ 				p = szList;
+ 
+ 				while (p = GetNextFile(p, szSpec, sizeof(szSpec)))
+-					SendMessage(hwnd, FS_SETSELECTION, (BOOL)(wParam == IDOK), MAKELONG((PSTR)szSpec, 0));
++					SendMessage(hwnd, FS_SETSELECTION, (BOOL)(wParam == IDOK), (LPARAM)(LPSTR)szSpec);
+ 			}
+ 
+ 			if (hwnd != hwndSearch)
+@@ -360,7 +360,7 @@
+ 	return TRUE;
+ }
+ 
+-BOOL FAR PASCAL FontHookProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++BOOL FAR PASCAL FontHookProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	switch (wMsg) {
+ 	case WM_INITDIALOG:
+@@ -529,7 +529,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL ConfirmDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL ConfirmDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   switch (wMsg)
+     {

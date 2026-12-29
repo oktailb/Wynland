@@ -1,0 +1,335 @@
+--- wfcopy.c
++++ wfcopy.c
+@@ -55,7 +55,7 @@
+ WORD NEAR PASCAL SafeFileRemove(PSTR szFileOEM);
+ BOOL NEAR PASCAL IsWindowsFile(PSTR szFileOEM);
+ 
+-int  FAR PASCAL ReplaceDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
++int  FAR PASCAL ReplaceDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
+ 
+ 
+ BOOL PASCAL IsValidChar(unsigned char ch, BOOL fPath)
+@@ -743,7 +743,7 @@
+ 
+ 
+ 
+-int FAR PASCAL ReplaceDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL ReplaceDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   	STKCHK();
+ 
+@@ -847,7 +847,7 @@
+       // dwContext = IDH_DLGFIRST + dlg;
+ 
+       params.bWriteProtect = TRUE;
+-      w = DialogBoxParam(hAppInstance, MAKEINTRESOURCE(dlg), hDlg, lpfp, (LONG)(LPPARAM_REPLACEDLG)&params);
++      w = DialogBoxParam(hAppInstance, MAKEINTRESOURCE(dlg), hDlg, lpfp, (LPARAM)(LPPARAM_REPLACEDLG)&params);
+       // dwContext = dwSave;
+ 
+       if (w == IDYES)
+@@ -863,7 +863,7 @@
+       // DWORD dwSave = dwContext;
+ 
+       // dwContext = IDH_DLGFIRST + dlg;
+-      w = DialogBoxParam(hAppInstance, MAKEINTRESOURCE(dlg), hDlg, lpfp, (LONG)(LPPARAM_REPLACEDLG)&params);
++      w = DialogBoxParam(hAppInstance, MAKEINTRESOURCE(dlg), hDlg, lpfp, (LPARAM)(LPPARAM_REPLACEDLG)&params);
+       // dwContext = dwSave;
+   }
+ 
+@@ -1176,7 +1176,7 @@
+ PSTR pszDialogFrom;
+ PSTR pszDialogTo;
+ 
+-BOOL FAR PASCAL GetNameDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam)
++BOOL FAR PASCAL GetNameDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+     char szT[14];
+     PSTR p;
+@@ -1306,7 +1306,7 @@
+ 
+ #else
+ 
+-BOOL FAR PASCAL GetNameDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam)
++BOOL FAR PASCAL GetNameDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+     return FALSE;
+ }
+@@ -2720,37 +2720,14 @@
+ 
+ int NEAR PASCAL _lcreatOEM(PSTR pszFile, WORD wAttribs)
+ {
+-	_asm {
+-
+-	mov	dx,pszFile
+-	mov	cx,wAttribs
+-	mov	ah,3Ch
+-	int	21h
+-	jnc	it_worked
+-	mov	ax,-1
+-it_worked:		; AX has file handle
+-	}
+-
+-	if (0) return 0;	// avoid warning, optimized out
++    int fd = wf_posix_create_rw(pszFile, wAttribs);
++    return (fd < 0) ? -1 : fd;
+ }
+ 
+ 
+ WORD FAR PASCAL FileRemove(PSTR pSpec)
+ {
+-	_asm {
+-	    mov	dx,pSpec
+-	    mov	ah,41h		; remove file
+-	    int	21h
+-	    jc	fr_exit
+-	    sub	ax,ax		; Return 0 for success
+-	    jmp	done
+-fr_exit:
+-	    mov	ah, 59h		; get extended error
+-	    xor	bx, bx
+-	    int	21h		; ax:bx returns extended error info
+-done:
+-	}
+-	if (0) return 0;	// avoid warning, optimized out
++    return (WORD)DosDelete(pSpec);
+ }
+ 
+ 
+@@ -2759,20 +2736,7 @@
+ 	WORD result;
+ 
+ TryAgain:
+-	_asm {
+-	    push    ds
+-	    pop     es
+-
+-	    mov     dx,pFrom
+-	    mov     di,pTo
+-	    mov     ah,56h		; DOS move
+-	    int	    21h
+-	jc	    fm_exit
+-
+-	    sub     ax,ax		; Return 0 for success
+-	fm_exit:
+-	    mov	    result,ax
+-	}
++	result = (WORD)wf_posix_rename(pFrom, pTo);
+ 
+ 	// try to create the destination if it is not there
+ 
+@@ -2954,34 +2918,11 @@
+           else
+              wAttrib = ATTR_ARCHIVE;
+ 
+-          _asm {
+-             ; Call DOS Extended File Open.  Set DS:SI -> dest name
+-             mov ax,6C00h
+-             mov bx,2012h	; no int24, deny write, open for read/write
+-             mov cx,wAttrib
+-             mov dx,0012h	; replace if open, create if not
+-             mov si,pszFile
+-             int 21h
+-             mov fh,ax		; file handle or error code
+-	     jc	 open_failed
+-          }
++          fh = wf_posix_create_rw(pszFile, wAttrib);
++          if (fh < 0) { fh = -fh; goto open_failed; }
+     } else {
+-          _asm {
+-             ; Call DOS Create File With Handle.  Set DS:DX -> dest name
+-             mov ah,3Ch
+-             mov cx,0
+-             mov dx,pszFile
+-             int 21h
+-             mov fh,ax		; file handle or error code
+-	     jc	 open_failed
+-          }
+-    }
+-    _asm {
+-       ; Call DOS IOCTL to set device up for RAW mode
+-       mov bx,fh
+-       mov dx,20h
+-       mov ax,4401h
+-       int 21h
++          fh = wf_posix_create_rw(pszFile, 0);
++          if (fh < 0) { fh = -fh; goto open_failed; }
+     }
+     *pfh = fh;
+     return TRUE;
+@@ -3074,20 +3015,9 @@
+          return DE_OPCANCELLED;
+ 
+       pTemp = pCopyQueue[i].szSource;
+-      _asm {
+-         ; Call DOS Open File With Handle.  Set DS:DX -> source file name.
+-         mov ax,3D20h	; try deny write share bits
+-         mov dx,pTemp
+-         int 21h
+-         mov fh,ax	; file handle or error code
+-	 jnc open_ok
+-
+-         mov ax,3D00h	; no share flags if that didn't work
+-         mov dx,pTemp
+-         int 21h
+-         mov fh,ax	; file handle or error code
+-	 jnc open_ok
+-      }
++      fh = wf_posix_open_read(pTemp);
++      if (fh >= 0) goto open_ok;
++      fh = -fh;
+       CopyError(pCopyQueue[i].szSource, pCopyQueue[i].szDest, fh, FUNC_COPY, OPER_DOFILE);
+ 
+       return DE_OPCANCELLED;	// error already reported
+@@ -3095,13 +3025,7 @@
+ open_ok:
+       pCopyQueue[i].hSource = fh;
+ 
+-      _asm {
+-         ; Call DOS IOCTL to set device up for RAW mode.
+-         mov bx,fh
+-         mov dx,20h
+-         mov ax,4401h
+-         int 21h
+-      }
++
+ 
+ #ifdef DEBUG
+       wsprintf(buf, "Open src:%s -> %d\r\n", (LPSTR)pTemp, fh);
+@@ -3112,27 +3036,13 @@
+ 
+       fh = pCopyQueue[i].hSource;
+       if (!IsSerialDevice(fh)) {
+-         _asm {
+-            ; Call DOS Get Date/Time of File.
+-            mov ax,5700h
+-            mov bx,fh
+-            int 21h
+-	    jc  no_date
+-            mov wTime,cx
+-            mov wDate,dx
+-         }
++         if (wf_posix_get_mtime(fh, &wDate, &wTime) != 0) goto no_date;
+          pCopyQueue[i].wDate = wDate;
+          pCopyQueue[i].wTime = wTime;
+ no_date:
+          pTemp = pCopyQueue[i].szSource;
+-         _asm {
+-            ; Call DOS Get File Attributes
+-            mov ax,4300h
+-            mov dx,pTemp
+-            int 21h
+-	    jc  no_attribs
+-            mov wAttrib,cx
+-         }
++         wAttrib = GetFileAttributes(pTemp);
++         if (wAttrib & 0x8000) goto no_attribs;
+          pCopyQueue[i].wAttrib |= (wAttrib | ATTR_HAVE_ATTRIBS);
+ no_attribs:
+ 	 ;
+@@ -3204,20 +3114,9 @@
+                return DE_OPCANCELLED;
+ 
+             fh = pCopyQueue[i].hSource;
+-            _asm {
+-
+-               ; Call DOS Read File.  Set DS:DX -> read buffer.  
+-
+-               mov cx,wCopyBufferSize
+-               mov bx,fh
+-               mov ah,3Fh
+-               push ds
+-               lds dx,lpCopyBuffer
+-               int 21h
+-               pop ds
+-               mov wRead,ax	; # bytes read or error code
+-	       jnc read_ok
+-            }
++            { int r = wf_posix_read_fd(fh, lpCopyBuffer, wCopyBufferSize);
++              if (r >= 0) { wRead = (WORD)r; goto read_ok; }
++              wRead = (WORD)GetExtendedError(); }
+             // Error during file read
+ 
+             CopyError(pCopyQueue[i].szSource, pCopyQueue[i].szDest, wRead, FUNC_COPY, OPER_DOFILE);
+@@ -3225,20 +3124,9 @@
+ 	    return DE_OPCANCELLED;	// error already reported
+ read_ok:
+             fh = pCopyQueue[i].hDest;
+-            _asm {
+-
+-               ; Call DOS Write File.  Set DS:DX -> data buffer.
+-         
+-               mov bx,fh
+-               mov cx,wRead	; size (can be zero to terminate file)
+-               mov ah,40h
+-               push ds
+-               lds dx,lpCopyBuffer
+-               int 21h
+-               pop ds
+-               mov wWrite,ax	; bytes written or error code
+-	       jnc write_ok
+-            }
++            { int w = wf_posix_write_fd(fh, lpCopyBuffer, wRead);
++              if (w >= 0) { wWrite = (WORD)w; goto write_ok; }
++              wWrite = (WORD)GetExtendedError(); }
+ 
+             CopyError(pCopyQueue[i].szSource, pCopyQueue[i].szDest, wWrite | ERRORONDEST, FUNC_COPY, OPER_DOFILE);
+ 
+@@ -3274,12 +3162,7 @@
+ 			OutputDebugString(buf);
+ #endif
+                         pTemp = pCopyQueue[j].szDest;
+-                        _asm {
+-                           ; Call DOS Delete File.  Set DS:DX -> dest file name
+-                           mov ah,41h
+-                           mov dx,pTemp
+-                           int 21h
+-                        }
++                        DosDelete(pTemp);
+ 	            }
+ 		    for (j = iStart; j < i; j++) {
+ #ifdef DEBUG
+@@ -3322,14 +3205,7 @@
+          if (!IsSerialDevice(fh)) {
+             wTime = pCopyQueue[i].wTime;
+             wDate = pCopyQueue[i].wDate;
+-            _asm {
+-               ; Call the DOS Set File Date/Time
+-               mov cx,wTime
+-               mov dx,wDate
+-               mov bx,fh
+-               mov ax,5701h
+-               int 21h
+-            }
++            wf_posix_set_mtime(fh, wDate, wTime);
+          }
+ 
+ #ifdef DEBUG
+@@ -3350,13 +3226,7 @@
+ 
+             if (wAttrib & ATTR_HAVE_ATTRIBS) {
+                 wAttrib &= ATTR_USED;
+-                _asm {
+-                    ; Call DOS Set File Attributes
+-                    mov cx,wAttrib
+-                    mov ax,4301h
+-                    mov dx,pTemp
+-                    int 21h
+-                }
++                SetFileAttributes(pTemp, wAttrib);
+ 	    }
+          }
+    }
+@@ -3576,12 +3446,7 @@
+ 
+ 	  if (!(pCopyQueue[i].wAttrib & ATTR_COPIED)) {
+               pTemp = pCopyQueue[i].szDest;
+-              _asm {
+-                 ; Call DOS Delete File.  Set DS:DX -> dest file name
+-                 mov ah,41h
+-                 mov dx,pTemp
+-                 int 21h
+-              }
++              DosDelete(pTemp);
+ 	  }
+       }
+    }

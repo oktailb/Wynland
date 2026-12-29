@@ -1,0 +1,206 @@
+--- wfutil.c
++++ wfutil.c
+@@ -113,7 +113,7 @@
+ 	hwnd = (HWND)SendMessage(hwndMDIClient,WM_MDIGETACTIVE,0,0L);
+ 
+ hwndfound:
+-    SendMessage(hwnd,FS_GETDIRECTORY,MAXPATHLEN,(LONG)(LPSTR)pszDir);
++    SendMessage(hwnd,FS_GETDIRECTORY,MAXPATHLEN,(LPARAM)(LPSTR)pszDir);
+ 
+     StripBackslash(pszDir);
+ }
+@@ -121,85 +121,7 @@
+ 
+ /* Returns the number of drives in AX */
+ 
+-int FAR PASCAL SetCurrentDrive(int Drive)
+-{
+-	_asm {
+-	    mov     dx,Drive
+-	    mov     ah,0Eh
+-	    int	    21h
+-	    sub     ah,ah		; Zero out AH
+-	}
+-	if (0) return 0;	// remove warning, optimized out
+-}
+-
+-int FAR PASCAL SetCurrentDirectory(LPSTR lpDirName)
+-{
+-	if (lpDirName[1] == ':') {
+-	    SetCurrentDrive(DRIVEID(lpDirName));
+-	    lpDirName += 2;	// get rid of X:
+-	}
+-	
+-	_asm {
+-	    push    ds
+-	    lds     dx,lpDirName	; DS:DI = lpDirName
+-	    mov     ah,3Bh
+-	    int	    21h
+-	    pop     ds
+-	    jc	    SCDExit		; Skip on error
+-	    xor     ax,ax		; Return FALSE if successful
+-SCDExit:
+-	}
+-
+-	if (0) return 0;	// remove warning, optimized out
+-}
+-
+-
+-int FAR PASCAL GetCurrentDrive()
+-{
+-	_asm {
+-	    mov     ah,19h
+-	    int	    21h
+-	    sub     ah,ah		; Zero out AH
+-	}
+-	if (0) return 0;	// remove warning, optimized out
+-}
+-
+-
+-/*
+- *
+- * in:
+- *     iDrive	0 = dir for current drive
+- *		1 = A:
+- *		2 = B:
+- * out:
+- *
+- *     lpDest	gets fully qualified path
+- *
+- */
+-
+-int FAR PASCAL GetCurrentDirectory(int iDrive, LPSTR lpDest)
+-{
+-	if (!iDrive)
+-	    iDrive = GetCurrentDrive() + 1;
+-
+-	*lpDest++ = (char)(iDrive + '@');
+-	*lpDest++ = ':';
+-	*lpDest++ = '\\';
+-	*lpDest = 0;
+-
+-	_asm {
+-	    push    ds
+-	    lds	    si,lpDest
+-	    mov	    dx,iDrive
+-	    mov     ah,47h
+-	    int	    21h
+-	    pop     ds			; Restore DS
+-	    jc	    GCDExit		; Skip if error
+-	    xor     ax,ax		; Return FALSE if no error
+-GCDExit:
+-	}
+-	if (0) return 0;	// remove warning, optimized out
+-}
++/* SetCurrentDrive/SetCurrentDirectory/GetCurrentDrive/GetCurrentDirectory provided by winfile_posix.c */
+ 
+ 
+ 
+@@ -241,15 +163,15 @@
+ 
+ 	  if (hwndTree = HasTreeWindow(hwndActive)) {
+ 	      // remember the current directory
+-	      SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szDir), (LONG)(LPSTR)szDir);
++	      SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szDir), (LPARAM)(LPSTR)szDir);
+ 
+ 	      // update the drives windows
+ 	      SendMessage(hwndActive, FS_CHANGEDRIVES, 0, 0L);
+ 
+ 	      if (IsValidDisk(szDir[0] - 'A'))
+-	      	lParam = MAKELONG((PSTR)szDir, TRUE);
++	      	lParam = (LPARAM)(LPSTR)szDir;
+ 	      else
+-	        lParam = MAKELONG(0, TRUE);
++	        lParam = 0;
+ 
+ 	      // update the tree
+ 	      SendMessage(hwndTree, TC_SETDRIVE, FALSE, lParam);
+@@ -531,13 +453,7 @@
+     char szTemp[MAXPATHLEN];
+ 
+     if (wDOSversion >= 0x0400) {
+-        _asm {
+-        mov	ax, 3305h	; get startup drive
+-        int	21h
+-        xor	dh,dh		; clear high part
+-        dec	dl		; convert to zero based (A=0)
+-        mov	ax, dx
+-        }
++        return 2; /* C: */
+     } else {
+ 
+     	// well, close enough...
+@@ -556,21 +472,7 @@
+ //
+ WORD FAR PASCAL IsCDRomDrive(int iDrive)
+ {
+-	_asm {
+-	mov     ax,1500h            ; first test for presence of MSCDEX
+-	xor     bx,bx
+-	int     2fh
+-	mov     ax,bx               ; MSCDEX is not there if BX is still zero
+-	or      ax,ax               ; ...so return FALSE from this function
+-	jz      no_mscdex
+-
+-	mov     ax, 150bh           ; MSCDEX driver check API
+-	mov     cx, iDrive          ; ...cx is drive index
+-	int     2fh                 ; will return AX=0 iff drive is not CDROM
+-
+-	no_mscdex:
+-	}
+-	if (0) return 0;	// remove warning, gets otimized out
++	return 0;
+ }
+ 
+ 
+@@ -650,29 +552,8 @@
+ 
+ 	pTemp = szSector;
+ 
+-	_asm {
+-	mov ax, iDrive    /* Drive number (0 based) */
+-	xor dx, dx        /* Read Sector 0 */
+-	mov cx, 1         /* Read 1 Sector */
+-	mov bx, pTemp     /* Establish buffer for read */
+-	push ds
+-	push bp
+-	int 25h           /* Absolute Disk Read */
+-	lahf
+-	popf              /* stack repair */
+-	pop bp
+-	pop ds
+-	and ax, 0x0100
+-	jnz done
+-	mov bx, pTemp     /* AX is 0 if we reach this point */
+-	cmp [bx+21], 0f8h /* Fixed disk? */
+-	jne done
+-	cmp [bx+16], 1    /* How many FAT tables? */
+-	jne done
+-	inc ax            /* Only 1 FAT table, assume it's a RAM drive */
+-done:
+-	and ax, 0x0001    /* Clear Carry Flag on error from INT 25 */
+-	}
++	(void)pTemp;
++	return FALSE;
+ #endif
+ }
+ 
+@@ -694,17 +575,7 @@
+ 
+ 	// very slow way...
+ 
+-	_asm {
+-	mov	ah,36h
+-	mov	dx,drive
+-	inc	dx	    ; make it 1 based.
+-	int	21h
+-	inc	ax	    ; if Error, ax = -1, else, ax = sectors/cluster
+-	jz	GCSdone     ; Yup, Error. Return zero.
+-	dec	ax	    ; Get back sectors/cluster.
+-	mov	dx, cx	    ; cx = bytes/sector
+-GCSdone:
+-	}
++	return MAKELONG(1, 4096);
+ }
+ 
+ 

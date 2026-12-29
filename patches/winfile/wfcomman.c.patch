@@ -1,0 +1,158 @@
+--- wfcomman.c
++++ wfcomman.c
+@@ -22,7 +22,7 @@
+ 	if (!hwndSearch)
+ 		return;
+ 
+-	SendMessage(hwndSearch, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	SendMessage(hwndSearch, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 
+ 	if (DRIVEID(pszPath) == DRIVEID(szPath)) {
+ 	      SendMessage(hwndSearch, WM_FILESYSCHANGE, wFunction, 0L);
+@@ -246,13 +246,13 @@
+ 
+ 	  /* Update the original directory window (if any). */
+ 	  if (hwndOld = LocateDirWindow(szFrom, FALSE))
+-	      SendMessage(hwndOld, WM_FILESYSCHANGE, wFunction, (DWORD)(LPSTR)szFrom);
++	      SendMessage(hwndOld, WM_FILESYSCHANGE, wFunction, (LPARAM)(LPSTR)szFrom);
+ 
+ 	  NotifySearchFSC(szTo, wFunction);
+ 
+ 	  /* Update the new directory window (if any). */
+ 	  if ((hwnd = LocateDirWindow(szTo, FALSE)) && (hwnd != hwndOld))
+-	      SendMessage(hwnd, WM_FILESYSCHANGE, wFunction, (DWORD)(LPSTR)szTo);
++	      SendMessage(hwnd, WM_FILESYSCHANGE, wFunction, (LPARAM)(LPSTR)szTo);
+ 
+ 	  /* Are we renaming a directory? */
+ 	  lstrcpy(szTemp, szTo);
+@@ -268,33 +268,33 @@
+ 				// if the current selection is szFrom, we update the
+ 				// selection after the rename occurs
+ 
+-				SendMessage(hwnd, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++				SendMessage(hwnd, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 				StripBackslash(szPath);
+ 
+ 				// add the new name first
+ 
+-				SendMessage(hwndTC, WM_FILESYSCHANGE, FSC_MKDIR, (DWORD)(LPSTR)szTo);
++				SendMessage(hwndTC, WM_FILESYSCHANGE, FSC_MKDIR, (LPARAM)(LPSTR)szTo);
+ 
+ 				// update the selection if necessary, also
+ 				// change the window text in this case to
+ 				// reflect the new name
+ 
+ 				if (!lstrcmpi(szPath, szFrom)) {
+-					SendMessage(hwndTC, TC_SETDIRECTORY, FALSE, (DWORD)(LPSTR)szTo);
++					SendMessage(hwndTC, TC_SETDIRECTORY, FALSE, (LPARAM)(LPSTR)szTo);
+ 
+ 					lstrcpy(szPath, szTo);
+ 
+ 					// update the window title
+ 
+ 					AddBackslash(szPath);
+-					SendMessage(hwnd, FS_GETFILESPEC, MAXPATHLEN, (DWORD)(LPSTR)szPath + lstrlen(szPath));
++					SendMessage(hwnd, FS_GETFILESPEC, MAXPATHLEN, (LPARAM)(LPSTR)szPath + lstrlen(szPath));
+ 					// if (wTextAttribs & TA_LOWERCASE)
+ 					//  	AnsiLower(szPath);
+ 
+ 					SetMDIWindowText(hwnd, szPath);
+ 				}
+ 
+-				SendMessage(hwndTC, WM_FILESYSCHANGE, FSC_RMDIR, (DWORD)(LPSTR)szFrom);
++				SendMessage(hwndTC, WM_FILESYSCHANGE, FSC_RMDIR, (LPARAM)(LPSTR)szFrom);
+ 			}
+ 		}
+ 	  }
+@@ -318,7 +318,7 @@
+ 
+ 		if (hwndTree = HasTreeWindow(hwnd)) {
+ 
+-	  		SendMessage(hwndTree, WM_FILESYSCHANGE, wFunction, (DWORD)(LPSTR)szFrom);
++	  		SendMessage(hwndTree, WM_FILESYSCHANGE, wFunction, (LPARAM)(LPSTR)szFrom);
+ 		}
+ 	  }
+ 	  }
+@@ -332,7 +332,7 @@
+ 	  lFreeSpace = -1L;	// cause this stuff to be refreshed
+       		
+ 	  if (hwnd = LocateDirWindow(szFrom, FALSE))
+-	      SendMessage(hwnd, WM_FILESYSCHANGE, wFunction, (DWORD)(LPSTR)szFrom);
++	      SendMessage(hwnd, WM_FILESYSCHANGE, wFunction, (LPARAM)(LPSTR)szFrom);
+ 
+ 	  NotifySearchFSC(szFrom, wFunction);
+ 
+@@ -402,7 +402,7 @@
+ 	if (HIWORD(SendMessage(hwndMDIClient, WM_MDIGETACTIVE, 0, 0L)))
+ 	    MDICS.style |= WS_MAXIMIZE;
+ 
+-	hwnd = (HWND)SendMessage(hwndMDIClient, WM_MDICREATE, NULL, (DWORD)(LPMDICREATESTRUCT)&MDICS);
++	hwnd = (HWND)SendMessage(hwndMDIClient, WM_MDICREATE, NULL, (LPARAM)(LPMDICREATESTRUCT)&MDICS);
+ 
+ 	if (!hwnd)
+ 		return NULL;
+@@ -460,14 +460,14 @@
+ 		// update the tree if necessary, before we throw on the filespec
+ 
+ 		if (hwndT = HasTreeWindow(hwndActive))
+-			  SendMessage(hwndT, TC_SETDIRECTORY, FALSE, (LONG)(LPSTR)szPath);
++			  SendMessage(hwndT, TC_SETDIRECTORY, FALSE, (LPARAM)(LPSTR)szPath);
+ 
+-		SendMessage(hwndActive, FS_GETFILESPEC, sizeof(szFileSpec), (LONG)(LPSTR)szFileSpec);
++		SendMessage(hwndActive, FS_GETFILESPEC, sizeof(szFileSpec), (LPARAM)(LPSTR)szFileSpec);
+ 
+ 		AddBackslash(szPath);			// need to add this stuff to the path
+ 		lstrcat(szPath, szFileSpec);
+ 
+-		SendMessage(GetDlgItem(hwndActive, IDCW_DIR), FS_CHANGEDISPLAY, CD_PATH, (LONG)(LPSTR)szPath);
++		SendMessage(GetDlgItem(hwndActive, IDCW_DIR), FS_CHANGEDISPLAY, CD_PATH, (LPARAM)(LPSTR)szPath);
+ 
+ 
+ 		return hwndActive;
+@@ -590,7 +590,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-BOOL FAR PASCAL AppCommandProc(register WORD wParam, LONG lParam)
++BOOL FAR PASCAL AppCommandProc(register WORD wParam, LPARAM lParam)
+ {
+   WORD		wFlags;
+   BOOL		bMaxed;
+@@ -699,7 +699,7 @@
+       case IDM_UNDELETE:
+ 
+           if (lpfpUndelete) {
+-		SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);
++		SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 		StripBackslash(szPath);
+ 	  	if ((*lpfpUndelete)(hwndActive, (LPSTR)szPath) == IDOK)
+ 			RefreshWindow(hwndActive);
+@@ -777,7 +777,7 @@
+ 	      if (hMem = GetWindowWord(hwndActive, GWW_HDTA))
+ 		{
+ 		  lpDTA = (LPDTASTUFF)GlobalLock(hMem);
+-		  SendMessage(hwndLB, LB_GETTEXT, 0, (DWORD)(LPSTR)&dwTemp);
++		  SendMessage(hwndLB, LB_GETTEXT, 0, (LPARAM)(LPSTR)&dwTemp);
+ 		  if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT)
+ 		      SendMessage(hwndLB, LB_SETSEL, 0, 0L);
+ 		  GlobalUnlock(hMem);
+@@ -1080,8 +1080,8 @@
+ 	  if (view & VIEW_PLUSES) {
+ 		// need to reread the tree to do this
+ 
+-		SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (LONG)(LPSTR)szPath);
+-		SendMessage(hwnd, TC_SETDRIVE, FALSE, MAKELONG((PSTR)szPath, 0));
++		SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
++		SendMessage(hwnd, TC_SETDRIVE, FALSE, (LPARAM)(LPSTR)szPath);
+ 	  } else {
+ 		// repaint only
+ 		InvalidateRect(hwnd, NULL, FALSE);
+@@ -1170,7 +1170,7 @@
+ 
+ ACPCallHelp:
+ 	  SetCurrentDirectory(szOriginalDirPath);
+-	  if (!WinHelp(hwndFrame, szWinfileHelp, wFlags, (LONG)(LPSTR)szNULL)) {
++	  if (!WinHelp(hwndFrame, szWinfileHelp, wFlags, (LPARAM)(LPSTR)szNULL)) {
+                 MyMessageBox(hwndFrame, IDS_WINFILE, IDS_WINHELPERR, MB_OK | MB_ICONEXCLAMATION | MB_SYSTEMMODAL);
+           }      
+ 	  break;

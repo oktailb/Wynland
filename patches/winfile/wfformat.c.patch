@@ -1,0 +1,20 @@
+--- wfformat.c
++++ wfformat.c
+@@ -708,7 +708,7 @@
+       		else
+ 	  		wsprintf(szMessage, szMsg, wPercentDone);
+ 
+-      		SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LONG)(LPSTR)szMessage);
++      		SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LPARAM)(LPSTR)szMessage);
+ 
+ 	      	if (++wCurrentHead >= pBPB->cHead) {
+           		wCurrentHead = 0;
+@@ -828,7 +828,7 @@
+   if (bMakeSysDisk)
+     {
+       LoadString(hAppInstance, IDS_COPYSYSFILES, szMessage, sizeof(szMessage));
+-      SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LONG)(LPSTR)szMessage);
++      SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LPARAM)(LPSTR)szMessage);
+       if (MakeSystemDiskette(nDest, TRUE)) {
+           if (bUserAbort)
+ 	      ret = IDS_FFERR_USERABORT;

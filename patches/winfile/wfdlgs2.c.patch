@@ -1,0 +1,137 @@
+--- wfdlgs2.c
++++ wfdlgs2.c
+@@ -131,7 +131,7 @@
+     int iMatch;
+ 
+     iMatch = (int) SendDlgItemMessage(hDlg, nDlgItem, LB_SELECTSTRING, -1, 
+-        (DWORD)(LPSTR) sz);
++        (LPARAM)(LPSTR) sz);
+     if (iMatch == LB_ERR)
+       {
+ #ifdef VERBDEBUG
+@@ -293,7 +293,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL AssociateDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL AssociateDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   char szTemp[128];
+   char szTemp2[128];
+@@ -356,7 +356,7 @@
+ 		    }
+ 
+ 		  iItem = (int)SendDlgItemMessage(hDlg,IDD_CLASSLIST,
+-				     LB_ADDSTRING,0,(LONG)(LPSTR)szTemp2);
++				     LB_ADDSTRING,0,(LPARAM)(LPSTR)szTemp2);
+ 
+ 		  SendDlgItemMessage(hDlg,IDD_CLASSLIST,LB_SETITEMDATA,iItem,
+ 				    (DWORD)AddAtom(szTemp));
+@@ -367,7 +367,7 @@
+ 
+           // Add the (None) entry at the begining.
+ 	  LoadString(hAppInstance, IDS_ASSOCNONE, szTemp, sizeof(szTemp));
+-	  SendDlgItemMessage(hDlg,IDD_CLASSLIST, LB_INSERTSTRING,0,(LONG)(LPSTR)szTemp);
++	  SendDlgItemMessage(hDlg,IDD_CLASSLIST, LB_INSERTSTRING,0,(LPARAM)(LPSTR)szTemp);
+ 
+ 	  lstrcpy(szTitle,".");
+ 
+@@ -719,7 +719,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL SearchDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL SearchDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   PSTR     p;
+   MDICREATESTRUCT   MDICS;
+@@ -770,7 +770,7 @@
+ 
+ 		  /* Is the search window already up? */
+ 		  if (hwndSearch) {
+-		      if (SendMessage(hwndSearch, FS_CHANGEDISPLAY, CD_PATH, (DWORD)(LPSTR)szSearch)) {
++		      if (SendMessage(hwndSearch, FS_CHANGEDISPLAY, CD_PATH, (LPARAM)(LPSTR)szSearch)) {
+ 			  SendMessage(hwndMDIClient, WM_MDIACTIVATE, hwndSearch, 0L);
+ 			  if (IsIconic(hwndSearch))
+ 			      ShowWindow(hwndSearch, SW_SHOWNORMAL);
+@@ -795,7 +795,7 @@
+ 
+ 	              MDICS.lParam = SendMessage(hwndMDIClient, WM_MDIGETACTIVE, 0, 0L);
+ 		      
+-		      SendMessage(hwndMDIClient, WM_MDICREATE, NULL, (DWORD)(LPMDICREATESTRUCT)&MDICS);
++		      SendMessage(hwndMDIClient, WM_MDICREATE, NULL, (LPARAM)(LPMDICREATESTRUCT)&MDICS);
+ 
+ 		      if (hwndSearch && HIWORD(MDICS.lParam))
+ 	                  SendMessage(hwndMDIClient, WM_MDIMAXIMIZE, hwndSearch, 0L);
+@@ -830,7 +830,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   PSTR p,pFile,pPar;
+   register WORD ret;
+@@ -1072,7 +1072,7 @@
+  * calling DialogBox() to indicate which function is being used.
+  */
+ 
+-int FAR PASCAL SuperDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL SuperDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   WORD		len;
+   PSTR		pszFrom;
+@@ -1296,7 +1296,7 @@
+ 
+ 	if (hwndTree && hwndTree == GetTreeFocus(hwndActive)) {
+ 
+-	    SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	    SendMessage(hwndActive, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 	    StripBackslash(szPath);
+ 	    FixAnsiPathForDos(szPath);
+ 	    if (WFFindFirst(&DTA, szPath, ATTR_ALL | ATTR_DIR)) {
+@@ -1333,7 +1333,7 @@
+ 	    	// get info from either dir or search window
+ 
+ 	    	if (hwndDir) {
+-	    	    SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)&dwTemp);
++	    	    SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)&dwTemp);
+ 	    	    Attrib = GETDTAPTR(lpDTA, dwTemp)->Attrib;
+ 
+                     /* Check that this is not the .. entry */
+@@ -1346,7 +1346,7 @@
+ 	    	    Length = GETDTAPTR(lpDTA, dwTemp)->Length;
+ 	    	    lstrcpy(szName, GETDTAPTR(lpDTA, dwTemp)->szName);
+ 	    	} else {
+-	    	    SendMessage(hwndLB, LB_GETTEXT, i, (LONG)(LPSTR)szPath);
++	    	    SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)szPath);
+ 	    	    dwTemp = SendMessage(hwndLB, LB_GETITEMDATA, i, 0L);
+ 	    	    Attrib = ((LPDTASEARCH)lpDTA)[dwTemp].Attrib;
+ 	    	    Time   = ((LPDTASEARCH)lpDTA)[dwTemp].Time;
+@@ -1376,7 +1376,7 @@
+ 
+ 	if (iCount == 1) {
+ 	    if (hwndDir) {
+-	    	SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	    	SendMessage(hwndDir, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 	    } else {
+ FULL_PATH_KINDA_THING:
+ 	    	lstrcpy(szName, szPath);
+@@ -1486,7 +1486,7 @@
+ // assumes the active MDI child has a directory window
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL AttribsDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL AttribsDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	PSTR p, pSel;
+ 	BOOL bRet;
+@@ -1629,7 +1629,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL MakeDirDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL MakeDirDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   char szPath[MAXPATHLEN];
+   int ret;

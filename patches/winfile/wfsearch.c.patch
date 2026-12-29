@@ -1,0 +1,119 @@
+--- wfsearch.c
++++ wfsearch.c
+@@ -112,7 +112,7 @@
+ 	  bLFN = IsLFN(DTA.szName);
+ #endif
+ 
+-	  iRetVal = (int)SendMessage(hwndLB, LB_ADDSTRING, 0, (LONG)(LPSTR)szMessage);
++	  iRetVal = (int)SendMessage(hwndLB, LB_ADDSTRING, 0, (LPARAM)(LPSTR)szMessage);
+       
+ 	  maxExt = max(maxExt, (int)GetTextExtent(hdc, szMessage, lstrlen(szMessage)));
+ 
+@@ -333,7 +333,7 @@
+       if (!(BOOL)SendMessage(hwndLB, LB_GETSEL, i, 0L))
+ 	  continue;
+ 
+-      cch += (WORD)SendMessage(hwndLB, LB_GETTEXT, i, (DWORD)(LPSTR)szTemp);
++      cch += (WORD)SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)szTemp);
+       cch++;
+ 
+ #ifdef LFN
+@@ -468,7 +468,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-LONG FAR PASCAL SearchWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LONG lParam)
++LONG FAR PASCAL SearchWndProc(register HWND hWnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   int  iRet;
+   int  iSel;
+@@ -485,7 +485,7 @@
+       case FS_GETDRIVE:
+ 	  // Returns the letter of the corresponding directory
+ 
+-	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szPath), (DWORD)(LPSTR)szPath);
++	  SendMessage(hWnd, FS_GETDIRECTORY, sizeof(szPath), (LPARAM)(LPSTR)szPath);
+ 	  return szPath[0];	// first character
+ 
+       case FS_GETDIRECTORY:
+@@ -552,7 +552,7 @@
+         {
+             wNewView = GetWindowWord(hWnd, GWW_VIEW);
+             SearchUpdateMaxExt(hwndLB); // in case font changed, update maxExt
+-            FixTabsAndThings(hwndLB,(WORD *)GetWindowWord(hWnd, GWW_TABARRAYSEARCH), 
++            FixTabsAndThings(hwndLB,(WORD *)GetWindowLong(hWnd, GWW_TABARRAYSEARCH), 
+                 maxExt + dxText,wNewView);
+             InvalidateRect(hwndLB, NULL, TRUE);
+         }
+@@ -581,7 +581,7 @@
+ 
+         iRet = FillSearchLB(hwndLB, szPath, bSearchSubs);
+ 
+-        FixTabsAndThings(hwndLB,(WORD *)GetWindowWord(hWnd, GWW_TABARRAYSEARCH), 
++        FixTabsAndThings(hwndLB,(WORD *)GetWindowLong(hWnd, GWW_TABARRAYSEARCH), 
+                 maxExt + dxText,wNewView);
+ 
+         SendMessage(hwndLB, WM_SETREDRAW, TRUE, 0L);
+@@ -634,7 +634,7 @@
+             if (hMem = GetWindowWord(hWnd, GWW_HDTASEARCH))
+                 GlobalFree(hMem);
+ 
+-            if (hMem = GetWindowWord(hWnd, GWW_TABARRAYSEARCH))
++            if (hMem = GetWindowLong(hWnd, GWW_TABARRAYSEARCH))
+ 	            LocalFree(hMem);
+         }
+         break;
+@@ -674,7 +674,7 @@
+         SetWindowWord(hWnd, GWW_ATTRIBS,ATTR_DEFAULT);
+         SetWindowWord(hWnd, GWW_FSCFLAG,   FALSE);
+         SetWindowWord(hWnd, GWW_HDTASEARCH, NULL);
+-        SetWindowWord(hWnd, GWW_TABARRAYSEARCH, (WORD)pwTabs);
++        SetWindowLong(hWnd, GWW_TABARRAYSEARCH, (LONG)pwTabs);
+         SetWindowWord(hWnd, GWW_LASTFOCUSSEARCH, hwndLB);
+ 
+ 	  // Fill the listbox
+@@ -762,7 +762,7 @@
+ 	  if (iSel < 0)
+ 	  	break;
+ 
+-	  SendMessage(hwndLB, LB_GETTEXT, iSel, (DWORD)(LPSTR)szPath);
++	  SendMessage(hwndLB, LB_GETTEXT, iSel, (LPARAM)(LPSTR)szPath);
+ 
+ 	  hMem = GetWindowWord(hWnd, GWW_HDTASEARCH);
+ 	  lpDTA = (LPDTASEARCH)GlobalLock(hMem);
+@@ -770,7 +770,7 @@
+ 	  iSel = (int)SendMessage(hwndLB, LB_GETITEMDATA, iSel, 0L);
+ 	  CreateLine(GetWindowWord(hWnd, GWW_VIEW), szPath, &(lpDTA[iSel]), szTemp);
+ 	  DrawItem(lpLBItem, szTemp, lpDTA[iSel].Attrib, -1, TRUE, 
+-            (WORD *)GetWindowWord(hWnd,GWW_TABARRAYSEARCH));
++            (WORD *)GetWindowLong(hWnd, GWW_TABARRAYSEARCH));
+ 	  GlobalUnlock(hMem);
+ 
+ 	  break;
+@@ -812,7 +812,7 @@
+ 	      return TRUE;
+ 
+ 	  /* Get the sink's filename. */
+-	  SendMessage(hwndLB, LB_GETTEXT, iSelSink, (DWORD)(LPSTR)szPath);
++	  SendMessage(hwndLB, LB_GETTEXT, iSelSink, (LPARAM)(LPSTR)szPath);
+ 
+ 	  hMem = GetWindowWord(hWnd, GWW_HDTASEARCH);
+ 	  lpDTA = (LPDTASEARCH)GlobalLock(hMem);
+@@ -852,7 +852,7 @@
+ 	  if (lpds->hwndSource == hWnd)
+ 	      szTemp[0] = NULL;
+ 	  else
+-	      SendMessage(lpds->hwndSource, FS_GETDIRECTORY, sizeof(szTemp), (DWORD)(LPSTR)szTemp);
++	      SendMessage(lpds->hwndSource, FS_GETDIRECTORY, sizeof(szTemp), (LPARAM)(LPSTR)szTemp);
+ 
+ 	  lstrcat(szTemp, (PSTR)LOWORD(lpds->dwData));
+ 	  // put a "." extension on if none found
+@@ -959,7 +959,7 @@
+     {
+         char *p = szTemp;
+ 
+-        SendMessage(hwndLB, LB_GETTEXT, i, (DWORD)(LPSTR)szTemp);
++        SendMessage(hwndLB, LB_GETTEXT, i, (LPARAM)(LPSTR)szTemp);
+ 
+         /* get length of path */
+         while (*p && (*p != '\t')) 

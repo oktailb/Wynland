@@ -1,0 +1,218 @@
+--- wfdlgs3.c
++++ wfdlgs3.c
+@@ -19,7 +19,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL ChooseDriveDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL ChooseDriveDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   char szDrive[5];
+ 
+@@ -41,7 +41,7 @@
+ 		  for (i = 0; i < cDrives; i++) {
+ 		      if (IsRemovableDrive(rgiDrive[i])) {
+ 			  szDrive[0] = (char)('A'+rgiDrive[i]);
+-			  SendMessage(hwndLB, CB_ADDSTRING, 0, (DWORD)(LPSTR)szDrive);
++			  SendMessage(hwndLB, CB_ADDSTRING, 0, (LPARAM)(LPSTR)szDrive);
+ 		      }
+ 		  }
+ 		  if (wSuperDlgMode == IDM_DISKCOPY && hwndLB == GetDlgItem(hDlg, IDD_DRIVE)) {
+@@ -68,7 +68,7 @@
+ 			  if (WFGetConnection(szDrive, szTemp+3, FALSE) != WN_SUCCESS)
+ 			      continue;
+ 
+-			  SendMessage(hwndLB, LB_ADDSTRING, 0, (DWORD)(LPSTR)szTemp);
++			  SendMessage(hwndLB, LB_ADDSTRING, 0, (LPARAM)(LPSTR)szTemp);
+ 			}
+ 		    }
+ 		  SendMessage(hwndLB,LB_SETCURSEL,0,0L);
+@@ -92,7 +92,7 @@
+ 		    {
+ 		      wParam = (WORD)SendDlgItemMessage(hDlg,IDD_DRIVE,
+ 							LB_GETCURSEL,0,0L);
+-		      SendDlgItemMessage(hDlg,IDD_DRIVE,LB_GETTEXT,wParam,(DWORD)(LPSTR)szTemp);
++		      SendDlgItemMessage(hDlg,IDD_DRIVE,LB_GETTEXT,wParam,(LPARAM)(LPSTR)szTemp);
+ 		    }
+ 		  else
+ 		      GetDlgItemText(hDlg, IDD_DRIVE, szTemp, sizeof(szTemp) - 1);
+@@ -137,7 +137,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL DiskLabelDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL DiskLabelDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   char szOldVol[13];
+   char szNewVol[13];
+@@ -268,18 +268,18 @@
+ 		// 1.44
+ 
+ 		LoadString(hAppInstance, IDS_144MB, szTitle, sizeof(szTitle));
+-		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count++, MAKELONG(IDS_144MB,0));
+ 
+ 		// 720
+ 
+ 		LoadString(hAppInstance, IDS_720KB, szTitle, sizeof(szTitle));
+-		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count++, MAKELONG(IDS_720KB,0));
+ 
+ 		if (cap == 5) {	// 2.88
+ 			LoadString(hAppInstance, IDS_288MB, szTitle, sizeof(szTitle));
+-			SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++			SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 			SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count++, MAKELONG(IDS_288MB,0));
+ 		}
+ 	} else if ((cap >= 1) && (cap <= 2)) {
+@@ -287,19 +287,19 @@
+ 		// 1.2
+ 
+ 		LoadString(hAppInstance, IDS_12MB, szTitle, sizeof(szTitle));
+-		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count++, MAKELONG(IDS_12MB,0));
+ 
+ 		// 360
+ 
+ 		LoadString(hAppInstance, IDS_360KB, szTitle, sizeof(szTitle));
+-		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count++, MAKELONG(IDS_360KB,0));
+ 	} else {
+ 		// device cap
+ 
+ 		LoadString(hAppInstance, IDS_DEVICECAP, szTitle, sizeof(szTitle));
+-		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (DWORD)(LPSTR)szTitle);
++		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szTitle);
+ 		SendDlgItemMessage(hDlg, IDD_HIGHCAP, CB_SETITEMDATA, count, MAKELONG(IDS_DEVICECAP, 0));
+ 
+ 	}
+@@ -313,7 +313,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL FormatDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL FormatDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	char szLabel[13];
+ 	char szBuf[256];
+@@ -334,7 +334,7 @@
+ 				if (count == (int)nLastDriveInd)
+ 					iDrive = i;
+ 
+-				SendDlgItemMessage(hDlg, IDD_DRIVE, CB_INSERTSTRING, count, (DWORD)(LPSTR)szMessage);
++				SendDlgItemMessage(hDlg, IDD_DRIVE, CB_INSERTSTRING, count, (LPARAM)(LPSTR)szMessage);
+ 				SendDlgItemMessage(hDlg, IDD_DRIVE, CB_SETITEMDATA, count++, MAKELONG(rgiDrive[i], 0));
+ 			}
+ 		}
+@@ -482,7 +482,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL ProgressDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL ProgressDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   switch (wMsg)
+     {
+@@ -549,7 +549,7 @@
+ 			GetVolShare(iDrive, szVol);
+ 			GetTreeWindows(hwnd, NULL, NULL, &hwndDrive);
+ 			if (lstrcmpi(szVol,
+-			      (PSTR)GetWindowWord(hwndDrive, GWW_PSTRVOLUME)+3))
++			      (PSTR)GetWindowLong(hwndDrive, GWW_PSTRVOLUME)+3))
+ 			    goto KillWindow;
+ 
+ 			// refresh drive bar only
+@@ -651,7 +651,7 @@
+ 			if (WFGetConnection(szDrive, szTemp, TRUE) == WN_BAD_LOCALNAME)
+ 				continue;
+ 
+-			SendMessage(hwndCB, CB_ADDSTRING, 0, (DWORD)(LPSTR)szDrive);
++			SendMessage(hwndCB, CB_ADDSTRING, 0, (LPARAM)(LPSTR)szDrive);
+ 		}
+ 	}
+ 
+@@ -671,7 +671,7 @@
+ 				continue;
+ 
+ 			count++;
+-	      		SendMessage(hwndLB, LB_ADDSTRING, 0, (DWORD)(LPSTR)szTemp);
++	      		SendMessage(hwndLB, LB_ADDSTRING, 0, (LPARAM)(LPSTR)szTemp);
+ 		}
+ 	}
+ 	SendMessage(hwndLB, WM_SETREDRAW, TRUE, 0L);
+@@ -690,7 +690,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL ConnectDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL ConnectDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   BOOL		    bPrevs;
+   char		    szDrive[4];
+@@ -801,7 +801,7 @@
+ 	      case IDD_DISCONNECT:
+ 
+ 		  wParam = (WORD)SendDlgItemMessage(hDlg, IDD_DRIVE1, LB_GETCURSEL, 0, 0L);
+-		  SendDlgItemMessage(hDlg, IDD_DRIVE1, LB_GETTEXT, wParam, (DWORD)(LPSTR)szPath);
++		  SendDlgItemMessage(hDlg, IDD_DRIVE1, LB_GETTEXT, wParam, (LPARAM)(LPSTR)szPath);
+ 
+ 		  if (DisconnectDrive(hDlg, (int)(szPath[0] - 'A'))) {
+ 			  SendDlgItemMessage(hDlg, IDD_DRIVE1, LB_DELETESTRING, wParam, 0L);
+@@ -874,7 +874,7 @@
+   return TRUE;
+ }
+ 
+-int FAR PASCAL DrivesDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL DrivesDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	int nDrive, iSel;
+ 	HWND hwndDrives, hwndActive;
+@@ -902,7 +902,7 @@
+ 
+ 			wsprintf(szTemp, "%c: %s", rgiDrive[nDrive] + 'A', (LPSTR)szVolShare);
+ 
+-			SendDlgItemMessage(hDlg, IDD_DRIVE, LB_ADDSTRING, 0, (LONG)(LPSTR)szTemp);
++			SendDlgItemMessage(hDlg, IDD_DRIVE, LB_ADDSTRING, 0, (LPARAM)(LPSTR)szTemp);
+ 		}
+ 		SendDlgItemMessage(hDlg, IDD_DRIVE, LB_SETCURSEL, nIndex, 0L);
+ 		break;
+@@ -957,7 +957,7 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-int FAR PASCAL PreviousDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++int FAR PASCAL PreviousDlgProc(register HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   HWND hwndLB;
+   int iSel;
+@@ -999,7 +999,7 @@
+ 	  pstrT = szBuffer;
+ 	  while (*pstrT)
+ 	    {
+-	      SendMessage(hwndLB, LB_ADDSTRING, 0, (DWORD)(LPSTR)pstrT);
++	      SendMessage(hwndLB, LB_ADDSTRING, 0, (LPARAM)(LPSTR)pstrT);
+ 	      while (*pstrT)
+ 		  pstrT++;
+ 	      pstrT++;
+@@ -1021,7 +1021,7 @@
+ 		  iSel = (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L);
+ 		  if (iSel == LB_ERR)
+ 		      break;
+-		  SendMessage(hwndLB, LB_GETTEXT, iSel, (LONG)(LPSTR)szTemp);
++		  SendMessage(hwndLB, LB_GETTEXT, iSel, (LPARAM)(LPSTR)szTemp);
+ 		  SendMessage(hwndLB, LB_DELETESTRING, iSel, 0L);
+ 		  SendMessage(hwndLB, LB_SETCURSEL, 0, 0L);
+ 		  WritePrivateProfileString(szPrevious, szTemp, NULL, szTheINIFile);
+@@ -1038,7 +1038,7 @@
+ 		  *pszPrevPath = NULL;
+ 		  iSel = (int)SendMessage(hwndLB, LB_GETCURSEL, 0, 0L);
+ 		  if (iSel != LB_ERR)
+-		      SendMessage(hwndLB, LB_GETTEXT, iSel, (LONG)(LPSTR)pszPrevPath);
++		      SendMessage(hwndLB, LB_GETTEXT, iSel, (LPARAM)(LPSTR)pszPrevPath);
+ 		  EndDialog(hDlg, TRUE);
+ 		  break;
+ 

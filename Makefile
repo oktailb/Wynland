@@ -424,6 +424,57 @@ $(BIN_DIR)/ssflywin: $(OBJ_DIR)/ss_flywin.o $(OBJ_DIR)/ss_common_skeleton.o $(OB
 ssstars: $(BIN_DIR)/ssstars
 ssflywin: $(BIN_DIR)/ssflywin
 
+# --- Win3.1 File Manager (original source + POSIX backend) ---
+WINFILE_SRC_DIR  := $(EXTRACTED_DIR)/win31/core/shell/winfile
+WINFILE_WORK_DIR := $(WORK_DIR)/winfile
+WINFILE_SRCS     := lfn.c treectl.c wfcomman.c wfcopy.c wfdcopy.c wfdir.c wfdirsrc.c \
+                    wfdlgs.c wfdlgs2.c wfdlgs3.c wfdrives.c wfext.c wfformat.c wfinit.c \
+                    wflabel.c wfprint.c wfsearch.c wfsys.c wftree.c wfutil.c winfile.c
+WINFILE_OBJS     := $(patsubst %.c,$(OBJ_DIR)/wf_%.o,$(WINFILE_SRCS))
+WINFILE_STUB_O   := $(OBJ_DIR)/wf_posix_stub.o
+WINFILE_RES_C    := $(GEN_DIR)/winfile_res.c
+WINFILE_RES_O    := $(OBJ_DIR)/wf_res.o
+WINFILE_BIN      := $(BIN_DIR)/winfile
+
+$(WINFILE_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/winfile/*.patch)
+	@rm -rf $(WINFILE_WORK_DIR)
+	@mkdir -p $(WINFILE_WORK_DIR)
+	@cp -r $(WINFILE_SRC_DIR)/* $(WINFILE_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(WINFILE_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/winfile/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(WINFILE_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(WINFILE_RES_C): $(WINFILE_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(WINFILE_WORK_DIR)/messages/usa/winfile.rc \
+		-I include -I $(WINFILE_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -I $(EXTRACTED_DIR)/win31/core/shell -A $(WINFILE_WORK_DIR) -o $@
+
+$(WINFILE_RES_O): $(WINFILE_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -I$(WINFILE_WORK_DIR) -I$(EXTRACTED_DIR)/win31/core/shell -c $< -o $@
+
+$(WINFILE_OBJS): $(OBJ_DIR)/wf_%.o: $(WINFILE_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(WINFILE_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell \
+		-c $(WINFILE_WORK_DIR)/$*.c -o $@
+
+$(WINFILE_STUB_O): stubs/winfile_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -I$(EXTRACTED_DIR)/win31/core/inc -c $< -o $@
+
+$(WINFILE_BIN): $(WINFILE_OBJS) $(WINFILE_STUB_O) $(WINFILE_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+winfile: $(WINFILE_BIN)
+
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm
 COMP_CFLAGS := -std=gnu99 -Wall -Wextra -O2 -DWLR_USE_UNSTABLE -Isrc/compositor $(shell pkg-config --cflags $(COMP_PKGS))

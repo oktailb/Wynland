@@ -1,0 +1,20 @@
+--- wfdcopy.c
++++ wfdcopy.c
+@@ -328,7 +328,7 @@
+   WORD	wDrive;
+ 
+   LoadString(hAppInstance, IDS_FORMATTINGDEST, szMessage, 128);
+-  SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LONG)(LPSTR)szMessage);
++  SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LPARAM)(LPSTR)szMessage);
+ 
+   bFormatDone = TRUE;
+   wDrive = pDisketteInfo->wDrive;
+@@ -725,7 +725,7 @@
+ 	  if (LoadString(hAppInstance, IDS_PERCENTCOMP, szTitle, 32))
+ 	    {
+ 	      wsprintf(szMessage, szTitle, wPercentDone);
+-	      SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LONG)(LPSTR)szMessage);
++	      SendDlgItemMessage(hdlgProgress, IDD_PROGRESS, WM_SETTEXT, 0, (LPARAM)(LPSTR)szMessage);
+ 	    }
+ 
+ 	  dwBufferSize -= pDisketteInfo->wCylinderSize;

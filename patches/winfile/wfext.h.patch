@@ -1,0 +1,11 @@
+--- wfext.h
++++ wfext.h
+@@ -85,7 +85,7 @@
+ #define MAX_EXTENSIONS 5					/* ;Internal */
+ extern EXTENSION extensions[MAX_EXTENSIONS];			/* ;Internal */
+ 								/* ;Internal */
+-LONG FAR PASCAL ExtensionMsgProc(UINT wMsg, UINT wParam, LONG lpSel);/* ;Internal */
++LONG FAR PASCAL ExtensionMsgProc(UINT wMsg, UINT wParam, LPARAM lpSel);/* ;Internal */
+ void FAR PASCAL FreeExtensions(void);				     /* ;Internal */
+ 
+ #ifndef RC_INVOKED
