@@ -633,6 +633,138 @@ static int hit_popup_item(WynWindow *win, int mx, int my, UINT *out_cmd, int *ou
 }
 
 /* ---- Standard controls & dialogs ---- */
+/* ---- Interactive MDI drag / resize / restore state (never touches app cbWndExtra) ---- */
+static HWND g_mdi_drag_hwnd = 0;
+static HWND g_mdi_drag_client = 0;
+static int  g_mdi_drag_mode = 0; /* 1=move, bitmask: 2=R, 4=B, 8=L, 16=T */
+static int  g_mdi_drag_sx = 0, g_mdi_drag_sy = 0;
+static int  g_mdi_drag_ox = 0, g_mdi_drag_oy = 0, g_mdi_drag_ow = 0, g_mdi_drag_oh = 0;
+
+typedef struct {
+    HWND hwnd;
+    int  nx, ny, nw, nh;
+} MdiSavedRect;
+static MdiSavedRect g_mdi_saved[64];
+
+static void mdi_save_rect(WynWindow *mc) {
+    for (int i = 0; i < 64; ++i) {
+        if (g_mdi_saved[i].hwnd == mc->hwnd || g_mdi_saved[i].hwnd == 0) {
+            g_mdi_saved[i].hwnd = mc->hwnd;
+            g_mdi_saved[i].nx = mc->x;
+            g_mdi_saved[i].ny = mc->y;
+            g_mdi_saved[i].nw = mc->w;
+            g_mdi_saved[i].nh = mc->h;
+            return;
+        }
+    }
+}
+
+static int mdi_load_rect(WynWindow *mc, int *x, int *y, int *w, int *h) {
+    for (int i = 0; i < 64; ++i) {
+        if (g_mdi_saved[i].hwnd == mc->hwnd) {
+            *x = g_mdi_saved[i].nx;
+            *y = g_mdi_saved[i].ny;
+            *w = g_mdi_saved[i].nw;
+            *h = g_mdi_saved[i].nh;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void mdi_raise_child(WynWindow *client, WynWindow *mc) {
+    if (!client || !mc) return;
+    client->extra[0] = (LONG)mc->hwnd;
+    if (!mc->next_sibling) return; /* already on top (tail) */
+    WynWindow **pp = &client->first_child;
+    while (*pp && *pp != mc) pp = &(*pp)->next_sibling;
+    if (!*pp) return;
+    *pp = mc->next_sibling;
+    mc->next_sibling = NULL;
+    WynWindow *tail = client->first_child;
+    if (!tail) { client->first_child = mc; return; }
+    while (tail->next_sibling) tail = tail->next_sibling;
+    tail->next_sibling = mc;
+}
+
+static void mdi_layout_icons(WynWindow *client) {
+    int ix = 4;
+    int iy = client->h > 44 ? client->h - 40 : 4;
+    for (WynWindow *k = client->first_child; k; k = k->next_sibling) {
+        if (!k->visible || !(k->style & WS_MINIMIZE)) continue;
+        if (ix + 92 > client->w && ix > 4) {
+            ix = 4;
+            iy -= 40;
+            if (iy < 4) iy = 4;
+        }
+        k->x = ix;
+        k->y = iy;
+        ix += 96;
+    }
+}
+
+static void mdi_toggle_maximize(WynWindow *client, WynWindow *mc) {
+    if (mc->style & WS_MAXIMIZE) {
+        mc->style &= ~WS_MAXIMIZE;
+        int rx = 12, ry = 12, rw = 380, rh = 200;
+        mdi_load_rect(mc, &rx, &ry, &rw, &rh);
+        mc->x = rx; mc->y = ry; mc->w = rw; mc->h = rh;
+    } else {
+        if (!(mc->style & WS_MINIMIZE)) mdi_save_rect(mc);
+        mc->style &= ~WS_MINIMIZE;
+        mc->style |= WS_MAXIMIZE;
+        mc->x = 0; mc->y = 0;
+        mc->w = client->w > 4 ? client->w : 320;
+        mc->h = client->h > 24 ? client->h : 200;
+    }
+    mc->client_x = 2; mc->client_y = 21;
+    mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
+    mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+    SendMessage(mc->hwnd, WM_SIZE, (mc->style & WS_MAXIMIZE) ? SIZEFULLSCREEN : SIZENORMAL,
+                MAKELONG(mc->client_w, mc->client_h));
+    mdi_raise_child(client, mc);
+}
+
+static void mdi_minimize_child(WynWindow *client, WynWindow *mc) {
+    if (!(mc->style & (WS_MINIMIZE | WS_MAXIMIZE))) mdi_save_rect(mc);
+    mc->style &= ~WS_MAXIMIZE;
+    mc->style |= WS_MINIMIZE;
+    mdi_layout_icons(client);
+}
+
+static void mdi_restore_child(WynWindow *client, WynWindow *mc) {
+    if (mc->style & WS_MINIMIZE) {
+        mc->style &= ~WS_MINIMIZE;
+        int rx = 12, ry = 12, rw = 380, rh = 200;
+        mdi_load_rect(mc, &rx, &ry, &rw, &rh);
+        mc->x = rx; mc->y = ry; mc->w = rw; mc->h = rh;
+        mc->client_x = 2; mc->client_y = 21;
+        mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
+        mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+        SendMessage(mc->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(mc->client_w, mc->client_h));
+    }
+    mdi_raise_child(client, mc);
+}
+
+static void mdi_draw_caption_btn(cairo_t *cr, int bx, int by, int down_arrow) {
+    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    cairo_rectangle(cr, bx, by, 16, 16);
+    cairo_fill(cr);
+    wyn_draw_bevel(cr, bx, by, 16, 16, 1, 1);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    if (down_arrow) {
+        cairo_move_to(cr, bx + 4, by + 6);
+        cairo_line_to(cr, bx + 12, by + 6);
+        cairo_line_to(cr, bx + 8, by + 11);
+    } else {
+        cairo_move_to(cr, bx + 4, by + 10);
+        cairo_line_to(cr, bx + 12, by + 10);
+        cairo_line_to(cr, bx + 8, by + 5);
+    }
+    cairo_close_path(cr);
+    cairo_fill(cr);
+}
+
 static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
     const char *cls = win->wndclass ? win->wndclass->name : "";
     int x = ox + win->x;
@@ -867,29 +999,73 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_fill(cr);
         cairo_rectangle(cr, x, y, w, h);
         cairo_clip(cr);
+        HWND active_mc = win->extra[0] ? (HWND)win->extra[0] : 0;
         for (WynWindow *mc = win->first_child; mc; mc = mc->next_sibling) {
             if (!mc->visible) continue;
+            if (mc->style & WS_MINIMIZE) {
+                /* Minimized MDI group icon tile along bottom edge. */
+                int ix = x + mc->x;
+                int iy = y + mc->y;
+                cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                cairo_rectangle(cr, ix, iy, 92, 36);
+                cairo_fill(cr);
+                wyn_draw_bevel(cr, ix, iy, 92, 36, 1, 1);
+                /* Mini Win3.1 group icon glyph */
+                cairo_set_source_rgb(cr, 0, 0, 0.502);
+                cairo_rectangle(cr, ix + 34, iy + 3, 24, 5);
+                cairo_fill(cr);
+                cairo_set_source_rgb(cr, 1, 1, 1);
+                cairo_rectangle(cr, ix + 34, iy + 8, 24, 10);
+                cairo_fill(cr);
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_set_line_width(cr, 1.0);
+                cairo_rectangle(cr, ix + 34.5, iy + 3.5, 23, 14);
+                cairo_stroke(cr);
+                if (mc->text[0]) {
+                    int is_act = (mc->hwnd == active_mc);
+                    if (is_act) {
+                        cairo_set_source_rgb(cr, 0, 0, 0.502);
+                        cairo_rectangle(cr, ix + 3, iy + 20, 86, 13);
+                        cairo_fill(cr);
+                    }
+                    wyn_draw_multiline_text(cr, mc->text, ix + 4, iy + 21, 84, 12,
+                                            is_act ? RGB(255, 255, 255) : RGB(0, 0, 0), 10, 1, 0);
+                }
+                continue;
+            }
+            if (mc->style & WS_MAXIMIZE) {
+                mc->x = 0; mc->y = 0;
+                mc->w = w > 4 ? w : 320;
+                mc->h = h > 24 ? h : 200;
+            }
             int mx = x + mc->x;
             int my = y + mc->y;
             int mw = mc->w > 0 ? mc->w : 260;
             int mh = mc->h > 0 ? mc->h : 180;
-            /* MDI child frame + classic Win3.1 navy caption bar. */
+            int is_act = (mc->hwnd == active_mc);
+            /* MDI child frame + Win3.1 active/inactive caption bar + min/max buttons. */
             cairo_set_source_rgb(cr, 1, 1, 1);
             cairo_rectangle(cr, mx, my, mw, mh);
             cairo_fill(cr);
-            cairo_set_source_rgb(cr, 0, 0, 0.502);
+            cairo_set_source_rgb(cr, is_act ? 0.0 : 1.0, is_act ? 0.0 : 1.0, is_act ? 0.502 : 1.0);
             cairo_rectangle(cr, mx + 2, my + 2, mw - 4, 18);
             cairo_fill(cr);
             cairo_set_source_rgb(cr, 0, 0, 0);
             cairo_set_line_width(cr, 1.0);
             cairo_rectangle(cr, mx + 0.5, my + 0.5, mw - 1, mh - 1);
             cairo_stroke(cr);
+            cairo_rectangle(cr, mx + 2.5, my + 2.5, mw - 5, mh - 5);
+            cairo_stroke(cr);
             cairo_move_to(cr, mx, my + 20.5);
             cairo_line_to(cr, mx + mw, my + 20.5);
             cairo_stroke(cr);
+            if (mw > 60) {
+                mdi_draw_caption_btn(cr, mx + mw - 36, my + 3, 1);
+                mdi_draw_caption_btn(cr, mx + mw - 19, my + 3, (mc->style & WS_MAXIMIZE) ? 1 : 0);
+            }
             if (mc->text[0]) {
-                wyn_draw_multiline_text(cr, mc->text, mx + 6, my + 4, mw - 12, 14,
-                                        RGB(255, 255, 255), 11, 1, 1);
+                wyn_draw_multiline_text(cr, mc->text, mx + 6, my + 4, mw - 48, 14,
+                                        is_act ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 1, 1);
             }
             /* Repaint MDI child client and recurse into its child panes. */
             if (g_top_window && g_top_window->fb) {
@@ -897,8 +1073,8 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 g_top_window->fb = cairo_get_target(cr);
                 mc->client_x = 2;
                 mc->client_y = 21;
-                mc->client_w = mw - 4;
-                mc->client_h = mh - 23;
+                mc->client_w = mw > 4 ? mw - 4 : 1;
+                mc->client_h = mh > 23 ? mh - 23 : 1;
                 SendMessage(mc->hwnd, WM_PAINT, 0, 0);
                 for (WynWindow *ch = mc->first_child; ch; ch = ch->next_sibling) {
                     if (ch->visible) draw_builtin_control(cr, ch, mx + mc->client_x, my + mc->client_y);
@@ -1355,12 +1531,52 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (g_top_window) wyn_present_top_window(g_top_window);
             return 0;
         }
-        if (msg == WM_MDICASCADE || msg == WM_MDITILE || msg == WM_MDIICONARRANGE) {
+        if (msg == WM_MDICASCADE) {
             int i = 0;
-            for (WynWindow *k = win->first_child; k; k = k->next_sibling, ++i) {
-                k->x = 8 + i * 24;
-                k->y = 8 + i * 24;
+            for (WynWindow *k = win->first_child; k; k = k->next_sibling) {
+                if (!k->visible) continue;
+                k->style &= ~(WS_MINIMIZE | WS_MAXIMIZE);
+                k->x = 8 + (i % 6) * 26;
+                k->y = 8 + (i % 6) * 26;
+                k->w = win->w > 220 ? win->w - 160 : 300;
+                k->h = win->h > 180 ? win->h - 120 : 180;
+                k->client_x = 2; k->client_y = 21;
+                k->client_w = k->w - 4; k->client_h = k->h - 23;
+                SendMessage(k->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(k->client_w, k->client_h));
+                i++;
             }
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_MDITILE) {
+            int n = 0;
+            for (WynWindow *k = win->first_child; k; k = k->next_sibling) {
+                if (k->visible && !(k->style & WS_MINIMIZE)) n++;
+            }
+            if (n > 0) {
+                int cols = (n <= 2) ? n : (n <= 4) ? 2 : 3;
+                int rows = (n + cols - 1) / cols;
+                int cw = win->w / cols;
+                int ch = win->h / rows;
+                int i = 0;
+                for (WynWindow *k = win->first_child; k; k = k->next_sibling) {
+                    if (!k->visible || (k->style & WS_MINIMIZE)) continue;
+                    k->style &= ~WS_MAXIMIZE;
+                    k->x = (i % cols) * cw;
+                    k->y = (i / cols) * ch;
+                    k->w = cw > 4 ? cw : 40;
+                    k->h = ch > 24 ? ch : 40;
+                    k->client_x = 2; k->client_y = 21;
+                    k->client_w = k->w - 4; k->client_h = k->h - 23;
+                    SendMessage(k->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(k->client_w, k->client_h));
+                    i++;
+                }
+            }
+            if (g_top_window) wyn_present_top_window(g_top_window);
+            return 0;
+        }
+        if (msg == WM_MDIICONARRANGE) {
+            mdi_layout_icons(win);
             if (g_top_window) wyn_present_top_window(g_top_window);
             return 0;
         }
@@ -1547,9 +1763,20 @@ BOOL ShowWindow(HWND hWnd, int nCmdShow) {
         win->visible = 0;
         if (win->is_top_level) wyn_be_show_window(0);
     } else if (nCmdShow == SW_SHOWMINIMIZED || nCmdShow == SW_MINIMIZE || nCmdShow == SW_SHOWMINNOACTIVE) {
+        WynWindow *par = win->parent ? wyn_get_window(win->parent) : NULL;
+        if (par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0) {
+            mdi_minimize_child(par, win);
+        } else {
+            win->style |= WS_MINIMIZE;
+        }
         win->iconic = 1;
         win->visible = 1;
     } else {
+        WynWindow *par = win->parent ? wyn_get_window(win->parent) : NULL;
+        if (par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0 && (win->style & WS_MINIMIZE)) {
+            mdi_restore_child(par, win);
+        }
+        win->style &= ~WS_MINIMIZE;
         win->iconic = 0;
         win->visible = 1;
         if (win->is_top_level) {
@@ -2032,6 +2259,50 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         return;
     }
 
+    if (g_mdi_drag_hwnd && (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP)) {
+        WynWindow *mc = wyn_get_window(g_mdi_drag_hwnd);
+        WynWindow *cl = wyn_get_window(g_mdi_drag_client);
+        if (ev->type == WYN_BE_MOUSE_UP || !mc || !cl) {
+            if (mc && (g_mdi_drag_mode & ~1)) {
+                mc->client_x = 2; mc->client_y = 21;
+                mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
+                mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+                SendMessage(mc->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(mc->client_w, mc->client_h));
+            }
+            g_mdi_drag_hwnd = 0;
+            g_mdi_drag_client = 0;
+            g_mdi_drag_mode = 0;
+            wyn_present_top_window(top);
+            return;
+        }
+        int dx = cx - g_mdi_drag_sx;
+        int dy = cy - g_mdi_drag_sy;
+        if (g_mdi_drag_mode == 1) {
+            int nx = g_mdi_drag_ox + dx;
+            int ny = g_mdi_drag_oy + dy;
+            if (nx < 0) nx = 0;
+            if (ny < 0) ny = 0;
+            if (nx > cl->w - 40) nx = cl->w - 40;
+            if (ny > cl->h - 24) ny = cl->h - 24;
+            mc->x = nx;
+            mc->y = ny;
+        } else {
+            int nx = g_mdi_drag_ox, ny = g_mdi_drag_oy;
+            int nw = g_mdi_drag_ow, nh = g_mdi_drag_oh;
+            if (g_mdi_drag_mode & 2) nw = g_mdi_drag_ow + dx;
+            if (g_mdi_drag_mode & 4) nh = g_mdi_drag_oh + dy;
+            if (g_mdi_drag_mode & 8) { nx = g_mdi_drag_ox + dx; nw = g_mdi_drag_ow - dx; }
+            if (g_mdi_drag_mode & 16) { ny = g_mdi_drag_oy + dy; nh = g_mdi_drag_oh - dy; }
+            if (nw < 140) { if (g_mdi_drag_mode & 8) nx -= (140 - nw); nw = 140; }
+            if (nh < 80)  { if (g_mdi_drag_mode & 16) ny -= (80 - nh); nh = 80; }
+            mc->x = nx; mc->y = ny; mc->w = nw; mc->h = nh;
+            mc->client_x = 2; mc->client_y = 21;
+            mc->client_w = nw - 4; mc->client_h = nh - 23;
+        }
+        wyn_present_top_window(top);
+        return;
+    }
+
     if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && ev->button == 1 && top->first_child && g_active_menu_idx < 0) {
         for (WynWindow *c = top->first_child; c; c = c->next_sibling) {
             if (!c->visible) continue;
@@ -2045,18 +2316,88 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     return;
                 }
                 if (strcasecmp(cname, "mdiclient") == 0) {
+                    /* Hit-test from topmost (tail) child backward. */
+                    WynWindow *hit = NULL;
                     for (WynWindow *mc = c->first_child; mc; mc = mc->next_sibling) {
                         if (!mc->visible) continue;
-                        int mcx = cx - c->x - mc->x - mc->client_x;
-                        int mcy = cy - c->y - mc->y - mc->client_y;
-                        if (mcx >= 0 && mcx < mc->client_w && mcy >= 0 && mcy < mc->client_h) {
-                            UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
-                            c->extra[0] = (LONG)mc->hwnd;
-                            SendMessage(mc->hwnd, msg, MK_LBUTTON, MAKELONG(mcx, mcy));
+                        int lx = cx - c->x - mc->x;
+                        int ly = cy - c->y - mc->y;
+                        if (mc->style & WS_MINIMIZE) {
+                            if (lx >= 0 && lx < 92 && ly >= 0 && ly < 36) hit = mc;
+                        } else {
+                            if (lx >= 0 && lx < mc->w && ly >= 0 && ly < mc->h) hit = mc;
+                        }
+                    }
+                    if (!hit) return;
+                    int lx = cx - c->x - hit->x;
+                    int ly = cy - c->y - hit->y;
+                    if (hit->style & WS_MINIMIZE) {
+                        mdi_raise_child(c, hit);
+                        if (ev->type == WYN_BE_MOUSE_DBLCLK) {
+                            mdi_restore_child(c, hit);
+                        } else {
+                            g_mdi_drag_hwnd = hit->hwnd;
+                            g_mdi_drag_client = c->hwnd;
+                            g_mdi_drag_mode = 1;
+                            g_mdi_drag_sx = cx; g_mdi_drag_sy = cy;
+                            g_mdi_drag_ox = hit->x; g_mdi_drag_oy = hit->y;
+                        }
+                        wyn_present_top_window(top);
+                        return;
+                    }
+                    mdi_raise_child(c, hit);
+                    if (hit->w > 60 && ly >= 3 && ly < 19 && ev->type == WYN_BE_MOUSE_DOWN) {
+                        if (lx >= hit->w - 36 && lx < hit->w - 20) {
+                            mdi_minimize_child(c, hit);
+                            wyn_present_top_window(top);
+                            return;
+                        }
+                        if (lx >= hit->w - 19 && lx < hit->w - 3) {
+                            mdi_toggle_maximize(c, hit);
                             wyn_present_top_window(top);
                             return;
                         }
                     }
+                    /* Resize borders (6px zone) when not maximized. */
+                    if (!(hit->style & WS_MAXIMIZE) && ev->type == WYN_BE_MOUSE_DOWN) {
+                        int rmode = 0;
+                        if (lx < 6) rmode |= 8;
+                        else if (lx >= hit->w - 6) rmode |= 2;
+                        if (ly < 5) rmode |= 16;
+                        else if (ly >= hit->h - 6) rmode |= 4;
+                        if (rmode) {
+                            g_mdi_drag_hwnd = hit->hwnd;
+                            g_mdi_drag_client = c->hwnd;
+                            g_mdi_drag_mode = rmode;
+                            g_mdi_drag_sx = cx; g_mdi_drag_sy = cy;
+                            g_mdi_drag_ox = hit->x; g_mdi_drag_oy = hit->y;
+                            g_mdi_drag_ow = hit->w; g_mdi_drag_oh = hit->h;
+                            wyn_present_top_window(top);
+                            return;
+                        }
+                    }
+                    /* Caption bar: double-click toggles max, drag moves. */
+                    if (ly >= 2 && ly < 21) {
+                        if (ev->type == WYN_BE_MOUSE_DBLCLK) {
+                            mdi_toggle_maximize(c, hit);
+                        } else if (!(hit->style & WS_MAXIMIZE)) {
+                            g_mdi_drag_hwnd = hit->hwnd;
+                            g_mdi_drag_client = c->hwnd;
+                            g_mdi_drag_mode = 1;
+                            g_mdi_drag_sx = cx; g_mdi_drag_sy = cy;
+                            g_mdi_drag_ox = hit->x; g_mdi_drag_oy = hit->y;
+                        }
+                        wyn_present_top_window(top);
+                        return;
+                    }
+                    /* Client area click / double-click forwarded to original Win3.1 WndProc. */
+                    int mcx = lx - hit->client_x;
+                    int mcy = ly - hit->client_y;
+                    if (mcx >= 0 && mcx < hit->client_w && mcy >= 0 && mcy < hit->client_h) {
+                        UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
+                        SendMessage(hit->hwnd, msg, MK_LBUTTON, MAKELONG(mcx, mcy));
+                    }
+                    wyn_present_top_window(top);
                     return;
                 }
                 if (strcasecmp(cname, "edit") == 0) {

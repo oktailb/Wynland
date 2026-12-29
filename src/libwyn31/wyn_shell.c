@@ -286,6 +286,7 @@ BOOL SetWindowPlacement(HWND hWnd, const WINDOWPLACEMENT *lpwndpl) {
     if (!lpwndpl) return FALSE;
     const RECT *r = &lpwndpl->rcNormalPosition;
     MoveWindow(hWnd, r->left, r->top, r->right - r->left, r->bottom - r->top, TRUE);
+    if (lpwndpl->showCmd) ShowWindow(hWnd, (int)lpwndpl->showCmd);
     return TRUE;
 }
 int GetKeyNameText(LONG lParam, LPSTR lpString, int nSize) {
