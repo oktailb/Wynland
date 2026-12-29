@@ -1,0 +1,46 @@
+--- pmgseg.c
++++ pmgseg.c
+@@ -56,7 +56,6 @@
+ {
+ 	if (GlobalFlags(h) & GMEM_DISCARDABLE) {
+ 		OutputDebugString("Realloc on discardable memory\r\n");
+-		_asm { int 3 };
+ 	}
+ }
+ #else
+@@ -276,7 +275,7 @@
+ 	  {
+ 	    if (lptag->wID == ID_LASTTAG)
+ 		return cb;
+-	    (LPSTR)lptag += lptag->cb;
++	    lptag = (LPTAG)((LPSTR)lptag + lptag->cb);
+ 	  }
+       }
+     return lpgd->cbGroup;
+@@ -910,7 +909,7 @@
+ 	    if (lptag->wID == ID_LASTTAG)
+ 		return NULL;
+ 
+-	    (LPSTR)lptag += lptag->cb;
++	    lptag = (LPTAG)((LPSTR)lptag + lptag->cb);
+ 	  }
+       }
+     return NULL;
+@@ -1044,7 +1043,7 @@
+ 	lptag->wItem = 0xFFFF;
+ 	*(LONG FAR *)lptag->rgb = TAG_MAGIC;
+ 	lptag->cb = sizeof(TAG)-sizeof(lptag->rgb)+4;
+-	(LPSTR)lptag+=lptag->cb;
++	lptag = (LPTAG)((LPSTR)lptag + lptag->cb);
+     }
+ 
+     // add the tag
+@@ -1053,7 +1052,7 @@
+     lptag->cb = sizeof(TAG) - sizeof(lptag->rgb) + cb;
+     if (lpbuf)
+ 	lmemmove(lptag->rgb,lpbuf,cb);
+-    (LPSTR)lptag += lptag->cb;
++    lptag = (LPTAG)((LPSTR)lptag + lptag->cb);
+ 
+     // add the end tag
+ 

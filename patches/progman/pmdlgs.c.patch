@@ -1,0 +1,11 @@
+--- pmdlgs.c
++++ pmdlgs.c
+@@ -8,7 +8,7 @@
+ 
+ #include "progman.h"
+ #include "version.h"
+-#include "../lstrfns.h"
++#include "lstrfns.h"
+ 
+ #define CBCUSTFILTER 40         // Max size of custom filter.
+ 

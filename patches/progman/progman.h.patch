@@ -1,0 +1,18 @@
+--- progman.h
++++ progman.h
+@@ -255,13 +255,13 @@
+ BOOL  FAR PASCAL RegisterHotKey(HANDLE);
+ 
+ LONG  FAR PASCAL GroupWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
+-LONG  FAR PASCAL ProgmanWndProc(HWND hWnd, WORD wMsg, WORD wParam, LONG lParam);
++LONG  FAR PASCAL ProgmanWndProc(HWND hWnd, WORD wMsg, HWND wParam, LONG lParam);
+ 
+ WORD  FAR PASCAL MyDialogBox(WORD idDialog, HWND hwndOwner, FARPROC lpfnDlg);
+ 
+ LONG  FAR PASCAL ChooserDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+ LONG  FAR PASCAL BrowseDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+-LONG  FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
++LONG  FAR PASCAL RunDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam);
+ LONG  FAR PASCAL ExitDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+ LONG  FAR PASCAL IconDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);
+ LONG  FAR PASCAL NewItemDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam);

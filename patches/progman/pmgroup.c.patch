@@ -1,0 +1,59 @@
+--- pmgroup.c
++++ pmgroup.c
+@@ -177,24 +177,15 @@
+ //	}
+ //    pGroup->pItems = p1;
+ 
+-    _asm
+-      {
+-	xor	di, di			; DI -> New list
+-	mov	bx, pGroup
+-	mov	bx, [bx.pItems] 	; BX -> Old list
+-	or	bx, bx			; Q: Any items in list?
+-	jz	Done			;    N: Exit
+-Loop_Til_Done:
+-	mov	si, bx			; SI -> Element to reverse
+-	mov	bx, di			; BX = Old head of new list
+-	xchg	bx, [si]ITEM.pNext	; Remove item & set next ptr
+-	mov	di, si			; DI -> Head of new list
+-	or	bx, bx			; Q: End of old list?
+-	jnz	Loop_Til_Done		;    N: Keep doing it
+-Done:
+-	mov	bx, pGroup
+-	mov	[bx.pItems], di 	; Set pItems to new list head
+-      }
++    register PITEM pitem, p1, p2;
++    if (!pGroup || !pGroup->pItems) return;
++    for (p1 = pGroup->pItems, p2 = p1->pNext, p1->pNext = NULL; p2; ) {
++        pitem = p2->pNext;
++        p2->pNext = p1;
++        p1 = p2;
++        p2 = pitem;
++    }
++    pGroup->pItems = p1;
+ }
+ 
+ void NEAR PASCAL PaintGroup(register HWND hwnd)
+@@ -1532,11 +1523,11 @@
+ 	break;
+ 
+     case WM_LBUTTONDOWN:
+-	ClickOn(hwnd,MAKEPOINT(lParam));
++	ClickOn(hwnd,(POINT){MAKEPOINT(lParam).x,MAKEPOINT(lParam).y});
+ 	break;
+ 
+     case WM_MOUSEMOVE:
+-	if (!IsRectEmpty(&rcDrag) && !PtInRect(&rcDrag,MAKEPOINT(lParam)) 
++	if (!IsRectEmpty(&rcDrag) && !PtInRect(&rcDrag,(POINT){MAKEPOINT(lParam).x,MAKEPOINT(lParam).y}) 
+             && !fNoFileMenu && wEditLevel<2)
+ 	  {
+ 	    SetRect(&rcDrag,0,0,0,0);
+@@ -1557,7 +1548,7 @@
+ 
+     case WM_LBUTTONDBLCLK:
+ 	if (ItemHitTest((PGROUP)GetWindowWord(hwnd,GWW_PGROUP),
+-			MAKEPOINT(lParam)))
++			(POINT){MAKEPOINT(lParam).x,MAKEPOINT(lParam).y}))
+ 	  {
+ 	    if (GetKeyState(VK_MENU) < 0)
+               {
