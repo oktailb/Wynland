@@ -12,6 +12,13 @@ static SDL_Renderer *g_renderer = NULL;
 static SDL_Texture  *g_texture = NULL;
 static int           g_tex_w = 0;
 static int           g_tex_h = 0;
+
+static SDL_Window   *g_dlg_window = NULL;
+static SDL_Renderer *g_dlg_renderer = NULL;
+static SDL_Texture  *g_dlg_texture = NULL;
+static int           g_dlg_tex_w = 0;
+static int           g_dlg_tex_h = 0;
+
 static int           g_dumped = 0;
 static int           g_quit_requested = 0;
 
@@ -24,6 +31,7 @@ int wyn_be_init(void) {
 }
 
 void wyn_be_shutdown(void) {
+    wyn_be_destroy_dialog();
     if (g_texture)  { SDL_DestroyTexture(g_texture); g_texture = NULL; }
     if (g_renderer) { SDL_DestroyRenderer(g_renderer); g_renderer = NULL; }
     if (g_window)   { SDL_DestroyWindow(g_window); g_window = NULL; }
@@ -125,6 +133,50 @@ void wyn_be_present(const uint32_t *argb, int w, int h, int stride_bytes) {
     maybe_dump_frame(argb, w, h, stride_bytes);
 }
 
+int wyn_be_create_dialog(const char *title, int width, int height) {
+    wyn_be_destroy_dialog();
+    g_dlg_window = SDL_CreateWindow(title ? title : "Dialog", width, height, 0);
+    if (!g_dlg_window) {
+        fprintf(stderr, "[sdl3] SDL_CreateWindow(dialog) failed: %s\n", SDL_GetError());
+        return -1;
+    }
+    if (g_window) {
+        SDL_SetWindowParent(g_dlg_window, g_window);
+        SDL_SetWindowModal(g_dlg_window, true);
+    }
+    g_dlg_renderer = SDL_CreateRenderer(g_dlg_window, NULL);
+    if (!g_dlg_renderer) {
+        SDL_DestroyWindow(g_dlg_window);
+        g_dlg_window = NULL;
+        return -1;
+    }
+    SDL_StartTextInput(g_dlg_window);
+    SDL_ShowWindow(g_dlg_window);
+    return 0;
+}
+
+void wyn_be_destroy_dialog(void) {
+    if (g_dlg_texture)  { SDL_DestroyTexture(g_dlg_texture); g_dlg_texture = NULL; g_dlg_tex_w = 0; g_dlg_tex_h = 0; }
+    if (g_dlg_renderer) { SDL_DestroyRenderer(g_dlg_renderer); g_dlg_renderer = NULL; }
+    if (g_dlg_window)   { SDL_DestroyWindow(g_dlg_window); g_dlg_window = NULL; }
+}
+
+void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes) {
+    if (!g_dlg_renderer || !argb || w <= 0 || h <= 0) return;
+    if (!g_dlg_texture || g_dlg_tex_w != w || g_dlg_tex_h != h) {
+        if (g_dlg_texture) SDL_DestroyTexture(g_dlg_texture);
+        g_dlg_texture = SDL_CreateTexture(g_dlg_renderer, SDL_PIXELFORMAT_ARGB8888,
+                                          SDL_TEXTUREACCESS_STREAMING, w, h);
+        SDL_SetTextureScaleMode(g_dlg_texture, SDL_SCALEMODE_NEAREST);
+        g_dlg_tex_w = w;
+        g_dlg_tex_h = h;
+    }
+    SDL_UpdateTexture(g_dlg_texture, NULL, argb, stride_bytes);
+    SDL_RenderClear(g_dlg_renderer);
+    SDL_RenderTexture(g_dlg_renderer, g_dlg_texture, NULL, NULL);
+    SDL_RenderPresent(g_dlg_renderer);
+}
+
 static unsigned int map_sdl_key(SDL_Keycode key) {
     switch (key) {
         case SDLK_ESCAPE:    return VK_ESCAPE;
@@ -164,24 +216,35 @@ static int current_mods(void) {
     return out;
 }
 
+static int is_dlg_win_id(SDL_WindowID wid) {
+    return g_dlg_window && wid != 0 && wid == SDL_GetWindowID(g_dlg_window);
+}
+
 static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
     memset(out, 0, sizeof(*out));
     switch (sev->type) {
         case SDL_EVENT_QUIT:
+            out->type = WYN_BE_QUIT;
+            return 1;
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             out->type = WYN_BE_QUIT;
+            out->is_dialog = is_dlg_win_id(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_EXPOSED:
             out->type = WYN_BE_EXPOSE;
+            out->is_dialog = is_dlg_win_id(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             out->type = WYN_BE_FOCUS_IN;
+            out->is_dialog = is_dlg_win_id(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             out->type = WYN_BE_FOCUS_OUT;
+            out->is_dialog = is_dlg_win_id(sev->window.windowID);
             return 1;
         case SDL_EVENT_MOUSE_MOTION:
             out->type = WYN_BE_MOUSE_MOVE;
+            out->is_dialog = is_dlg_win_id(sev->motion.windowID);
             out->x = (int)sev->motion.x;
             out->y = (int)sev->motion.y;
             out->mods = current_mods();
@@ -191,6 +254,7 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
             return 1;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             out->type = WYN_BE_MOUSE_DOWN;
+            out->is_dialog = is_dlg_win_id(sev->button.windowID);
             out->x = (int)sev->button.x;
             out->y = (int)sev->button.y;
             out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
@@ -199,6 +263,7 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
             return 1;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             out->type = WYN_BE_MOUSE_UP;
+            out->is_dialog = is_dlg_win_id(sev->button.windowID);
             out->x = (int)sev->button.x;
             out->y = (int)sev->button.y;
             out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
@@ -207,11 +272,13 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
             return 1;
         case SDL_EVENT_KEY_DOWN:
             out->type = WYN_BE_KEY_DOWN;
+            out->is_dialog = is_dlg_win_id(sev->key.windowID);
             out->vk = map_sdl_key(sev->key.key);
             out->mods = current_mods();
             return out->vk != 0;
         case SDL_EVENT_TEXT_INPUT:
             out->type = WYN_BE_TEXT;
+            out->is_dialog = is_dlg_win_id(sev->text.windowID);
             snprintf(out->text, sizeof(out->text), "%s", sev->text.text);
             return 1;
         default:

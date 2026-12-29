@@ -877,15 +877,20 @@ BOOL GetTextMetrics(HDC hdc, LPTEXTMETRIC lptm) {
     return TRUE;
 }
 
+void wyn_draw_icon_at(cairo_t *cr, HICON hIcon, int x, int y) {
+    WynIconObj *ic = wyn_handle_get(hIcon, WYN_OBJ_ICON);
+    if (!cr || !ic || !ic->surface) return;
+    cairo_save(cr);
+    cairo_set_source_surface(cr, ic->surface, (double)x, (double)y);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+    cairo_paint(cr);
+    cairo_restore(cr);
+}
+
 BOOL DrawIcon(HDC hDC, int X, int Y, HICON hIcon) {
     WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
-    WynIconObj *ic = wyn_handle_get(hIcon, WYN_OBJ_ICON);
-    if (!dc || !ic || !ic->surface) return FALSE;
-    cairo_save(dc->cr);
-    cairo_set_source_surface(dc->cr, ic->surface, (double)X, (double)Y);
-    cairo_pattern_set_filter(cairo_get_source(dc->cr), CAIRO_FILTER_NEAREST);
-    cairo_paint(dc->cr);
-    cairo_restore(dc->cr);
+    if (!dc || !wyn_handle_get(hIcon, WYN_OBJ_ICON)) return FALSE;
+    wyn_draw_icon_at(dc->cr, hIcon, X, Y);
     return TRUE;
 }
 
@@ -954,6 +959,102 @@ void wyn_draw_text_with_mnemonic(cairo_t *cr, const char *text, int x, int y, CO
         cairo_move_to(cr, ux, base_y + 2.5);
         cairo_line_to(cr, ux + te_ch.x_advance, base_y + 2.5);
         cairo_stroke(cr);
+    }
+    cairo_restore(cr);
+}
+
+/* ---- Multi-line wrapped text layout & rendering ---- */
+static int wrap_text_lines(cairo_t *cr, const char *text, int max_w, char lines[32][256]) {
+    int count = 0;
+    if (!text) return 0;
+    const char *p = text;
+    while (count < 32) {
+        const char *nl = strchr(p, '\n');
+        size_t plen = nl ? (size_t)(nl - p) : strlen(p);
+        while (plen > 0 && p[plen - 1] == '\r') plen--;
+        if (plen == 0) {
+            lines[count++][0] = '\0';
+        } else {
+            size_t off = 0;
+            while (off < plen && count < 32) {
+                while (off < plen && p[off] == ' ' && off > 0) off++;
+                size_t best = 0;
+                size_t last_space = 0;
+                for (size_t k = 1; off + k <= plen && k < 255; ++k) {
+                    char tmp[256];
+                    memcpy(tmp, p + off, k);
+                    tmp[k] = '\0';
+                    cairo_text_extents_t te;
+                    cairo_text_extents(cr, tmp, &te);
+                    if (max_w > 0 && te.x_advance > (double)max_w && k > 1) {
+                        break;
+                    }
+                    best = k;
+                    if (p[off + k - 1] == ' ') last_space = k;
+                }
+                if (best == 0) best = 1;
+                size_t take = best;
+                if (off + best < plen && last_space > 0) take = last_space;
+                size_t copy_len = take;
+                while (copy_len > 0 && p[off + copy_len - 1] == ' ') copy_len--;
+                memcpy(lines[count], p + off, copy_len);
+                lines[count][copy_len] = '\0';
+                count++;
+                off += take;
+            }
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    return count;
+}
+
+void wyn_measure_multiline_text(const char *text, int max_w, int font_px, int *out_w, int *out_h) {
+    cairo_surface_t *tmp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+    cairo_t *cr = cairo_create(tmp);
+    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 12));
+    cairo_font_extents_t fe;
+    cairo_font_extents(cr, &fe);
+    char lines[32][256];
+    int n = wrap_text_lines(cr, text ? text : "", max_w, lines);
+    double mw = 0;
+    for (int i = 0; i < n; ++i) {
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, lines[i], &te);
+        if (te.x_advance > mw) mw = te.x_advance;
+    }
+    int line_h = (int)ceil(fe.height) + 2;
+    if (out_w) *out_w = (int)ceil(mw);
+    if (out_h) *out_h = (n > 0 ? n : 1) * line_h;
+    cairo_destroy(cr);
+    cairo_surface_destroy(tmp);
+}
+
+void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w, int h,
+                             COLORREF color, int font_px, int center, int bold) {
+    (void)h;
+    if (!cr || !text) return;
+    cairo_save(cr);
+    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
+                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 12));
+    cairo_font_extents_t fe;
+    cairo_font_extents(cr, &fe);
+    double r, g, b;
+    wyn_colorref_to_rgb(color, &r, &g, &b);
+    cairo_set_source_rgb(cr, r, g, b);
+    char lines[32][256];
+    int n = wrap_text_lines(cr, text, w, lines);
+    int line_h = (int)ceil(fe.height) + 2;
+    for (int i = 0; i < n; ++i) {
+        cairo_text_extents_t te;
+        cairo_text_extents(cr, lines[i], &te);
+        double lx = (double)x;
+        if (center && w > 0) lx = (double)x + ((double)w - te.x_advance) / 2.0;
+        double ly = (double)y + (double)(i * line_h) + fe.ascent;
+        cairo_move_to(cr, lx, ly);
+        cairo_show_text(cr, lines[i]);
     }
     cairo_restore(cr);
 }

@@ -25,6 +25,7 @@ typedef enum WynBackendEventType {
 
 typedef struct WynBackendEvent {
     WynBackendEventType type;
+    int                 is_dialog; /* 1 if event belongs to modal dialog window */
     int                 x;
     int                 y;
     int                 button;   /* 1=left, 2=middle, 3=right */
@@ -48,6 +49,11 @@ void wyn_be_get_screen_size(int *w, int *h);
 
 /* Upload a top-down ARGB32 (Cairo FORMAT_ARGB32) buffer to the display surface. */
 void wyn_be_present(const uint32_t *argb, int w, int h, int stride_bytes);
+
+/* Secondary modal dialog window (prevents clipping inside narrow apps like winmine). */
+int  wyn_be_create_dialog(const char *title, int width, int height);
+void wyn_be_destroy_dialog(void);
+void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes);
 
 /* Poll one event (returns 1 if event filled) or wait up to timeout_ms. */
 int  wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms);

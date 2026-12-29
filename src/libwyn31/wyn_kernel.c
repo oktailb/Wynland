@@ -405,9 +405,5 @@ BOOL WinHelp(HWND hWndMain, LPCSTR lpszHelp, UINT uCommand, DWORD dwData) {
 }
 
 int ShellAbout(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon) {
-    (void)hIcon;
-    char msg[512];
-    snprintf(msg, sizeof(msg), "%s\n\n%s\n\nRunning natively on Wynland (Win3.1 -> Linux/Wayland).",
-             szApp ? szApp : "Application", szOtherStuff ? szOtherStuff : "");
-    return MessageBox(hWnd, msg, szApp ? szApp : "About", MB_OK | MB_ICONINFORMATION);
+    return wyn_show_about_dialog(hWnd, szApp, szOtherStuff, hIcon);
 }

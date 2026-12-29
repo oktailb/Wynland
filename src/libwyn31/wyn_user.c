@@ -45,6 +45,9 @@ static int          g_menu_popup_x = 0;
 static int          g_menu_popup_y = 0;
 static int          g_menu_popup_w = 140;
 static int          g_menu_popup_h = 0;
+static int          g_cursor_sx = 0;
+static int          g_cursor_sy = 0;
+static HICON        g_dlg_icon = 0;
 
 static MSG          g_queue[WYN_MAX_QUEUE];
 static int          g_q_head = 0;
@@ -159,10 +162,11 @@ static void update_client_metrics(WynWindow *win) {
         win->client_w = win->w > 0 ? win->w : 1;
         win->client_h = (win->h - mh) > 0 ? (win->h - mh) : 1;
     } else if (win->is_dialog) {
-        win->client_x = 3;
-        win->client_y = WYN_CAPTION_HEIGHT + 3;
-        win->client_w = win->w - 6;
-        win->client_h = win->h - WYN_CAPTION_HEIGHT - 6;
+        /* Modal dialogs use their own host window; client starts at (0,0). */
+        win->client_x = 0;
+        win->client_y = 0;
+        win->client_w = win->w > 0 ? win->w : 1;
+        win->client_h = win->h > 0 ? win->h : 1;
     } else {
         win->client_x = 0;
         win->client_y = 0;
@@ -198,8 +202,8 @@ static void queue_push(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     g_queue[g_q_tail].wParam = wp;
     g_queue[g_q_tail].lParam = lp;
     g_queue[g_q_tail].time = GetTickCount();
-    g_queue[g_q_tail].pt.x = 0;
-    g_queue[g_q_tail].pt.y = 0;
+    g_queue[g_q_tail].pt.x = g_cursor_sx;
+    g_queue[g_q_tail].pt.y = g_cursor_sy;
     g_q_tail = next;
 }
 
@@ -322,12 +326,12 @@ int wyn_menu_bar_height(WynWindow *win) {
 }
 
 static int menu_item_label_width(const char *txt) {
-    if (!txt) return 10;
+    if (!txt) return 12;
     int len = 0;
     for (const char *p = txt; *p; ++p) {
         if (*p != '&') len++;
     }
-    return len * 7 + 14;
+    return len * 8 + 14;
 }
 
 int wyn_menu_hit_bar(WynWindow *win, int mx, int my) {
@@ -556,11 +560,13 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_restore(cr);
     } else if (strcasecmp(cls, "static") == 0) {
         DWORD ss = win->style & 0x0FL;
-        int tx = x;
-        int tw = (int)strlen(win->text) * 6;
-        if (ss == SS_CENTER) tx = x + (w - tw) / 2;
-        else if (ss == SS_RIGHT) tx = x + w - tw;
-        wyn_draw_text_with_mnemonic(cr, win->text, tx, y + 1, RGB(0, 0, 0), 0);
+        if (ss == SS_ICON) {
+            if (g_dlg_icon) wyn_draw_icon_at(cr, g_dlg_icon, x, y);
+        } else {
+            int center = (ss == SS_CENTER);
+            int bold = (win->ex_style == 1);
+            wyn_draw_multiline_text(cr, win->text, x, y + 1, w, h, RGB(0, 0, 0), 12, center, bold);
+        }
     } else if (strcasecmp(cls, "edit") == 0) {
         cairo_save(cr);
         cairo_set_source_rgb(cr, 1, 1, 1);
@@ -579,49 +585,62 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
     }
 }
 
-void wyn_draw_window_tree(WynWindow *top) {
-    if (!top || !top->fb) return;
-    cairo_t *cr = cairo_create(top->fb);
+static void render_dialog_window(WynWindow *dlg) {
+    if (!dlg || !dlg->fb) return;
+    cairo_t *cr = cairo_create(dlg->fb);
+    cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+    cairo_paint(cr);
+    wyn_draw_bevel(cr, 0, 0, dlg->w, dlg->h, 1, 1);
 
-    /* Draw menu bar first (underneath popup overlay later). */
-    if (top->hmenu && !g_modal_dialog) {
-        wyn_menu_draw_bar(cr, top, -1);
+    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+        if (c->visible) draw_builtin_control(cr, c, dlg->client_x, dlg->client_y);
     }
-
-    /* Draw modal dialog if active, centered over top-level client area. */
-    if (g_modal_dialog && g_modal_dialog->visible) {
-        WynWindow *d = g_modal_dialog;
-        cairo_save(cr);
-        cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
-        cairo_rectangle(cr, d->x, d->y, d->w, d->h);
-        cairo_fill(cr);
-        cairo_set_source_rgb(cr, 0, 0, 0);
-        cairo_rectangle(cr, d->x + 0.5, d->y + 0.5, d->w - 1, d->h - 1);
-        cairo_stroke(cr);
-        wyn_draw_bevel(cr, d->x + 1, d->y + 1, d->w - 2, d->h - 2, 1, 2);
-
-        /* Caption bar. */
-        cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
-        cairo_rectangle(cr, d->x + 3, d->y + 3, d->w - 6, WYN_CAPTION_HEIGHT - 2);
-        cairo_fill(cr);
-        wyn_draw_text_with_mnemonic(cr, d->text, d->x + 8, d->y + 5, RGB(255, 255, 255), 1);
-
-        int cox = d->x + d->client_x;
-        int coy = d->y + d->client_y;
-        for (WynWindow *c = d->first_child; c; c = c->next_sibling) {
-            if (c->visible) draw_builtin_control(cr, c, cox, coy);
-        }
-        cairo_restore(cr);
-    } else if (top->hmenu && g_active_menu_idx >= 0) {
-        wyn_menu_draw_bar(cr, top, g_active_menu_idx);
-    }
-
     cairo_destroy(cr);
+    cairo_surface_flush(dlg->fb);
+    wyn_be_present_dialog((const uint32_t *)cairo_image_surface_get_data(dlg->fb),
+                          cairo_image_surface_get_width(dlg->fb),
+                          cairo_image_surface_get_height(dlg->fb),
+                          cairo_image_surface_get_stride(dlg->fb));
+}
+
+void wyn_present_top_window(WynWindow *top) {
+    if (!top || !top->fb) return;
+
+    if (top->hmenu && g_active_menu_idx >= 0) {
+        /* Composite menu bar + dropdown onto a temporary surface so top->fb stays pristine. */
+        int w = cairo_image_surface_get_width(top->fb);
+        int h = cairo_image_surface_get_height(top->fb);
+        cairo_surface_t *comp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+        cairo_t *cr = cairo_create(comp);
+        cairo_surface_flush(top->fb);
+        cairo_set_source_surface(cr, top->fb, 0, 0);
+        cairo_paint(cr);
+        wyn_menu_draw_bar(cr, top, g_active_menu_idx);
+        cairo_destroy(cr);
+        cairo_surface_flush(comp);
+        wyn_be_present((const uint32_t *)cairo_image_surface_get_data(comp),
+                       w, h, cairo_image_surface_get_stride(comp));
+        cairo_surface_destroy(comp);
+        return;
+    }
+
+    if (top->hmenu) {
+        cairo_t *cr = cairo_create(top->fb);
+        wyn_menu_draw_bar(cr, top, -1);
+        cairo_destroy(cr);
+    }
     cairo_surface_flush(top->fb);
-    const uint32_t *pixels = (const uint32_t *)cairo_image_surface_get_data(top->fb);
-    wyn_be_present(pixels, cairo_image_surface_get_width(top->fb),
+    wyn_be_present((const uint32_t *)cairo_image_surface_get_data(top->fb),
+                   cairo_image_surface_get_width(top->fb),
                    cairo_image_surface_get_height(top->fb),
                    cairo_image_surface_get_stride(top->fb));
+}
+
+void wyn_draw_window_tree(WynWindow *top) {
+    wyn_present_top_window(top);
+    if (g_modal_dialog && g_modal_dialog->visible) {
+        render_dialog_window(g_modal_dialog);
+    }
 }
 
 static void paint_top_window(WynWindow *top) {
@@ -629,7 +648,7 @@ static void paint_top_window(WynWindow *top) {
     ensure_top_fb(top);
     top->needs_paint = 0;
     SendMessage(top->hwnd, WM_PAINT, 0, 0);
-    wyn_draw_window_tree(top);
+    wyn_present_top_window(top);
 }
 
 static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -940,9 +959,11 @@ HDC BeginPaint(HWND hWnd, LPPAINTSTRUCT lpPaint) {
 }
 
 BOOL EndPaint(HWND hWnd, const PAINTSTRUCT *lpPaint) {
-    (void)hWnd;
     if (!lpPaint) return FALSE;
     if (lpPaint->hdc) DeleteDC(lpPaint->hdc);
+    if (g_top_window && hWnd == g_top_window->hwnd && !g_modal_dialog) {
+        wyn_present_top_window(g_top_window);
+    }
     return TRUE;
 }
 
@@ -953,8 +974,11 @@ HDC GetDC(HWND hWnd) {
 }
 
 int ReleaseDC(HWND hWnd, HDC hDC) {
-    (void)hWnd;
-    return DeleteDC(hDC) ? 1 : 0;
+    int ok = DeleteDC(hDC) ? 1 : 0;
+    if (g_top_window && hWnd == g_top_window->hwnd && !g_modal_dialog) {
+        wyn_present_top_window(g_top_window);
+    }
+    return ok;
 }
 
 /* ---- Timers ---- */
@@ -1047,6 +1071,10 @@ static void translate_backend_event(const WynBackendEvent *ev) {
     int my = ev->y;
     int cx = mx - top->client_x;
     int cy = my - top->client_y;
+    if (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_UP) {
+        g_cursor_sx = top->x + top->client_x + cx;
+        g_cursor_sy = top->y + top->client_y + cy;
+    }
     WORD mods = (WORD)ev->mods;
 
     if (ev->type == WYN_BE_MOUSE_DOWN && ev->button == 1 && top->hmenu && g_capture_hwnd == 0) {
@@ -1083,13 +1111,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         if (bar_hit >= 0 && bar_hit != g_active_menu_idx) {
             g_active_menu_idx = bar_hit;
             g_menu_hover_idx = -1;
-            paint_top_window(top);
+            wyn_present_top_window(top);
             return;
         }
         int phit = hit_popup_item(top, mx, my, NULL, NULL);
         if (phit != g_menu_hover_idx) {
             g_menu_hover_idx = phit;
-            wyn_draw_window_tree(top);
+            wyn_present_top_window(top);
         }
         return;
     }
@@ -1361,6 +1389,7 @@ static int run_modal_dialog(WynWindow *dlg) {
     WynWindow *prev = g_modal_dialog;
     g_modal_dialog = dlg;
     dlg->visible = 1;
+    dlg->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, dlg->w, dlg->h);
     g_focus_hwnd = 0;
     for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
         if (c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
@@ -1368,20 +1397,27 @@ static int run_modal_dialog(WynWindow *dlg) {
             break;
         }
     }
+    wyn_be_create_dialog(dlg->text, dlg->w, dlg->h);
     if (dlg->dlg_proc) {
         dlg->dlg_proc(dlg->hwnd, WM_INITDIALOG, 0, 0);
     }
-    if (g_top_window) wyn_draw_window_tree(g_top_window);
+    render_dialog_window(dlg);
 
     while (!dlg->dlg_done && !g_quit_posted) {
         WynBackendEvent ev;
         if (!wyn_be_wait_event(&ev, 16)) continue;
         if (ev.type == WYN_BE_QUIT) {
+            if (ev.is_dialog) {
+                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDCANCEL, 0);
+                else EndDialog(dlg->hwnd, IDCANCEL);
+                continue;
+            }
             PostQuitMessage(0);
             break;
         }
-        if (ev.type == WYN_BE_EXPOSE && g_top_window) {
-            wyn_draw_window_tree(g_top_window);
+        if (ev.type == WYN_BE_EXPOSE) {
+            if (ev.is_dialog) render_dialog_window(dlg);
+            else if (g_top_window) wyn_present_top_window(g_top_window);
             continue;
         }
         if (ev.type == WYN_BE_KEY_DOWN) {
@@ -1410,7 +1446,7 @@ static int run_modal_dialog(WynWindow *dlg) {
                 }
                 if (nxt) g_focus_hwnd = nxt->hwnd;
             }
-            if (g_top_window) wyn_draw_window_tree(g_top_window);
+            render_dialog_window(dlg);
         } else if (ev.type == WYN_BE_TEXT && g_focus_hwnd) {
             WynWindow *fw = wyn_get_window(g_focus_hwnd);
             if (fw && (unsigned char)ev.text[0] >= 32) {
@@ -1420,10 +1456,10 @@ static int run_modal_dialog(WynWindow *dlg) {
                     memcpy(fw->text + len, ev.text, add + 1);
                 }
             }
-            if (g_top_window) wyn_draw_window_tree(g_top_window);
-        } else if (ev.type == WYN_BE_MOUSE_DOWN && ev.button == 1) {
-            int cox = dlg->x + dlg->client_x;
-            int coy = dlg->y + dlg->client_y;
+            render_dialog_window(dlg);
+        } else if (ev.type == WYN_BE_MOUSE_DOWN && ev.button == 1 && ev.is_dialog) {
+            int cox = dlg->client_x;
+            int coy = dlg->client_y;
             for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
                 if (!c->visible) continue;
                 int cx = cox + c->x;
@@ -1439,13 +1475,19 @@ static int run_modal_dialog(WynWindow *dlg) {
                     break;
                 }
             }
-            if (g_top_window) wyn_draw_window_tree(g_top_window);
+            render_dialog_window(dlg);
         }
     }
 
     int result = dlg->dlg_result;
+    wyn_be_destroy_dialog();
+    if (dlg->fb) {
+        cairo_surface_destroy(dlg->fb);
+        dlg->fb = NULL;
+    }
     g_modal_dialog = prev;
     g_focus_hwnd = 0;
+    g_dlg_icon = 0;
     while (dlg->first_child) {
         WynWindow *ch = dlg->first_child;
         HWND ch_hwnd = ch->hwnd;
@@ -1457,8 +1499,7 @@ static int run_modal_dialog(WynWindow *dlg) {
     free(dlg);
     wyn_handle_free(dlg_hwnd);
     if (g_top_window) {
-        g_top_window->needs_paint = 1;
-        paint_top_window(g_top_window);
+        wyn_present_top_window(g_top_window);
     }
     return result;
 }
@@ -1479,18 +1520,16 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
 
     /* Win16 dialog units: 1 DLU_X ≈ 1.5 px, 1 DLU_Y ≈ 1.7 px (classic 8pt Helv). */
     int dw = (dr->cx * 3) / 2 + 12;
-    int dh = (dr->cy * 17) / 10 + WYN_CAPTION_HEIGHT + 12;
-    int px = g_top_window ? (g_top_window->w - dw) / 2 : 20;
-    int py = g_top_window ? (g_top_window->h - dh) / 2 : 20;
-    if (px < 0) px = 0;
-    if (py < 0) py = 0;
+    int dh = (dr->cy * 17) / 10 + 12;
+    if (dw < 180) dw = 180;
+    if (dh < 90) dh = 90;
 
     WynWindow *dlg = calloc(1, sizeof(*dlg));
     dlg->wndclass = find_class("#32770");
     dlg->is_dialog = 1;
     dlg->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
-    dlg->x = px;
-    dlg->y = py;
+    dlg->x = 0;
+    dlg->y = 0;
     dlg->w = dw;
     dlg->h = dh;
     dlg->parent = hWndParent;
@@ -1502,8 +1541,8 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
 
     for (size_t i = 0; i < dr->item_count; ++i) {
         const WynDialogItemDef *it = &dr->items[i];
-        int ix = (it->x * 3) / 2;
-        int iy = (it->y * 17) / 10;
+        int ix = (it->x * 3) / 2 + 6;
+        int iy = (it->y * 17) / 10 + 6;
         int iw = (it->cx * 3) / 2;
         int ih = (it->cy * 17) / 10;
         CreateWindow(it->class_name, it->text, it->style,
@@ -1527,19 +1566,20 @@ int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
         fprintf(stderr, "[%s] %s\n", lpCaption ? lpCaption : "Message", lpText ? lpText : "");
         return IDOK;
     }
-    int dw = 220;
-    int dh = 100;
-    int px = (g_top_window->w - dw) / 2;
-    int py = (g_top_window->h - dh) / 2;
-    if (px < 0) px = 0;
-    if (py < 0) py = 0;
+    const char *text = lpText ? lpText : "";
+    int max_text_w = 340;
+    int tw = 0, th = 0;
+    wyn_measure_multiline_text(text, max_text_w, 12, &tw, &th);
+    int dw = tw + 40;
+    if (dw < 240) dw = 240;
+    if (dw > 420) dw = 420;
+    int dh = th + 68;
+    if (dh < 110) dh = 110;
 
     WynWindow *dlg = calloc(1, sizeof(*dlg));
     dlg->wndclass = find_class("#32770");
     dlg->is_dialog = 1;
     dlg->dlg_proc = msgbox_proc;
-    dlg->x = px;
-    dlg->y = py;
     dlg->w = dw;
     dlg->h = dh;
     dlg->parent = hWnd;
@@ -1549,10 +1589,68 @@ int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
     update_client_metrics(dlg);
     dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
 
-    CreateWindow("static", lpText ? lpText : "", WS_CHILD | WS_VISIBLE | SS_CENTER,
-                 8, 12, dw - 22, 34, dlg->hwnd, (HMENU)100, g_hinst, NULL);
+    CreateWindow("static", text, WS_CHILD | WS_VISIBLE | SS_LEFT,
+                 18, 16, dw - 36, th + 6, dlg->hwnd, (HMENU)100, g_hinst, NULL);
     CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-                 (dw - 64) / 2 - 3, 48, 64, 22, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
+                 (dw - 72) / 2, dh - 36, 72, 24, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
+    return run_modal_dialog(dlg);
+}
+
+int wyn_show_about_dialog(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon) {
+    const char *app = (szApp && szApp[0]) ? szApp : "Application";
+    const char *credit = (szOtherStuff && szOtherStuff[0]) ? szOtherStuff : "";
+    const char *footer = "Running natively on Wynland\n(Win3.1 source -> Linux / Wayland)";
+
+    char body[512];
+    if (credit[0]) {
+        snprintf(body, sizeof(body), "%s\n\n%s", credit, footer);
+    } else {
+        snprintf(body, sizeof(body), "%s", footer);
+    }
+
+    if (!g_top_window) {
+        fprintf(stderr, "[About %s] %s\n", app, body);
+        return IDOK;
+    }
+
+    int text_x = hIcon ? 62 : 18;
+    int max_text_w = 270;
+    int tw = 0, th = 0;
+    wyn_measure_multiline_text(body, max_text_w, 12, &tw, &th);
+    int dw = text_x + (tw > 220 ? tw : 220) + 22;
+    int dh = 42 + th + 48;
+    if (dh < 136) dh = 136;
+
+    char title[128];
+    snprintf(title, sizeof(title), "About %s", app);
+
+    WynWindow *dlg = calloc(1, sizeof(*dlg));
+    dlg->wndclass = find_class("#32770");
+    dlg->is_dialog = 1;
+    dlg->dlg_proc = msgbox_proc;
+    dlg->w = dw;
+    dlg->h = dh;
+    dlg->parent = hWnd;
+    dlg->enabled = 1;
+    dlg->visible = 1;
+    snprintf(dlg->text, sizeof(dlg->text), "%s", title);
+    update_client_metrics(dlg);
+    dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
+    g_dlg_icon = hIcon;
+
+    if (hIcon) {
+        CreateWindow("static", "", WS_CHILD | WS_VISIBLE | SS_ICON,
+                     16, 18, 32, 32, dlg->hwnd, (HMENU)99, g_hinst, NULL);
+    }
+    HWND hTitle = CreateWindow("static", app, WS_CHILD | WS_VISIBLE | SS_LEFT,
+                               text_x, 16, dw - text_x - 16, 18, dlg->hwnd, (HMENU)100, g_hinst, NULL);
+    WynWindow *wt = wyn_get_window(hTitle);
+    if (wt) wt->ex_style = 1; /* bold title */
+
+    CreateWindow("static", body, WS_CHILD | WS_VISIBLE | SS_LEFT,
+                 text_x, 38, dw - text_x - 18, th + 6, dlg->hwnd, (HMENU)101, g_hinst, NULL);
+    CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
+                 dw - 88, dh - 36, 72, 24, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
     return run_modal_dialog(dlg);
 }
 

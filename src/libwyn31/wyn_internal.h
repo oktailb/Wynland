@@ -163,6 +163,10 @@ cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int d
 void             wyn_colorref_to_rgb(COLORREF cr, double *r, double *g, double *b);
 void             wyn_draw_bevel(cairo_t *cr, int x, int y, int w, int h, int raised, int thick);
 void             wyn_draw_text_with_mnemonic(cairo_t *cr, const char *text, int x, int y, COLORREF color, int bold);
+void             wyn_measure_multiline_text(const char *text, int max_w, int font_px, int *out_w, int *out_h);
+void             wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w, int h,
+                                         COLORREF color, int font_px, int center, int bold);
+void             wyn_draw_icon_at(cairo_t *cr, HICON hIcon, int x, int y);
 
 /* Menu internal helpers. */
 WynMenuObj      *wyn_get_menu_obj(HMENU hmenu);
@@ -175,8 +179,10 @@ void             wyn_user_init(HINSTANCE hinst);
 void             wyn_user_shutdown(void);
 WynWindow       *wyn_get_window(HWND hwnd);
 void             wyn_draw_window_tree(WynWindow *top);
+void             wyn_present_top_window(WynWindow *top);
 int              wyn_is_top_level(HWND hwnd);
 void             wyn_set_app_name(const char *argv0);
 const char      *wyn_get_app_exe_path(void);
+int              wyn_show_about_dialog(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon);
 
 #endif /* WYN_INTERNAL_H */
