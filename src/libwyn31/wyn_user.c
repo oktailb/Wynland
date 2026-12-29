@@ -1212,6 +1212,11 @@ BOOL SetWindowPos(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int cy,
 }
 
 HWND GetWindow(HWND hWnd, UINT uCmd) {
+    if (wyn_remote_is_hwnd(hWnd)) {
+        if (uCmd == GW_HWNDNEXT) return wyn_remote_next_hwnd(hWnd);
+        if (uCmd == GW_OWNER) return 0;
+        return 0;
+    }
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
     switch (uCmd) {
@@ -1219,13 +1224,21 @@ HWND GetWindow(HWND hWnd, UINT uCmd) {
         case GW_HWNDNEXT:  return w->next_sibling ? w->next_sibling->hwnd : 0;
         case GW_HWNDPREV:  return w->prev_sibling ? w->prev_sibling->hwnd : 0;
         case GW_OWNER:     return w->parent;
-        case GW_HWNDFIRST: return (w->parent && wyn_get_window(w->parent)->first_child)
-                                ? wyn_get_window(w->parent)->first_child->hwnd : hWnd;
+        case GW_HWNDFIRST:
+            if ((w->is_dialog || w->is_top_level) && wyn_ipc_available()) {
+                HWND rh = wyn_remote_first_hwnd();
+                if (rh) return rh;
+            }
+            return (w->parent && wyn_get_window(w->parent)->first_child)
+                 ? wyn_get_window(w->parent)->first_child->hwnd : hWnd;
         default:           return 0;
     }
 }
 
 LONG GetWindowLong(HWND hWnd, int nIndex) {
+    if (wyn_remote_is_hwnd(hWnd)) {
+        return (nIndex == GWL_STYLE) ? (LONG)WS_VISIBLE : 0;
+    }
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
     if (nIndex == GWL_STYLE) return (LONG)w->style;
@@ -1267,10 +1280,23 @@ int   GetKeyState(int nVirtKey) { return wyn_be_get_key_state(nVirtKey); }
 int   GetAsyncKeyState(int vKey) { return wyn_be_get_key_state(vKey); }
 
 BOOL BringWindowToTop(HWND hWnd) { (void)hWnd; return TRUE; }
-void SwitchToThisWindow(HWND hWnd, BOOL fAltTab) { (void)hWnd; (void)fAltTab; }
-UINT ArrangeIconicWindows(HWND hWnd) { (void)hWnd; return 0; }
-void TileChildWindows(HWND hwndParent, WORD wAction) { (void)hwndParent; (void)wAction; }
-void CascadeChildWindows(HWND hwndParent, WORD wAction) { (void)hwndParent; (void)wAction; }
+void SwitchToThisWindow(HWND hWnd, BOOL fAltTab) {
+    (void)fAltTab;
+    if (wyn_remote_is_hwnd(hWnd)) wyn_remote_focus(hWnd);
+}
+UINT ArrangeIconicWindows(HWND hWnd) {
+    (void)hWnd;
+    if (wyn_ipc_available()) wyn_ipc_send_cmd("ARRANGE", NULL, 0);
+    return 0;
+}
+void TileChildWindows(HWND hwndParent, WORD wAction) {
+    (void)hwndParent; (void)wAction;
+    if (wyn_ipc_available()) wyn_ipc_send_cmd("TILE", NULL, 0);
+}
+void CascadeChildWindows(HWND hwndParent, WORD wAction) {
+    (void)hwndParent; (void)wAction;
+    if (wyn_ipc_available()) wyn_ipc_send_cmd("CASCADE", NULL, 0);
+}
 BOOL IsWinoldapTask(HTASK hTask) { (void)hTask; return FALSE; }
 HWND SetActiveWindow(HWND hWnd) { return hWnd; }
 int  ShowCursor(BOOL bShow) { return bShow ? 1 : 0; }
@@ -1285,8 +1311,14 @@ BOOL MapDialogRect(HWND hDlg, LPRECT lpRect) {
 }
 BOOL IsIconic(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->iconic : FALSE; }
 BOOL IsZoomed(HWND hWnd) { (void)hWnd; return FALSE; }
-BOOL IsWindow(HWND hWnd) { return wyn_get_window(hWnd) != NULL; }
-BOOL IsWindowVisible(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->visible : FALSE; }
+BOOL IsWindow(HWND hWnd) {
+    return wyn_remote_is_hwnd(hWnd) ? wyn_remote_exists(hWnd) : (wyn_get_window(hWnd) != NULL);
+}
+BOOL IsWindowVisible(HWND hWnd) {
+    if (wyn_remote_is_hwnd(hWnd)) return wyn_remote_exists(hWnd);
+    WynWindow *w = wyn_get_window(hWnd);
+    return w ? w->visible : FALSE;
+}
 BOOL IsWindowEnabled(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->enabled : FALSE; }
 BOOL EnableWindow(HWND hWnd, BOOL bEnable) {
     WynWindow *w = wyn_get_window(hWnd);
@@ -1304,7 +1336,10 @@ HWND FindWindow(LPCSTR lpClassName, LPCSTR lpWindowName) {
 }
 
 HWND GetDesktopWindow(void) { return g_top_window ? g_top_window->hwnd : 0; }
-HWND GetLastActivePopup(HWND hWnd) { return g_modal_dialog ? g_modal_dialog->hwnd : hWnd; }
+HWND GetLastActivePopup(HWND hWnd) {
+    if (wyn_remote_is_hwnd(hWnd)) return hWnd;
+    return g_modal_dialog ? g_modal_dialog->hwnd : hWnd;
+}
 HWND GetParent(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->parent : 0; }
 HWND GetFocus(void) { return g_focus_hwnd ? g_focus_hwnd : (g_top_window ? g_top_window->hwnd : 0); }
 HWND SetFocus(HWND hWnd) { HWND prev = g_focus_hwnd; g_focus_hwnd = hWnd; return prev; }
@@ -1331,6 +1366,9 @@ BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
 }
 
 int GetWindowText(HWND hWnd, LPSTR lpString, int nMaxCount) {
+    if (wyn_remote_is_hwnd(hWnd)) {
+        return wyn_remote_get_title(hWnd, lpString, nMaxCount);
+    }
     WynWindow *w = wyn_get_window(hWnd);
     if (!w || !lpString || nMaxCount <= 0) return 0;
     int n = snprintf(lpString, (size_t)nMaxCount, "%s", w->text);
@@ -1688,6 +1726,10 @@ LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
 }
 
 BOOL PostMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    if (wyn_remote_is_hwnd(hWnd)) {
+        if (Msg == WM_CLOSE) wyn_remote_close(hWnd);
+        return TRUE;
+    }
     queue_push(hWnd, Msg, wParam, lParam);
     return TRUE;
 }
@@ -2187,7 +2229,7 @@ HANDLE SetClipboardData(UINT uFormat, HANDLE hMem) {
     return hMem;
 }
 
-static BOOL msgbox_proc(HWND hDlg, unsigned int msg, WORD wp, LONG lp) {
+static BOOL msgbox_proc(HWND hDlg, unsigned int msg, WORD wp, LPARAM lp) {
     (void)lp;
     if (msg == WM_COMMAND && (wp == IDOK || wp == IDCANCEL || wp == IDYES || wp == IDNO)) {
         EndDialog(hDlg, (int)wp);

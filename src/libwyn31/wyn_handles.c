@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include "wyn_internal.h"
 
-#define WYN_MAX_HANDLES 65535
+#define WYN_MAX_HANDLES 0xF000U
 
 typedef struct HandleSlot {
     WynObjType type;

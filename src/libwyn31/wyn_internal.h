@@ -197,4 +197,15 @@ void             wyn_set_app_name(const char *argv0);
 const char      *wyn_get_app_exe_path(void);
 int              wyn_show_about_dialog(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hIcon);
 
+/* Compositor IPC client helpers (src/libwyn31/wyn_ipc_client.c). */
+int              wyn_ipc_available(void);
+int              wyn_ipc_send_cmd(const char *cmd, char *reply, size_t reply_sz);
+int              wyn_remote_is_hwnd(HWND hwnd);
+HWND             wyn_remote_first_hwnd(void);
+HWND             wyn_remote_next_hwnd(HWND hwnd);
+int              wyn_remote_exists(HWND hwnd);
+int              wyn_remote_get_title(HWND hwnd, char *buf, int max_count);
+void             wyn_remote_focus(HWND hwnd);
+void             wyn_remote_close(HWND hwnd);
+
 #endif /* WYN_INTERNAL_H */

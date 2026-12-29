@@ -21,6 +21,7 @@ LIBWYN_SRCS   := \
 	src/libwyn31/wyn_kernel.c \
 	src/libwyn31/wyn_gdi.c \
 	src/libwyn31/wyn_user.c \
+	src/libwyn31/wyn_ipc_client.c \
 	src/libwyn31/backend_sdl3.c
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
 LIBWYN_A      := $(BUILD_DIR)/libwyn31.a
