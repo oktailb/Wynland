@@ -1,0 +1,138 @@
+{
+  "description": "Selective BYOS extraction manifest for Windows 3.1 source disc (relative to disc's win31/ directory, case-insensitive).",
+  "default_groups": [
+    "headers",
+    "sdk",
+    "shell",
+    "control",
+    "apps_core",
+    "apps_games",
+    "apps_extra",
+    "assets",
+    "media"
+  ],
+  "groups": {
+    "headers": [
+      "win31/core/inc",
+      "win31/dev/inc"
+    ],
+    "sdk": [
+      "win31/sdk/commdlg",
+      "win31/sdk/ver"
+    ],
+    "shell": [
+      "win31/core/shell/progman",
+      "win31/core/shell/winfile",
+      "win31/core/shell/taskman",
+      "win31/core/shell/scrnsave",
+      "win31/core/shell/printman",
+      "win31/core/shell/library",
+      "win31/core/shell/ext",
+      "win31/core/shell/lstrfns.c",
+      "win31/core/shell/lstrfns.h"
+    ],
+    "control": [
+      "win31/core/shell/control",
+      "win31/core/shell/cpl",
+      "sonic/cpl"
+    ],
+    "apps_core": [
+      "win31/apps/common",
+      "win31/apps/notepad",
+      "win31/apps/calc",
+      "win31/apps/clock",
+      "win31/apps/charmap",
+      "win31/apps/clipbrd",
+      "win31/apps/sysedit"
+    ],
+    "apps_games": [
+      "win31/apps/games"
+    ],
+    "apps_extra": [
+      "win31/apps/calendar",
+      "win31/apps/cardfile",
+      "win31/apps/packager",
+      "win31/apps/pbrush",
+      "win31/apps/recorder",
+      "win31/apps/terminal",
+      "win31/apps/write"
+    ],
+    "assets": [
+      "win31/core/fonts",
+      "win31/apps/wallpape",
+      "sonic/resource"
+    ],
+    "media": [
+      "sonic/inc",
+      "sonic/mplayer",
+      "sonic/soundrec"
+    ],
+    "reference_core": [
+      "win31/core/user",
+      "win31/core/gdi",
+      "win31/core/kernel",
+      "win31/core/lz",
+      "win31/core/language",
+      "sonic/mmsystem"
+    ]
+  },
+  "exclude_filenames": [
+    "slm.ini",
+    "slm.dif",
+    "dif.zip",
+    "migrate.bat",
+    "makefile"
+  ],
+  "exclude_extensions": [
+    ".exe",
+    ".dll",
+    ".drv",
+    ".386",
+    ".cpl",
+    ".obj",
+    ".lib",
+    ".sym",
+    ".map",
+    ".bak",
+    ".old",
+    ".bat",
+    ".cmd",
+    ".lnk",
+    ".hlp",
+    ".err",
+    ".log",
+    ".doc",
+    ".xls",
+    ".pif",
+    ".wri"
+  ],
+  "exclude_subdirs": [
+    "rom",
+    "rrom",
+    "retail",
+    "nodebug",
+    "win386d",
+    "win386r"
+  ],
+  "text_extensions": [
+    ".c",
+    ".h",
+    ".asm",
+    ".inc",
+    ".mas",
+    ".mac",
+    ".rc",
+    ".rcv",
+    ".dlg",
+    ".def",
+    ".ver",
+    ".ini",
+    ".txt",
+    ".inf",
+    ".awk",
+    ".mak",
+    ".tbl",
+    ".d",
+    ".ref"
+  ]
+}
