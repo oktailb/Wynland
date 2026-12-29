@@ -1,0 +1,29 @@
+# BYOS: original Windows 3.1 sources/ISOs must never be committed
+/payload/
+
+# Build and extracted artifacts
+/build/
+/out/
+/dist/
+/.cache/
+
+# Compiled outputs
+*.o
+*.a
+*.so
+*.so.*
+*.d
+
+# Python caches / virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editor / OS clutter
+*~
+.*.swp
+*.swo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
