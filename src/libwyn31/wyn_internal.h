@@ -165,6 +165,8 @@ typedef struct WynWindow {
     size_t            edit_caret;
     int               edit_modified;
     HLOCAL            edit_hmem;
+    int               sb_hmin, sb_hmax, sb_hpos;
+    int               sb_vmin, sb_vmax, sb_vpos;
     LONG              extra[16];         /* cbWndExtra storage */
     cairo_surface_t  *fb;                /* top-level framebuffer (client + menu bar) */
     struct WynWindow *first_child;

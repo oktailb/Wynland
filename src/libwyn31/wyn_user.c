@@ -190,10 +190,22 @@ static void update_client_metrics(WynWindow *win) {
         win->client_w = win->w > 0 ? win->w : 1;
         win->client_h = win->h > 0 ? win->h : 1;
     } else {
-        win->client_x = 0;
-        win->client_y = 0;
-        win->client_w = win->w;
-        win->client_h = win->h;
+        WynWindow *par = win->parent ? wyn_get_window(win->parent) : NULL;
+        if (par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0) {
+            int has_v = (win->sb_vmax > win->sb_vmin);
+            int has_h = (win->sb_hmax > win->sb_hmin);
+            win->client_x = 2;
+            win->client_y = 21;
+            win->client_w = win->w - 4 - (has_v ? 16 : 0);
+            win->client_h = win->h - 23 - (has_h ? 16 : 0);
+            if (win->client_w < 1) win->client_w = 1;
+            if (win->client_h < 1) win->client_h = 1;
+        } else {
+            win->client_x = 0;
+            win->client_y = 0;
+            win->client_w = win->w;
+            win->client_h = win->h;
+        }
     }
 }
 
@@ -640,6 +652,186 @@ static int  g_mdi_drag_mode = 0; /* 1=move, bitmask: 2=R, 4=B, 8=L, 16=T */
 static int  g_mdi_drag_sx = 0, g_mdi_drag_sy = 0;
 static int  g_mdi_drag_ox = 0, g_mdi_drag_oy = 0, g_mdi_drag_ow = 0, g_mdi_drag_oh = 0;
 
+/* Interactive scrollbar thumb drag state (Win3.1 MDI child scrollbars). */
+static HWND g_sb_drag_hwnd = 0;
+static int  g_sb_drag_bar = -1; /* SB_HORZ or SB_VERT */
+static int  g_sb_drag_start_px = 0;
+static int  g_sb_drag_start_pos = 0;
+static int  g_sb_drag_travel = 0;
+static int  g_sb_drag_min = 0;
+static int  g_sb_drag_max = 0;
+
+static int mdi_has_vscroll(const WynWindow *mc) {
+    return mc && (mc->sb_vmax > mc->sb_vmin);
+}
+
+static int mdi_has_hscroll(const WynWindow *mc) {
+    return mc && (mc->sb_hmax > mc->sb_hmin);
+}
+
+static void mdi_update_client_rect(WynWindow *mc) {
+    if (!mc) return;
+    int has_v = mdi_has_vscroll(mc);
+    int has_h = mdi_has_hscroll(mc);
+    mc->client_x = 2;
+    mc->client_y = 21;
+    mc->client_w = mc->w - 4 - (has_v ? 16 : 0);
+    mc->client_h = mc->h - 23 - (has_h ? 16 : 0);
+    if (mc->client_w < 1) mc->client_w = 1;
+    if (mc->client_h < 1) mc->client_h = 1;
+}
+
+typedef struct {
+    int bx, by, bw, bh;
+    int track_start, track_len;
+    int thumb_start, thumb_len;
+    int travel;
+} MdiSbGeom;
+
+static int mdi_sb_geom(const WynWindow *mc, int bar, MdiSbGeom *g) {
+    int has_v = mdi_has_vscroll(mc);
+    int has_h = mdi_has_hscroll(mc);
+    if (bar == SB_VERT && !has_v) return 0;
+    if (bar == SB_HORZ && !has_h) return 0;
+    memset(g, 0, sizeof(*g));
+    if (bar == SB_VERT) {
+        g->bx = mc->w - 2 - 16;
+        g->by = 21;
+        g->bw = 16;
+        g->bh = mc->h - 23 - (has_h ? 16 : 0);
+        if (g->bh < 32) return 0;
+        g->track_start = g->by + 16;
+        g->track_len = g->bh - 32;
+        int range = mc->sb_vmax - mc->sb_vmin;
+        int page = mc->client_h > 0 ? mc->client_h : 1;
+        g->thumb_len = (g->track_len >= 14) ? (g->track_len * page) / (range + page) : 0;
+        if (g->track_len >= 14) {
+            if (g->thumb_len < 14) g->thumb_len = 14;
+            if (g->thumb_len > g->track_len) g->thumb_len = g->track_len;
+        }
+        g->travel = g->track_len - g->thumb_len;
+        int off = (g->travel > 0 && range > 0) ? ((mc->sb_vpos - mc->sb_vmin) * g->travel) / range : 0;
+        if (off < 0) off = 0;
+        if (off > g->travel) off = g->travel;
+        g->thumb_start = g->track_start + off;
+    } else {
+        g->bx = 2;
+        g->by = mc->h - 2 - 16;
+        g->bw = mc->w - 4 - (has_v ? 16 : 0);
+        g->bh = 16;
+        if (g->bw < 32) return 0;
+        g->track_start = g->bx + 16;
+        g->track_len = g->bw - 32;
+        int range = mc->sb_hmax - mc->sb_hmin;
+        int page = mc->client_w > 0 ? mc->client_w : 1;
+        g->thumb_len = (g->track_len >= 14) ? (g->track_len * page) / (range + page) : 0;
+        if (g->track_len >= 14) {
+            if (g->thumb_len < 14) g->thumb_len = 14;
+            if (g->thumb_len > g->track_len) g->thumb_len = g->track_len;
+        }
+        g->travel = g->track_len - g->thumb_len;
+        int off = (g->travel > 0 && range > 0) ? ((mc->sb_hpos - mc->sb_hmin) * g->travel) / range : 0;
+        if (off < 0) off = 0;
+        if (off > g->travel) off = g->travel;
+        g->thumb_start = g->track_start + off;
+    }
+    return 1;
+}
+
+static void mdi_draw_sb_arrow(cairo_t *cr, int ax, int ay, int dir) {
+    /* dir: 0=up, 1=down, 2=left, 3=right */
+    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    cairo_rectangle(cr, ax, ay, 16, 16);
+    cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    cairo_set_line_width(cr, 1.0);
+    cairo_rectangle(cr, ax + 0.5, ay + 0.5, 15, 15);
+    cairo_stroke(cr);
+    wyn_draw_bevel(cr, ax + 1, ay + 1, 14, 14, 1, 1);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    if (dir == 0) {
+        cairo_move_to(cr, ax + 8, ay + 5);
+        cairo_line_to(cr, ax + 12, ay + 10);
+        cairo_line_to(cr, ax + 4, ay + 10);
+    } else if (dir == 1) {
+        cairo_move_to(cr, ax + 4, ay + 6);
+        cairo_line_to(cr, ax + 12, ay + 6);
+        cairo_line_to(cr, ax + 8, ay + 11);
+    } else if (dir == 2) {
+        cairo_move_to(cr, ax + 5, ay + 8);
+        cairo_line_to(cr, ax + 10, ay + 4);
+        cairo_line_to(cr, ax + 10, ay + 12);
+    } else {
+        cairo_move_to(cr, ax + 11, ay + 8);
+        cairo_line_to(cr, ax + 6, ay + 4);
+        cairo_line_to(cr, ax + 6, ay + 12);
+    }
+    cairo_close_path(cr);
+    cairo_fill(cr);
+}
+
+static void mdi_draw_scrollbars(cairo_t *cr, const WynWindow *mc, int mx, int my) {
+    int has_v = mdi_has_vscroll(mc);
+    int has_h = mdi_has_hscroll(mc);
+    if (!has_v && !has_h) return;
+    MdiSbGeom g;
+    cairo_save(cr);
+    cairo_set_line_width(cr, 1.0);
+    if (has_v && mdi_sb_geom(mc, SB_VERT, &g)) {
+        int sx = mx + g.bx, sy = my + g.by;
+        cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+        cairo_rectangle(cr, sx, sy, g.bw, g.bh);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, sx + 0.5, sy + 0.5, g.bw - 1, g.bh - 1);
+        cairo_stroke(cr);
+        mdi_draw_sb_arrow(cr, sx, sy, 0);
+        mdi_draw_sb_arrow(cr, sx, sy + g.bh - 16, 1);
+        if (g.thumb_len > 0) {
+            int ty = my + g.thumb_start;
+            cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+            cairo_rectangle(cr, sx + 1, ty, g.bw - 2, g.thumb_len);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_rectangle(cr, sx + 0.5, ty + 0.5, g.bw - 1, g.thumb_len - 1);
+            cairo_stroke(cr);
+            wyn_draw_bevel(cr, sx + 1, ty + 1, g.bw - 2, g.thumb_len - 2, 1, 1);
+        }
+    }
+    if (has_h && mdi_sb_geom(mc, SB_HORZ, &g)) {
+        int sx = mx + g.bx, sy = my + g.by;
+        cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+        cairo_rectangle(cr, sx, sy, g.bw, g.bh);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, sx + 0.5, sy + 0.5, g.bw - 1, g.bh - 1);
+        cairo_stroke(cr);
+        mdi_draw_sb_arrow(cr, sx, sy, 2);
+        mdi_draw_sb_arrow(cr, sx + g.bw - 16, sy, 3);
+        if (g.thumb_len > 0) {
+            int tx = mx + g.thumb_start;
+            cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+            cairo_rectangle(cr, tx, sy + 1, g.thumb_len, g.bh - 2);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_rectangle(cr, tx + 0.5, sy + 0.5, g.thumb_len - 1, g.bh - 1);
+            cairo_stroke(cr);
+            wyn_draw_bevel(cr, tx + 1, sy + 1, g.thumb_len - 2, g.bh - 2, 1, 1);
+        }
+    }
+    if (has_v && has_h && mc->w > 22 && mc->h > 42) {
+        int kx = mx + mc->w - 2 - 16;
+        int ky = my + mc->h - 2 - 16;
+        cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+        cairo_rectangle(cr, kx, ky, 16, 16);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, kx + 0.5, ky + 0.5, 15, 15);
+        cairo_stroke(cr);
+    }
+    cairo_restore(cr);
+}
+
 typedef struct {
     HWND hwnd;
     int  nx, ny, nw, nh;
@@ -736,9 +928,7 @@ static void mdi_toggle_maximize(WynWindow *client, WynWindow *mc) {
         mc->w = client->w > 4 ? client->w : 320;
         mc->h = client->h > 24 ? client->h : 200;
     }
-    mc->client_x = 2; mc->client_y = 21;
-    mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
-    mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+    mdi_update_client_rect(mc);
     SendMessage(mc->hwnd, WM_SIZE, (mc->style & WS_MAXIMIZE) ? SIZEFULLSCREEN : SIZENORMAL,
                 MAKELONG(mc->client_w, mc->client_h));
     mdi_raise_child(client, mc);
@@ -759,9 +949,7 @@ static void mdi_restore_child(WynWindow *client, WynWindow *mc) {
         int rx = 12, ry = 12, rw = 380, rh = 200;
         mdi_load_rect(mc, &rx, &ry, &rw, &rh);
         mc->x = rx; mc->y = ry; mc->w = rw; mc->h = rh;
-        mc->client_x = 2; mc->client_y = 21;
-        mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
-        mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+        mdi_update_client_rect(mc);
         SendMessage(mc->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(mc->client_w, mc->client_h));
     }
     mdi_raise_child(client, mc);
@@ -769,11 +957,13 @@ static void mdi_restore_child(WynWindow *client, WynWindow *mc) {
 
 static int mdi_hit_resize_mode(WynWindow *mc, int lx, int ly) {
     if (!mc || (mc->style & (WS_MINIMIZE | WS_MAXIMIZE))) return 0;
+    int r_zone = mdi_has_vscroll(mc) ? 3 : 6;
+    int b_zone = mdi_has_hscroll(mc) ? 3 : 6;
     int rmode = 0;
     if (lx < 6) rmode |= 8;
-    else if (lx >= mc->w - 6) rmode |= 2;
+    else if (lx >= mc->w - r_zone) rmode |= 2;
     if (ly < 5) rmode |= 16;
-    else if (ly >= mc->h - 6) rmode |= 4;
+    else if (ly >= mc->h - b_zone) rmode |= 4;
     return rmode;
 }
 
@@ -1113,14 +1303,16 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             if (g_top_window && g_top_window->fb) {
                 cairo_surface_t *old_fb = g_top_window->fb;
                 g_top_window->fb = cairo_get_target(cr);
-                mc->client_x = 2;
-                mc->client_y = 21;
-                mc->client_w = mw > 4 ? mw - 4 : 1;
-                mc->client_h = mh > 23 ? mh - 23 : 1;
+                mdi_update_client_rect(mc);
+                cairo_save(cr);
+                cairo_rectangle(cr, mx + mc->client_x, my + mc->client_y, mc->client_w, mc->client_h);
+                cairo_clip(cr);
                 SendMessage(mc->hwnd, WM_PAINT, 0, 0);
                 for (WynWindow *ch = mc->first_child; ch; ch = ch->next_sibling) {
                     if (ch->visible) draw_builtin_control(cr, ch, mx + mc->client_x, my + mc->client_y);
                 }
+                cairo_restore(cr);
+                mdi_draw_scrollbars(cr, mc, mx, my);
                 g_top_window->fb = old_fb;
             }
         }
@@ -1550,10 +1742,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                    mx, my, mw, mh, hwnd, 0, mcs->hOwner, (LPVOID)mcs);
             WynWindow *cw = wyn_get_window(hc);
             if (cw) {
-                cw->client_x = 2;
-                cw->client_y = 21;
-                cw->client_w = mw > 4 ? mw - 4 : 1;
-                cw->client_h = mh > 23 ? mh - 23 : 1;
+                mdi_update_client_rect(cw);
                 SendMessage(hc, WM_SIZE, SIZENORMAL, MAKELONG(cw->client_w, cw->client_h));
                 win->extra[0] = (LONG)hc;
             }
@@ -1583,8 +1772,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 k->y = 8 + (i % 6) * 26;
                 k->w = win->w > 220 ? win->w - 160 : 300;
                 k->h = win->h > 180 ? win->h - 120 : 180;
-                k->client_x = 2; k->client_y = 21;
-                k->client_w = k->w - 4; k->client_h = k->h - 23;
+                mdi_update_client_rect(k);
                 SendMessage(k->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(k->client_w, k->client_h));
                 i++;
             }
@@ -1609,8 +1797,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     k->y = (i / cols) * ch;
                     k->w = cw > 4 ? cw : 40;
                     k->h = ch > 24 ? ch : 40;
-                    k->client_x = 2; k->client_y = 21;
-                    k->client_w = k->w - 4; k->client_h = k->h - 23;
+                    mdi_update_client_rect(k);
                     SendMessage(k->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(k->client_w, k->client_h));
                     i++;
                 }
@@ -2301,14 +2488,39 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         return;
     }
 
+    if (g_sb_drag_hwnd && (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP)) {
+        WynWindow *mc = wyn_get_window(g_sb_drag_hwnd);
+        if (ev->type == WYN_BE_MOUSE_UP || !mc) {
+            if (mc) {
+                int cur = (g_sb_drag_bar == SB_VERT) ? mc->sb_vpos : mc->sb_hpos;
+                UINT smsg = (g_sb_drag_bar == SB_VERT) ? WM_VSCROLL : WM_HSCROLL;
+                SendMessage(mc->hwnd, smsg, SB_THUMBPOSITION, MAKELONG((WORD)(short)cur, 0));
+            }
+            g_sb_drag_hwnd = 0;
+            g_sb_drag_bar = -1;
+            wyn_present_top_window(top);
+            return;
+        }
+        int delta = (g_sb_drag_bar == SB_VERT) ? (cy - g_sb_drag_start_px) : (cx - g_sb_drag_start_px);
+        int range = g_sb_drag_max - g_sb_drag_min;
+        int new_pos = g_sb_drag_start_pos + ((g_sb_drag_travel > 0) ? (delta * range) / g_sb_drag_travel : 0);
+        if (new_pos < g_sb_drag_min) new_pos = g_sb_drag_min;
+        if (new_pos > g_sb_drag_max) new_pos = g_sb_drag_max;
+        int cur = (g_sb_drag_bar == SB_VERT) ? mc->sb_vpos : mc->sb_hpos;
+        if (new_pos != cur) {
+            UINT smsg = (g_sb_drag_bar == SB_VERT) ? WM_VSCROLL : WM_HSCROLL;
+            SendMessage(mc->hwnd, smsg, SB_THUMBTRACK, MAKELONG((WORD)(short)new_pos, 0));
+            wyn_present_top_window(top);
+        }
+        return;
+    }
+
     if (g_mdi_drag_hwnd && (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP)) {
         WynWindow *mc = wyn_get_window(g_mdi_drag_hwnd);
         WynWindow *cl = wyn_get_window(g_mdi_drag_client);
         if (ev->type == WYN_BE_MOUSE_UP || !mc || !cl) {
             if (mc && (g_mdi_drag_mode & ~1)) {
-                mc->client_x = 2; mc->client_y = 21;
-                mc->client_w = mc->w > 4 ? mc->w - 4 : 1;
-                mc->client_h = mc->h > 23 ? mc->h - 23 : 1;
+                mdi_update_client_rect(mc);
                 SendMessage(mc->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(mc->client_w, mc->client_h));
             }
             g_mdi_drag_hwnd = 0;
@@ -2339,8 +2551,8 @@ static void translate_backend_event(const WynBackendEvent *ev) {
             if (nw < 140) { if (g_mdi_drag_mode & 8) nx -= (140 - nw); nw = 140; }
             if (nh < 80)  { if (g_mdi_drag_mode & 16) ny -= (80 - nh); nh = 80; }
             mc->x = nx; mc->y = ny; mc->w = nw; mc->h = nh;
-            mc->client_x = 2; mc->client_y = 21;
-            mc->client_w = nw - 4; mc->client_h = nh - 23;
+            mdi_update_client_rect(mc);
+            SendMessage(mc->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(mc->client_w, mc->client_h));
         }
         wyn_present_top_window(top);
         return;
@@ -2458,6 +2670,56 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         }
                         wyn_present_top_window(top);
                         return;
+                    }
+                    /* Scrollbar hit-test (classic Win3.1 16px vertical/horizontal bars). */
+                    if (ev->type == WYN_BE_MOUSE_DOWN && (mdi_has_vscroll(hit) || mdi_has_hscroll(hit))) {
+                        MdiSbGeom sg;
+                        if (mdi_sb_geom(hit, SB_VERT, &sg) &&
+                            lx >= sg.bx && lx < sg.bx + sg.bw &&
+                            ly >= sg.by && ly < sg.by + sg.bh) {
+                            if (ly < sg.by + 16) {
+                                SendMessage(hit->hwnd, WM_VSCROLL, SB_LINEUP, 0);
+                            } else if (ly >= sg.by + sg.bh - 16) {
+                                SendMessage(hit->hwnd, WM_VSCROLL, SB_LINEDOWN, 0);
+                            } else if (sg.thumb_len > 0 && ly >= sg.thumb_start && ly < sg.thumb_start + sg.thumb_len) {
+                                g_sb_drag_hwnd = hit->hwnd;
+                                g_sb_drag_bar = SB_VERT;
+                                g_sb_drag_start_px = cy;
+                                g_sb_drag_start_pos = hit->sb_vpos;
+                                g_sb_drag_travel = sg.travel;
+                                g_sb_drag_min = hit->sb_vmin;
+                                g_sb_drag_max = hit->sb_vmax;
+                            } else if (ly < sg.thumb_start) {
+                                SendMessage(hit->hwnd, WM_VSCROLL, SB_PAGEUP, 0);
+                            } else {
+                                SendMessage(hit->hwnd, WM_VSCROLL, SB_PAGEDOWN, 0);
+                            }
+                            wyn_present_top_window(top);
+                            return;
+                        }
+                        if (mdi_sb_geom(hit, SB_HORZ, &sg) &&
+                            lx >= sg.bx && lx < sg.bx + sg.bw &&
+                            ly >= sg.by && ly < sg.by + sg.bh) {
+                            if (lx < sg.bx + 16) {
+                                SendMessage(hit->hwnd, WM_HSCROLL, SB_LINEUP, 0);
+                            } else if (lx >= sg.bx + sg.bw - 16) {
+                                SendMessage(hit->hwnd, WM_HSCROLL, SB_LINEDOWN, 0);
+                            } else if (sg.thumb_len > 0 && lx >= sg.thumb_start && lx < sg.thumb_start + sg.thumb_len) {
+                                g_sb_drag_hwnd = hit->hwnd;
+                                g_sb_drag_bar = SB_HORZ;
+                                g_sb_drag_start_px = cx;
+                                g_sb_drag_start_pos = hit->sb_hpos;
+                                g_sb_drag_travel = sg.travel;
+                                g_sb_drag_min = hit->sb_hmin;
+                                g_sb_drag_max = hit->sb_hmax;
+                            } else if (lx < sg.thumb_start) {
+                                SendMessage(hit->hwnd, WM_HSCROLL, SB_PAGEUP, 0);
+                            } else {
+                                SendMessage(hit->hwnd, WM_HSCROLL, SB_PAGEDOWN, 0);
+                            }
+                            wyn_present_top_window(top);
+                            return;
+                        }
                     }
                     /* Client area click / double-click: hit-test nested children first (e.g. winfile panes). */
                     int mcx = lx - hit->client_x;
@@ -2623,6 +2885,24 @@ void PostQuitMessage(int nExitCode) {
 }
 
 LRESULT DefWindowProc(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    if (Msg == WM_NCCALCSIZE && lParam != 0) {
+        WynWindow *w = wyn_get_window(hWnd);
+        if (w) {
+            WynWindow *par = w->parent ? wyn_get_window(w->parent) : NULL;
+            if (par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0) {
+                LPRECT prc = (LPRECT)(uintptr_t)lParam;
+                prc->left += 2;
+                prc->top += 21;
+                prc->right -= 2;
+                prc->bottom -= 2;
+                if (w->style & WS_VSCROLL) prc->right -= 16;
+                if (w->style & WS_HSCROLL) prc->bottom -= 16;
+                if (prc->right < prc->left) prc->right = prc->left;
+                if (prc->bottom < prc->top) prc->bottom = prc->top;
+            }
+        }
+        return 0;
+    }
     if (Msg == WM_SYSCOMMAND) {
         if ((wParam & 0xFFF0) == SC_CLOSE) {
             DestroyWindow(hWnd);
@@ -3320,16 +3600,74 @@ BOOL ChangeMenu(HMENU hMenu, UINT cmd, LPCSTR lpszNewItem, UINT cmdInsert, UINT 
     return AppendMenu(hMenu, flags, cmdInsert, lpszNewItem);
 }
 
-int  GetScrollPos(HWND hWnd, int nBar) { (void)hWnd; (void)nBar; return 0; }
+int GetScrollPos(HWND hWnd, int nBar) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return 0;
+    return (nBar == SB_HORZ) ? w->sb_hpos : (nBar == SB_VERT) ? w->sb_vpos : 0;
+}
+
 BOOL GetScrollRange(HWND hWnd, int nBar, LPINT lpMin, LPINT lpMax) {
-    (void)hWnd; (void)nBar;
-    if (lpMin) *lpMin = 0;
-    if (lpMax) *lpMax = 0;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) {
+        if (lpMin) *lpMin = 0;
+        if (lpMax) *lpMax = 0;
+        return FALSE;
+    }
+    if (nBar == SB_HORZ) {
+        if (lpMin) *lpMin = w->sb_hmin;
+        if (lpMax) *lpMax = w->sb_hmax;
+    } else if (nBar == SB_VERT) {
+        if (lpMin) *lpMin = w->sb_vmin;
+        if (lpMax) *lpMax = w->sb_vmax;
+    } else {
+        if (lpMin) *lpMin = 0;
+        if (lpMax) *lpMax = 0;
+    }
     return TRUE;
 }
-int  SetScrollPos(HWND hWnd, int nBar, int nPos, BOOL bRedraw) { (void)hWnd; (void)nBar; (void)nPos; (void)bRedraw; return 0; }
+
+int SetScrollPos(HWND hWnd, int nBar, int nPos, BOOL bRedraw) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return 0;
+    int old = 0;
+    if (nBar == SB_HORZ) {
+        old = w->sb_hpos;
+        if (nPos < w->sb_hmin) nPos = w->sb_hmin;
+        if (nPos > w->sb_hmax) nPos = w->sb_hmax;
+        w->sb_hpos = nPos;
+    } else if (nBar == SB_VERT) {
+        old = w->sb_vpos;
+        if (nPos < w->sb_vmin) nPos = w->sb_vmin;
+        if (nPos > w->sb_vmax) nPos = w->sb_vmax;
+        w->sb_vpos = nPos;
+    }
+    if (bRedraw && g_top_window) g_top_window->needs_paint = 1;
+    return old;
+}
+
 void SetScrollRange(HWND hWnd, int nBar, int nMin, int nMax, BOOL bRedraw) {
-    (void)hWnd; (void)nBar; (void)nMin; (void)nMax; (void)bRedraw;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return;
+    if (nMax < nMin) nMax = nMin;
+    WynWindow *par = w->parent ? wyn_get_window(w->parent) : NULL;
+    int is_mdi = par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0;
+    if (nBar == SB_HORZ) {
+        w->sb_hmin = nMin;
+        w->sb_hmax = nMax;
+        if (w->sb_hpos < nMin) w->sb_hpos = nMin;
+        if (w->sb_hpos > nMax) w->sb_hpos = nMax;
+        if (nMax > nMin) w->style |= WS_HSCROLL;
+        else w->style &= ~WS_HSCROLL;
+    } else if (nBar == SB_VERT) {
+        w->sb_vmin = nMin;
+        w->sb_vmax = nMax;
+        if (w->sb_vpos < nMin) w->sb_vpos = nMin;
+        if (w->sb_vpos > nMax) w->sb_vpos = nMax;
+        if (nMax > nMin) w->style |= WS_VSCROLL;
+        else w->style &= ~WS_VSCROLL;
+    }
+    if (is_mdi) mdi_update_client_rect(w);
+    if (bRedraw && g_top_window) g_top_window->needs_paint = 1;
 }
 BOOL ScrollWindow(HWND hWnd, int XAmount, int YAmount, const RECT *lpRect, const RECT *lpClipRect) {
     (void)XAmount; (void)YAmount; (void)lpRect; (void)lpClipRect;

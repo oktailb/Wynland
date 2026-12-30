@@ -61,6 +61,15 @@
      pItem = pGroup->pItems;
  
      if (!pItem || hwndDrag != hwnd)
+@@ -660,7 +651,7 @@
+     GetWindowRect(hwnd,lprcClient);
+     ScreenToClient(hwnd,(LPPOINT)&lprcClient->left);
+     ScreenToClient(hwnd,(LPPOINT)&lprcClient->right);
+-    SendMessage(hwnd,WM_NCCALCSIZE,0,(LONG)lprcClient);
++    SendMessage(hwnd,WM_NCCALCSIZE,0,(LPARAM)(uintptr_t)lprcClient);
+ }
+ 
+ 
 @@ -680,7 +671,7 @@
      // Stop re-entrance of this routine.
      bNoScrollCalc = TRUE;
@@ -115,6 +124,15 @@
  {
      int 	wMin;
      int 	wMax;
+@@ -1076,7 +1067,7 @@
+ 
+ 	case SB_THUMBTRACK:
+ 	case SB_THUMBPOSITION:
+-	    wNewPos = LOWORD(lParam);
++	    wNewPos = (int)(short)LOWORD(lParam);
+ 	    break;
+ 
+ 	case SB_ENDSCROLL:
 @@ -1111,7 +1102,7 @@
  	xMove = wPos - wNewPos;
        }
