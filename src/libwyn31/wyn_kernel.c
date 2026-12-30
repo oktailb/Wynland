@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -779,9 +780,15 @@ HFILE OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle) {
         return (HFILE)-1;
     }
     if (lpReOpenBuff) {
+        char full[PATH_MAX];
+        const char *stored = target;
+        if (!(uStyle & (OF_PARSE | OF_DELETE)) && realpath(target, full) &&
+            strlen(full) < sizeof(lpReOpenBuff->szPathName)) {
+            stored = full;
+        }
         memset(lpReOpenBuff, 0, sizeof(*lpReOpenBuff));
         lpReOpenBuff->cBytes = (BYTE)sizeof(*lpReOpenBuff);
-        snprintf(lpReOpenBuff->szPathName, sizeof(lpReOpenBuff->szPathName), "%s", target);
+        snprintf(lpReOpenBuff->szPathName, sizeof(lpReOpenBuff->szPathName), "%s", stored);
     }
     if (uStyle & OF_DELETE) {
         return (unlink(target) == 0) ? 0 : (HFILE)-1;

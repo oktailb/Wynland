@@ -1,5 +1,18 @@
 --- snd.c
 +++ snd.c
+@@ -207,9 +207,9 @@
+ 	if (!(fDirectory = DlgDirSelect(hwnd, aszFile, LB_FILES))) {
+ 		UINT	uLength;
+ 
+-		uLength = lstrlen(aszFile) - 1;
+-		if (aszFile[uLength] == '.')
+-			aszFile[uLength] = (char)0;
++		uLength = lstrlen(aszFile);
++		if (uLength > 0 && aszFile[uLength - 1] == '.')
++			aszFile[uLength - 1] = (char)0;
+ 	}
+ 	EnableWindow(GetDlgItem(hwnd, ID_PLAY), fSndPlaySound && !fDirectory && (iSelection != LB_ERR) && *aszFile && lstrcmp(aszFile, aszNoSound));
+ 	// enable disable the listboxes
 @@ -287,7 +287,7 @@
  	}
  	szEntry = (PSTR)LocalAlloc(LMEM_FIXED, lstrlen(lszEvent) + lstrlen(lszFile) + lstrlen(lszDescription) + 3);

@@ -565,7 +565,6 @@ $(CTRL_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patc
 $(CTRL_RES_C): $(CTRL_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
 	@mkdir -p $(GEN_DIR)
 	$(PYTHON) tools/win16rc.py $(CTRL_WORK_DIR)/messages/usa/control.rc \
-		-D SOUNDAPP \
 		-I include -I $(CTRL_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
 		-I $(EXTRACTED_DIR)/win31/core/inc -A $(CTRL_WORK_DIR) -o $@
 
@@ -575,12 +574,12 @@ $(CTRL_RES_O): $(CTRL_RES_C)
 
 $(OBJ_DIR)/ctrl_cpl_shell.o: $(CTRL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
 	@mkdir -p $(OBJ_DIR)
-	$(CC) $(WIN16_CFLAGS) -DSOUNDAPP -DhSetup=cpl_hSetup -DCPHelp=cpl_CPHelp -DErrMemDlg=cpl_ErrMemDlg -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+	$(CC) $(WIN16_CFLAGS) -DhSetup=cpl_hSetup -DCPHelp=cpl_CPHelp -DErrMemDlg=cpl_ErrMemDlg -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
 		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell/control -c $(CTRL_WORK_DIR)/cpl_shell.c -o $@
 
 $(filter-out $(OBJ_DIR)/ctrl_cpl_shell.o,$(CTRL_OBJS)): $(OBJ_DIR)/ctrl_%.o: $(CTRL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
 	@mkdir -p $(OBJ_DIR)
-	$(CC) $(WIN16_CFLAGS) -DSOUNDAPP -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+	$(CC) $(WIN16_CFLAGS) -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
 		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell/control -c $(CTRL_WORK_DIR)/$*.c -o $@
 
 $(CTRL_STUB_O): stubs/control_linux.c include/windows.h
