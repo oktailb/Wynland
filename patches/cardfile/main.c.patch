@@ -1,0 +1,11 @@
+--- main.c
++++ main.c
+@@ -466,7 +466,7 @@
+     return FALSE;
+ }
+ 
+-long Myatol(
++LONG Myatol(
+     char *szNum)
+ {
+     return atol(szNum);

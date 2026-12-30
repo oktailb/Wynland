@@ -1,0 +1,11 @@
+--- init.c
++++ init.c
+@@ -101,7 +101,7 @@
+     if (fOLE && !OleInit(hInstance))
+         goto InitError;
+ 
+-    LoadString(hInstance, EINSMEMORY, NotEnoughMem, sizeof(NotEnoughMem));
++    LoadString(hInstance, EINSMEMORY, NotEnoughMem, 128);
+     LoadString(hInstance, IHELPFILE, szHelpFile, 30);
+     LoadString(hInstance, IUNTITLED, szUntitled, 30);
+     LoadString(hInstance, IWARNING, szWarning, 30);

@@ -1,0 +1,26 @@
+--- special.c
++++ special.c
+@@ -82,7 +82,7 @@
+ 		        SetWindowText(GetDlgItem(hDlg,IDD_ITEM), szItemName);
+ 	            LoadString(hIndexInstance, IDS_OBJECTFMT, szTmp, sizeof(szTmp));
+                 wsprintf(szListItem,"%s %s",(LPSTR)szClassName,(LPSTR)szTmp);
+-                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (DWORD)(LPSTR)szListItem);
++                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (LPARAM)(uintptr_t)(LPSTR)szListItem);
+                 Formats[iFormats++] = vcfOwnerLink;
+             }
+             else
+@@ -155,12 +155,12 @@
+         switch(cfFormat)
+         {
+             case CF_BITMAP:
+-                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (DWORD)(LPSTR)szBitmap);
++                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (LPARAM)(uintptr_t)(LPSTR)szBitmap);
+                 Formats[iFormats++] = cfFormat;
+                 break;
+ 
+             case CF_METAFILEPICT:
+-                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (DWORD)(LPSTR)szPicture);
++                SendMessage(hwndList, LB_INSERTSTRING, iFormats, (LPARAM)(uintptr_t)(LPSTR)szPicture);
+                 Formats[iFormats++] = cfFormat;
+                 break;
+ 

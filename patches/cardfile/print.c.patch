@@ -1,0 +1,11 @@
+--- print.c
++++ print.c
+@@ -12,7 +12,7 @@
+ 
+ NOEXPORT void NEAR PrintHeaderFooter(
+     HDC hDC, 
+-    int i);
++    short i);
+ 
+ NOEXPORT void GetDateTime(char *szTime, char *szDate);
+ 

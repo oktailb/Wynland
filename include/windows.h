@@ -692,6 +692,8 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_PALETTEISCHANGING 0x0310
 #define WM_PALETTECHANGED  0x0311
 #define WM_DROPFILES       0x0233
+#define WM_KEYFIRST        0x0100
+#define WM_KEYLAST         0x0108
 #define WM_MOUSEFIRST      0x0200
 #define WM_MOUSEMOVE       0x0200
 #define WM_LBUTTONDOWN     0x0201
@@ -821,6 +823,36 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define MSGF_MENU          2
 #define WH_MSGFILTER       (-1)
 #define GCW_HICON          (-14)
+#define GCW_HBRBACKGROUND  (-10)
+#define WF_PMODE           0x0001
+#define DN_DEFAULTPRN      0x0001
+#define FR_ENABLETEMPLATE  0x00000040L
+#define NOPARITY           0
+#define ODDPARITY          1
+#define EVENPARITY         2
+
+typedef struct tagCOMSTAT {
+    BYTE status;
+    UINT cbInQue;
+    UINT cbOutQue;
+} COMSTAT, *LPCOMSTAT;
+
+typedef struct tagDCB {
+    BYTE Id;
+    UINT BaudRate;
+    BYTE ByteSize;
+    BYTE Parity;
+    BYTE StopBits;
+    UINT RlsTimeout;
+    UINT CtsTimeout;
+    UINT DsrTimeout;
+    BYTE fBinary;
+    BYTE fRtsDisable;
+    BYTE fParity;
+    BYTE fOutxCtsFlow;
+    BYTE fOutxDsrFlow;
+    BYTE fDtrDisable;
+} DCB, *LPDCB;
 #define RGN_OR             2
 #define DT_CALCRECT        0x0400
 #define SWP_DRAWFRAME      0x0020
@@ -931,6 +963,7 @@ typedef struct tagDROPFILESTRUCT {
     BOOL  fNC;
     BOOL  fWide;
 } DROPFILESTRUCT, *PDROPFILESTRUCT, *LPDROPFILESTRUCT;
+#define LBN_ERRSPACE       (-2)
 #define LBN_SELCHANGE      1
 #define LBN_DBLCLK         2
 #define LBN_SELCANCEL      3

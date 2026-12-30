@@ -348,7 +348,8 @@ def preprocess_rc(rc_path: Path, include_dirs: list[Path], defines: list[str]) -
             continue
         mc = rcinclude_re.match(line)
         if mc:
-            inc_target = mc.group(1).strip().strip('"').replace("\\", "/").lower()
+            inc_raw = re.sub(r"/\*.*?\*/", "", mc.group(1)).strip()
+            inc_target = inc_raw.strip('"').replace("\\", "/").lower()
             sanitized_lines.append(f'#include "{inc_target}"')
             continue
         m = res_asset_re.match(line)
@@ -566,6 +567,8 @@ def parse_menu_block(lines: list[str]) -> list[MenuItem]:
                 items.append(MenuItem(text=None, item_id=0, flags=0x0800))  # MF_SEPARATOR
             else:
                 parts = split_top_level_commas(rest)
+                if parts and len(parts[0]) >= 2 and parts[0][0][0] == "string":
+                    parts = [[parts[0][0]], parts[0][1:]] + parts[1:]
                 title = unquote_rc_string(parts[0][0][1])
                 item_id = eval_int_expr(parts[1]) if len(parts) > 1 else 0
                 flags = 0
@@ -823,6 +826,11 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
         elif rtype == "DIALOG":
             rest = [t for t in toks[2:] if not (t[0] == "ident" and t[1].upper() in MEM_FLAGS)]
             coords = split_top_level_commas(rest)
+            while len([c for c in coords if c]) < 4 and i < len(lines):
+                nxt = tokenize(lines[i])
+                i += 1
+                rest.extend(t for t in nxt if not (t[0] == "ident" and t[1].upper() in MEM_FLAGS))
+                coords = split_top_level_commas(rest)
             x, y, cx, cy = [eval_signed_int(coords[k]) for k in range(4)]
             style = 0x80C00000  # WS_POPUP | WS_CAPTION default
             caption = ""

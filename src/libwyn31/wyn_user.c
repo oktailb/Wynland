@@ -3311,6 +3311,11 @@ LRESULT DefDlgProc(HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam) {
     return 0;
 }
 
+LRESULT CallWindowProc(FARPROC lpPrevWndFunc, HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    if (!lpPrevWndFunc) return 0;
+    return ((WNDPROC)(void *)lpPrevWndFunc)(hWnd, Msg, wParam, lParam);
+}
+
 HDC GetWindowDC(HWND hWnd) {
     return GetDC(hWnd);
 }

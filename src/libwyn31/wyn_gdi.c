@@ -563,6 +563,11 @@ HBITMAP CreateDiscardableBitmap(HDC hdc, int nWidth, int nHeight) {
     return CreateCompatibleBitmap(hdc, nWidth, nHeight);
 }
 
+HBITMAP CreateBitmap(int nWidth, int nHeight, UINT cPlanes, UINT cBitsPerPel, const void *lpvBits) {
+    (void)cPlanes; (void)cBitsPerPel; (void)lpvBits;
+    return CreateCompatibleBitmap(0, nWidth, nHeight);
+}
+
 HFONT CreateFontIndirect(const LOGFONT *lplf) {
     if (!lplf) return GetStockObject(SYSTEM_FONT);
     WynFontObj *f = calloc(1, sizeof(*f));
