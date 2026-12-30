@@ -81,3 +81,29 @@
  
     return(FALSE);
  }
+@@ -770,7 +770,7 @@
+    if(bFileName)
+    {
+       if(!setFilePath(newPath)){
+-      	 setFilePath(oldPath);
++      	 if (oldPath) setFilePath(oldPath);
+          return(FALSE);
+       }
+    }
+@@ -778,7 +778,7 @@
+    {
+       strcpy(work, newPath);
+       if(!setFilePath(work) || ((work[0] != 0) && (chdir(work) == -1))){
+-	 setFilePath(oldPath);
++	 if (oldPath) setFilePath(oldPath);
+          return(FALSE);
+       }
+    }
+@@ -798,6 +798,7 @@
+    BYTE  temp[FO_MAXPATHLENGTH];
+ 
+ 
++   if(!fileName) return(FALSE);
+    ndx = strlen(fileName);
+    if((ndx >= 2) && (fileName[1] == ':'))    /* mbbx 2.00 ... */
+    {
