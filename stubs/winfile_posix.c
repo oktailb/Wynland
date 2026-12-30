@@ -669,10 +669,6 @@ int GetMenuString(HMENU hMenu, UINT uIDItem, LPSTR lpString, int nMaxCount, UINT
     if (lpString && nMaxCount > 0) lpString[0] = '\0';
     return 0;
 }
-BOOL InsertMenu(HMENU hMenu, UINT uPos, UINT uFlags, UINT uIDNewItem, LPCSTR lpNewItem) {
-    (void)hMenu; (void)uPos; (void)uFlags; (void)uIDNewItem; (void)lpNewItem;
-    return TRUE;
-}
 ATOM AddAtom(LPCSTR s) { return GlobalAddAtom(s); }
 ATOM DeleteAtom(ATOM a) { return GlobalDeleteAtom(a); }
 UINT GetAtomName(ATOM a, LPSTR b, int n) { return GlobalGetAtomName(a, b, n); }

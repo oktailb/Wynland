@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin control compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin control compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -563,7 +563,7 @@ install-session: all
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)/usr/share/wayland-sessions
 	install -m 755 $(BIN_DIR)/* $(DESTDIR)$(PREFIX)/bin/
 	install -m 755 scripts/wynland-session $(DESTDIR)$(PREFIX)/bin/wynland-session
-	install -m 644 session/wynland.desktop $(DESTDIR)/usr/share/wayland-sessions/wynland.desktop
+	install -m 644 packaging/wynland.desktop $(DESTDIR)/usr/share/wayland-sessions/wynland.desktop
 
 clean:
 	rm -rf $(BUILD_DIR)
