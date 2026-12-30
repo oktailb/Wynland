@@ -2131,6 +2131,36 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 1;
         }
         if (msg == LB_GETSELCOUNT) return (win->lb_sel >= 0) ? 1 : 0;
+        if (msg == LB_GETSEL) {
+            int idx = (int)wp;
+            if (idx < 0 || idx >= win->lb_count) return LB_ERR;
+            return (idx == win->lb_sel) ? 1 : 0;
+        }
+        if (msg == LB_SETSEL) {
+            int idx = (int)(SHORT)LOWORD(lp);
+            if (wp) {
+                if (idx >= 0 && idx < win->lb_count) win->lb_sel = idx;
+                else if (idx == -1 && win->lb_count > 0) win->lb_sel = 0;
+            } else {
+                if (idx == -1 || idx == win->lb_sel) win->lb_sel = -1;
+            }
+            return LB_OKAY;
+        }
+        if (msg == LB_GETSELITEMS) {
+            int max_n = (int)wp;
+            INT *arr = (INT *)(uintptr_t)lp;
+            if (win->lb_sel >= 0 && max_n > 0 && arr) {
+                arr[0] = win->lb_sel;
+                return 1;
+            }
+            return 0;
+        }
+        if (msg == LB_GETCARETINDEX) return win->lb_sel >= 0 ? win->lb_sel : 0;
+        if (msg == LB_SETCARETINDEX) {
+            int idx = (int)wp;
+            if (idx >= 0 && idx < win->lb_count) win->lb_sel = idx;
+            return LB_OKAY;
+        }
         if (msg == LB_SELECTSTRING) {
             int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
                              !(win->style & LBS_HASSTRINGS));
@@ -2654,7 +2684,50 @@ HWND wyn_get_active_window(void) {
     if (g_modal_dialog && g_modal_dialog->visible) return g_modal_dialog->hwnd;
     return g_top_window ? g_top_window->hwnd : 0;
 }
-HWND SetFocus(HWND hWnd) { HWND prev = g_focus_hwnd; g_focus_hwnd = hWnd; return prev; }
+static int handle_listbox_sb_hit(WynWindow *lb, int tx, int ty, int drag_sy, int is_dblclk) {
+    int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
+    if (!lb_sb_geom(lb, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav) ||
+        tx < lb->w - 16) {
+        return 0;
+    }
+    int max_top = lb->lb_count - lb_vis;
+    if (max_top < 0) max_top = 0;
+    if (ty < 17) {
+        if (lb->lb_top > 0) lb->lb_top--;
+    } else if (ty >= lb->h - 17) {
+        if (lb->lb_top < max_top) lb->lb_top++;
+    } else if (!is_dblclk && drag_sy >= 0 && lb_thlen > 0 && ty >= lb_thy && ty < lb_thy + lb_thlen) {
+        g_sb_drag_hwnd = lb->hwnd;
+        g_sb_drag_bar = SB_VERT;
+        g_sb_drag_start_px = drag_sy;
+        g_sb_drag_start_pos = lb->lb_top;
+        g_sb_drag_travel = lb_trav;
+        g_sb_drag_min = 0;
+        g_sb_drag_max = max_top;
+    } else if (ty < lb_thy) {
+        lb->lb_top -= lb_vis;
+        if (lb->lb_top < 0) lb->lb_top = 0;
+    } else if (ty >= lb_thy + lb_thlen) {
+        lb->lb_top += lb_vis;
+        if (lb->lb_top > max_top) lb->lb_top = max_top;
+    }
+    return 1;
+}
+
+HWND SetFocus(HWND hWnd) {
+    HWND prev = g_focus_hwnd;
+    if (prev == hWnd) return prev;
+    g_focus_hwnd = hWnd;
+    WynWindow *pw = prev ? wyn_get_window(prev) : NULL;
+    if (pw && pw->wndclass && strcasecmp(pw->wndclass->name, "listbox") == 0 && pw->parent) {
+        SendMessage(pw->parent, WM_COMMAND, (WPARAM)pw->ctrl_id, MAKELONG(pw->hwnd, LBN_KILLFOCUS));
+    }
+    WynWindow *nw = hWnd ? wyn_get_window(hWnd) : NULL;
+    if (nw && nw->wndclass && strcasecmp(nw->wndclass->name, "listbox") == 0 && nw->parent) {
+        SendMessage(nw->parent, WM_COMMAND, (WPARAM)nw->ctrl_id, MAKELONG(nw->hwnd, LBN_SETFOCUS));
+    }
+    return prev;
+}
 HWND SetCapture(HWND hWnd) { HWND prev = g_capture_hwnd; g_capture_hwnd = hWnd; return prev; }
 BOOL ReleaseCapture(void) { g_capture_hwnd = 0; return TRUE; }
 
@@ -3202,7 +3275,9 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         return;
                     }
                     /* Scrollbar hit-test (classic Win3.1 16px vertical/horizontal bars). */
-                    if (ev->type == WYN_BE_MOUSE_DOWN && (mdi_has_vscroll(hit) || mdi_has_hscroll(hit))) {
+                    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) &&
+                        (mdi_has_vscroll(hit) || mdi_has_hscroll(hit))) {
+                        int is_dbl = (ev->type == WYN_BE_MOUSE_DBLCLK);
                         MdiSbGeom sg;
                         if (mdi_sb_geom(hit, SB_VERT, &sg) &&
                             lx >= sg.bx && lx < sg.bx + sg.bw &&
@@ -3211,7 +3286,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                                 SendMessage(hit->hwnd, WM_VSCROLL, SB_LINEUP, 0);
                             } else if (ly >= sg.by + sg.bh - 16) {
                                 SendMessage(hit->hwnd, WM_VSCROLL, SB_LINEDOWN, 0);
-                            } else if (sg.thumb_len > 0 && ly >= sg.thumb_start && ly < sg.thumb_start + sg.thumb_len) {
+                            } else if (!is_dbl && sg.thumb_len > 0 && ly >= sg.thumb_start && ly < sg.thumb_start + sg.thumb_len) {
                                 g_sb_drag_hwnd = hit->hwnd;
                                 g_sb_drag_bar = SB_VERT;
                                 g_sb_drag_start_px = cy;
@@ -3221,7 +3296,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                                 g_sb_drag_max = hit->sb_vmax;
                             } else if (ly < sg.thumb_start) {
                                 SendMessage(hit->hwnd, WM_VSCROLL, SB_PAGEUP, 0);
-                            } else {
+                            } else if (ly >= sg.thumb_start + sg.thumb_len) {
                                 SendMessage(hit->hwnd, WM_VSCROLL, SB_PAGEDOWN, 0);
                             }
                             wyn_present_top_window(top);
@@ -3234,7 +3309,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                                 SendMessage(hit->hwnd, WM_HSCROLL, SB_LINEUP, 0);
                             } else if (lx >= sg.bx + sg.bw - 16) {
                                 SendMessage(hit->hwnd, WM_HSCROLL, SB_LINEDOWN, 0);
-                            } else if (sg.thumb_len > 0 && lx >= sg.thumb_start && lx < sg.thumb_start + sg.thumb_len) {
+                            } else if (!is_dbl && sg.thumb_len > 0 && lx >= sg.thumb_start && lx < sg.thumb_start + sg.thumb_len) {
                                 g_sb_drag_hwnd = hit->hwnd;
                                 g_sb_drag_bar = SB_HORZ;
                                 g_sb_drag_start_px = cx;
@@ -3244,7 +3319,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                                 g_sb_drag_max = hit->sb_hmax;
                             } else if (lx < sg.thumb_start) {
                                 SendMessage(hit->hwnd, WM_HSCROLL, SB_PAGEUP, 0);
-                            } else {
+                            } else if (lx >= sg.thumb_start + sg.thumb_len) {
                                 SendMessage(hit->hwnd, WM_HSCROLL, SB_PAGEDOWN, 0);
                             }
                             wyn_present_top_window(top);
@@ -3279,34 +3354,11 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         }
                         const char *tcls = target->wndclass ? target->wndclass->name : "";
                         if (strcasecmp(tcls, "listbox") == 0) {
-                            int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
-                            if (lb_sb_geom(target, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav) &&
-                                tx >= target->w - 16) {
-                                int max_top = target->lb_count - lb_vis;
-                                if (ev->type == WYN_BE_MOUSE_DOWN) {
-                                    if (ty < 17) {
-                                        if (target->lb_top > 0) target->lb_top--;
-                                    } else if (ty >= target->h - 17) {
-                                        if (target->lb_top < max_top) target->lb_top++;
-                                    } else if (lb_thlen > 0 && ty >= lb_thy && ty < lb_thy + lb_thlen) {
-                                        g_sb_drag_hwnd = target->hwnd;
-                                        g_sb_drag_bar = SB_VERT;
-                                        g_sb_drag_start_px = cy;
-                                        g_sb_drag_start_pos = target->lb_top;
-                                        g_sb_drag_travel = lb_trav;
-                                        g_sb_drag_min = 0;
-                                        g_sb_drag_max = max_top;
-                                    } else if (ty < lb_thy) {
-                                        target->lb_top -= lb_vis;
-                                        if (target->lb_top < 0) target->lb_top = 0;
-                                    } else {
-                                        target->lb_top += lb_vis;
-                                        if (target->lb_top > max_top) target->lb_top = max_top;
-                                    }
-                                }
+                            if (handle_listbox_sb_hit(target, tx, ty, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
                                 wyn_present_top_window(top);
                                 return;
                             }
+                            SetFocus(target->hwnd);
                             int row = (ty - 2) / 16 + target->lb_top;
                             if (row >= 0 && row < target->lb_count) {
                                 target->lb_sel = row;
@@ -3319,7 +3371,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         } else if (strcasecmp(tcls, "edit") == 0) {
                             g_focus_hwnd = target->hwnd;
                         } else if (strcasecmp(tcls, "scrollbar") == 0) {
-                            if (ev->type == WYN_BE_MOUSE_DOWN && target->parent) {
+                            if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && target->parent) {
                                 int is_vert = (target->style & SBS_VERT) != 0;
                                 UINT sm = is_vert ? WM_VSCROLL : WM_HSCROLL;
                                 int coord = is_vert ? ty : tx;
@@ -3354,7 +3406,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     return;
                 }
                 if (strcasecmp(cname, "scrollbar") == 0) {
-                    if (ev->type == WYN_BE_MOUSE_DOWN && c->parent) {
+                    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && c->parent) {
                         int is_vert = (c->style & SBS_VERT) != 0;
                         UINT sm = is_vert ? WM_VSCROLL : WM_HSCROLL;
                         int coord = is_vert ? (cy - c->y) : (cx - c->x);
@@ -3384,6 +3436,11 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     return;
                 }
                 if (strcasecmp(cname, "listbox") == 0) {
+                    if (handle_listbox_sb_hit(c, cx - c->x, cy - c->y, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
+                        wyn_present_top_window(top);
+                        return;
+                    }
+                    SetFocus(c->hwnd);
                     int row = (cy - c->y - 2) / 16 + c->lb_top;
                     if (row >= 0 && row < c->lb_count) {
                         c->lb_sel = row;
@@ -3955,19 +4012,7 @@ static int run_modal_dialog(WynWindow *dlg) {
                             }
                         }
                     } else if (strcasecmp(cname, "listbox") == 0) {
-                        int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
-                        int has_vsb = lb_sb_geom(c, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav);
-                        if (has_vsb && ev.x >= cx + c->w - 16) {
-                            int ty = ev.y - cy;
-                            int max_top = c->lb_count - lb_vis;
-                            if (max_top < 0) max_top = 0;
-                            if (ty < 17) c->lb_top--;
-                            else if (ty >= c->h - 17) c->lb_top++;
-                            else if (ty < lb_thy) c->lb_top -= lb_vis;
-                            else if (ty >= lb_thy + lb_thlen) c->lb_top += lb_vis;
-                            if (c->lb_top < 0) c->lb_top = 0;
-                            if (c->lb_top > max_top) c->lb_top = max_top;
-                        } else {
+                        if (!handle_listbox_sb_hit(c, ev.x - cx, ev.y - cy, -1, 0)) {
                             int row = (ev.y - cy - 2) / 16 + c->lb_top;
                             if (row >= 0 && row < c->lb_count) {
                                 c->lb_sel = row;
@@ -3990,11 +4035,13 @@ static int run_modal_dialog(WynWindow *dlg) {
                 int cy = coy + c->y;
                 if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + c->h) {
                     if (c->wndclass && strcasecmp(c->wndclass->name, "listbox") == 0) {
-                        int row = (ev.y - cy - 2) / 16 + c->lb_top;
-                        if (row >= 0 && row < c->lb_count) {
-                            c->lb_sel = row;
-                            if (dlg->dlg_proc) {
-                                dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_DBLCLK));
+                        if (!handle_listbox_sb_hit(c, ev.x - cx, ev.y - cy, -1, 1)) {
+                            int row = (ev.y - cy - 2) / 16 + c->lb_top;
+                            if (row >= 0 && row < c->lb_count) {
+                                c->lb_sel = row;
+                                if (dlg->dlg_proc) {
+                                    dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_DBLCLK));
+                                }
                             }
                         }
                     }
