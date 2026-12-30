@@ -329,7 +329,51 @@ int MyOpenSystemFile(LPSTR name, LPOFSTRUCT of, WORD mode) { (void)name; (void)o
 int GetDiskAndFile(LPSTR path, LPSTR buf) { (void)path; if (buf) buf[0] = '\0'; return 0; }
 int InstallFiles(HWND hWnd, void *list, int n) { (void)hWnd; (void)list; (void)n; return 0; }
 BOOL ReadSetupInf(LPCSTR path) { (void)path; return TRUE; }
-int ReadSetupInfIntoLBs(HWND hDlg, int id1, int id2, LPCSTR sec) { (void)hDlg; (void)id1; (void)id2; (void)sec; return 0; }
+int ReadSetupInfIntoLBs(HWND hLBName, HWND hLBDBase, WORD wAddMsg, LPSTR pszSection,
+                        WORD (*lpfnGetName)(LPSTR, LPSTR)) {
+    (void)lpfnGetName;
+    if (!pszSection || !hLBName || !hLBDBase) return 0;
+    static const struct { const char *name; const char *data; } k_countries[] = {
+        { "United States",  "\"United States\"!\"1!0!0!2!0!1!1!2!0!0!AM!PM!$!,!.!/!:!,!M/d/yy!dddd, MMMM dd, yyyy!enu" },
+        { "France",         "\"France\"!\"33!1!3!2!1!1!0!2!8!1! ! !F! !,!/!:!;!dd/MM/yy!dddd d MMMM yyyy!fra" },
+        { "United Kingdom", "\"United Kingdom\"!\"44!1!0!2!1!1!0!2!1!1! ! !\xa3!,!.!/!:!,!dd/MM/yy!dd MMMM yyyy!eng" },
+        { "Germany",        "\"Germany\"!\"49!1!3!2!1!1!0!2!8!1! ! !DM!.!,!.!:!;!dd.MM.yy!dddd, d. MMMM yyyy!deu" },
+        { "Japan",          "\"Japan\"!\"81!2!0!2!0!1!0!0!1!0!AM!PM!\\!,!.!/!:!,!yy/MM/dd!yyyy/MM/dd!jpn" },
+    };
+    static const struct { const char *name; const char *data; } k_langs[] = {
+        { "English (American)", "enu" },
+        { "English (International)", "eng" },
+        { "French", "fra" },
+        { "German", "deu" },
+    };
+    static const struct { const char *name; const char *data; } k_kbds[] = {
+        { "US", "usadll" },
+        { "French", "kbdfr.dll" },
+        { "British", "kbduk.dll" },
+        { "German", "kbdgr.dll" },
+    };
+    int count = 0;
+    if (strcasecmp(pszSection, "country") == 0) {
+        count = (int)(sizeof(k_countries) / sizeof(k_countries[0]));
+        for (int i = 0; i < count; ++i) {
+            SendMessage(hLBName, wAddMsg, (WPARAM)-1, (LPARAM)(uintptr_t)k_countries[i].name);
+            SendMessage(hLBDBase, LB_INSERTSTRING, (WPARAM)-1, (LPARAM)(uintptr_t)k_countries[i].data);
+        }
+    } else if (strcasecmp(pszSection, "language") == 0) {
+        count = (int)(sizeof(k_langs) / sizeof(k_langs[0]));
+        for (int i = 0; i < count; ++i) {
+            SendMessage(hLBName, wAddMsg, (WPARAM)-1, (LPARAM)(uintptr_t)k_langs[i].name);
+            SendMessage(hLBDBase, LB_INSERTSTRING, (WPARAM)-1, (LPARAM)(uintptr_t)k_langs[i].data);
+        }
+    } else if (strncasecmp(pszSection, "keyboard", 8) == 0) {
+        count = (int)(sizeof(k_kbds) / sizeof(k_kbds[0]));
+        for (int i = 0; i < count; ++i) {
+            SendMessage(hLBName, wAddMsg, (WPARAM)-1, (LPARAM)(uintptr_t)k_kbds[i].name);
+            SendMessage(hLBDBase, LB_INSERTSTRING, (WPARAM)-1, (LPARAM)(uintptr_t)k_kbds[i].data);
+        }
+    }
+    return count;
+}
 int FillFromControlIni(HWND hWnd, LPCSTR sec, int msg) { (void)hWnd; (void)sec; (void)msg; return 0; }
 int FillLBWithPorts(HWND lb) {
     if (!lb) return 0;

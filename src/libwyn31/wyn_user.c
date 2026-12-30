@@ -115,6 +115,7 @@ int GetSystemMetrics(int nIndex) {
         case SM_CYMENU:       return WYN_MENU_HEIGHT;
         case SM_CXFULLSCREEN: return sw;
         case SM_CYFULLSCREEN: return sh;
+        case SM_MOUSEPRESENT: return 1;
         default:              return 0;
     }
 }
@@ -4177,12 +4178,63 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
         if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
         return;
     }
+    if (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_DOWN ||
+        ev->type == WYN_BE_MOUSE_UP || ev->type == WYN_BE_MOUSE_DBLCLK) {
+        POINT sp = { ev->x, ev->y };
+        ClientToScreen(dlg_hwnd, &sp);
+        wyn_set_message_pos(sp.x, sp.y);
+    }
+
+    if (g_capture_hwnd && (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP ||
+                           ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK)) {
+        WynWindow *cw = wyn_get_window(g_capture_hwnd);
+        if (cw && (cw->hwnd == dlg_hwnd || find_modeless_owner(cw) == dlg || cw->parent == dlg_hwnd)) {
+            int ox = 0, oy = 0;
+            win_screen_origin(cw, &ox, &oy);
+            POINT sp = { ev->x, ev->y };
+            ClientToScreen(dlg_hwnd, &sp);
+            WPARAM wmods = (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0) |
+                           ((ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_DOWN ||
+                             ev->type == WYN_BE_MOUSE_DBLCLK) ? MK_LBUTTON : 0);
+            UINT msg = (ev->type == WYN_BE_MOUSE_MOVE) ? WM_MOUSEMOVE
+                     : (ev->type == WYN_BE_MOUSE_UP)   ? WM_LBUTTONUP
+                     : (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK
+                     : WM_LBUTTONDOWN;
+            LPARAM lp = MAKELONG((WORD)(short)(sp.x - ox), (WORD)(short)(sp.y - oy));
+            if (cw->hwnd == dlg_hwnd) {
+                if (dlg->dlg_proc) dlg->dlg_proc(dlg_hwnd, msg, wmods, lp);
+            } else if (cw->wndclass && cw->wndclass->proc && cw->wndclass->proc != DefWindowProc &&
+                       cw->wndclass->proc != std_control_proc) {
+                cw->wndclass->proc(cw->hwnd, msg, wmods, lp);
+            }
+            dlg = wyn_get_window(dlg_hwnd);
+            if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+            return;
+        }
+    }
+
+    if (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP) {
+        if (dlg->dlg_proc) {
+            UINT msg = (ev->type == WYN_BE_MOUSE_MOVE) ? WM_MOUSEMOVE : WM_LBUTTONUP;
+            WPARAM wmods = (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0);
+            dlg->dlg_proc(dlg_hwnd, msg, wmods,
+                          MAKELONG((WORD)(short)(ev->x - dlg->client_x), (WORD)(short)(ev->y - dlg->client_y)));
+            dlg = wyn_get_window(dlg_hwnd);
+            if (dlg && !dlg->dlg_done && ev->type == WYN_BE_MOUSE_UP) render_dialog_window(dlg);
+        }
+        return;
+    }
+
     if (ev->type == WYN_BE_MOUSE_DOWN && ev->button == 1) {
         int cox = dlg->client_x;
         int coy = dlg->client_y;
+        int handled = 0;
         for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
             if (!c->visible || !c->enabled) continue;
             const char *cname = c->wndclass ? c->wndclass->name : "";
+            if (strcasecmp(cname, "static") == 0) continue;
+            if (strcasecmp(cname, "button") == 0 && (c->style & 0x0FL) == BS_GROUPBOX) continue;
+            if (!is_builtin_class_name(cname)) continue;
             int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22 && (c->style & 0x0FL) != 1) ? 20 : c->h;
             int cx = cox + c->x;
             int cy = coy + c->y;
@@ -4223,9 +4275,43 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                             }
                         }
                     }
+                } else if (strcasecmp(cname, "scrollbar") == 0) {
+                    int is_vert = (c->style & SBS_VERT) != 0;
+                    UINT sm = is_vert ? WM_VSCROLL : WM_HSCROLL;
+                    int pos = is_vert ? (ev->y - cy) : (ev->x - cx);
+                    int len = is_vert ? c->h : c->w;
+                    WORD code = (pos < 16) ? SB_LINEUP
+                              : (pos >= len - 16) ? SB_LINEDOWN
+                              : (pos < len / 2) ? SB_PAGEUP : SB_PAGEDOWN;
+                    if (dlg->dlg_proc) {
+                        dlg->dlg_proc(dlg_hwnd, sm, code, MAKELONG(0, c->hwnd));
+                    }
                 }
+                handled = 1;
                 break;
             }
+        }
+        if (!handled) {
+            /* Forward to custom child controls (e.g. Control Panel cpArrow spinners). */
+            for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+                if (!c->visible || !c->enabled || !c->wndclass) continue;
+                if (is_builtin_class_name(c->wndclass->name)) continue;
+                if (!c->wndclass->proc || c->wndclass->proc == DefWindowProc || c->wndclass->proc == std_control_proc) continue;
+                int cx = cox + c->x;
+                int cy = coy + c->y;
+                if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + c->h) {
+                    WPARAM wmods = MK_LBUTTON | (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0);
+                    c->wndclass->proc(c->hwnd, WM_LBUTTONDOWN, wmods, MAKELONG(ev->x - cx, ev->y - cy));
+                    handled = 1;
+                    break;
+                }
+            }
+        }
+        if (!handled && dlg->dlg_proc) {
+            /* Forward clicks on static areas/swatches/previews directly to dlg_proc (e.g. Color swatches). */
+            WPARAM wmods = MK_LBUTTON | (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0);
+            dlg->dlg_proc(dlg_hwnd, WM_LBUTTONDOWN, wmods,
+                          MAKELONG((WORD)(short)(ev->x - cox), (WORD)(short)(ev->y - coy)));
         }
         dlg = wyn_get_window(dlg_hwnd);
         if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
@@ -4234,12 +4320,16 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
     if (ev->type == WYN_BE_MOUSE_DBLCLK && ev->button == 1) {
         int cox = dlg->client_x;
         int coy = dlg->client_y;
+        int handled = 0;
         for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
-            if (!c->visible || !c->enabled) continue;
+            if (!c->visible || !c->enabled || !c->wndclass) continue;
+            const char *cname = c->wndclass->name;
+            if (strcasecmp(cname, "static") == 0) continue;
+            if (strcasecmp(cname, "button") == 0 && (c->style & 0x0FL) == BS_GROUPBOX) continue;
             int cx = cox + c->x;
             int cy = coy + c->y;
             if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + c->h) {
-                if (c->wndclass && strcasecmp(c->wndclass->name, "listbox") == 0) {
+                if (strcasecmp(cname, "listbox") == 0) {
                     if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 1)) {
                         int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
                         int row = (ev->y - cy - 2) / row_h + c->lb_top;
@@ -4252,9 +4342,20 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                             }
                         }
                     }
+                    handled = 1;
+                } else if (!is_builtin_class_name(cname) && c->wndclass->proc &&
+                           c->wndclass->proc != DefWindowProc && c->wndclass->proc != std_control_proc) {
+                    WPARAM wmods = MK_LBUTTON | (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0);
+                    c->wndclass->proc(c->hwnd, WM_LBUTTONDBLCLK, wmods, MAKELONG(ev->x - cx, ev->y - cy));
+                    handled = 1;
                 }
                 break;
             }
+        }
+        if (!handled && dlg->dlg_proc) {
+            WPARAM wmods = MK_LBUTTON | (ev->mods & 1 ? MK_SHIFT : 0) | (ev->mods & 2 ? MK_CONTROL : 0);
+            dlg->dlg_proc(dlg_hwnd, WM_LBUTTONDBLCLK, wmods,
+                          MAKELONG((WORD)(short)(ev->x - cox), (WORD)(short)(ev->y - coy)));
         }
         dlg = wyn_get_window(dlg_hwnd);
         if (dlg && !dlg->dlg_done) render_dialog_window(dlg);

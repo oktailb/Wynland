@@ -184,6 +184,7 @@ typedef struct WynWindow {
 /* GDI internal helpers. */
 void             wyn_gdi_init(void);
 void             wyn_gdi_shutdown(void);
+void             wyn_set_message_pos(int x, int y);
 HDC              wyn_gdi_create_window_dc(WynWindow *win, int client_only);
 void             wyn_gdi_sync_window_dcs(void);
 int              wyn_gdi_consume_fb_dirty(void);

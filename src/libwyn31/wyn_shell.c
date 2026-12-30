@@ -737,7 +737,11 @@ void GetCursorPos(LPPOINT lpPoint) {
     if (lpPoint) { lpPoint->x = 0; lpPoint->y = 0; }
 }
 void SetCursorPos(int X, int Y) { (void)X; (void)Y; }
-DWORD GetMessagePos(void) { return 0; }
+static DWORD g_last_msg_pos = 0;
+void wyn_set_message_pos(int x, int y) {
+    g_last_msg_pos = (DWORD)MAKELONG((WORD)(short)x, (WORD)(short)y);
+}
+DWORD GetMessagePos(void) { return g_last_msg_pos; }
 DWORD DefHookProc(int nCode, WPARAM wParam, LPARAM lParam, FARPROC *lpfnNextHook) {
     (void)nCode; (void)wParam; (void)lParam; (void)lpfnNextHook;
     return 0;
