@@ -817,6 +817,13 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define ODA_SELECT         0x0002
 #define ODA_FOCUS          0x0004
 #define ODS_SELECTED       0x0001
+#define ODS_GRAYED         0x0002
+#define ODS_DISABLED       0x0004
+#define ODS_FOCUS          0x0010
+#define PC_RESERVED        0x01
+#define PC_EXPLICIT        0x02
+#define PC_NOCOLLAPSE      0x04
+#define SCREEN_FONTTYPE    0x2000
 #define ODS_FOCUS          0x0010
 #define MF_SYSMENU         0x2000
 #define MSGF_DIALOGBOX     0

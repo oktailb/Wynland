@@ -1,0 +1,29 @@
+--- mystify/mystify.c
++++ mystify/mystify.c
+@@ -25,7 +25,7 @@
+ char szHelpFile[MAXFILELEN];
+ char szNoHelpMemory[BUFFLEN];
+ UINT MyHelpMessage;
+-FARPROC fpMessageFilter;
++HOOKPROC fpMessageFilter;
+ 
+ LONG NEAR PASCAL AppOwnerDraw(HWND, unsigned, WORD, LONG);
+ void NEAR PASCAL PatB(HDC, int, int, int, int, DWORD);
+@@ -375,7 +375,7 @@
+ 
+ BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
+ HWND                hDlg;
+-unsigned            message;
++UINT                message;
+ WORD                wParam;
+ LONG                lParam;
+ {
+@@ -750,7 +750,7 @@
+     return (RAND(30)+20);
+ }
+ 
+-LONG NEAR PASCAL AppOwnerDraw(HWND hwnd, WORD msg, WORD wParam, LONG lParam)
++LONG NEAR PASCAL AppOwnerDraw(HWND hwnd, unsigned msg, WORD wParam, LONG lParam)
+ {
+     RECT        rc;
+     DWORD       rgbBg;

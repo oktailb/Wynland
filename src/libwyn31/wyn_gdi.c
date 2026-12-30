@@ -1825,6 +1825,13 @@ int  SetMapMode(HDC hdc, int fnMapMode) { (void)hdc; (void)fnMapMode; return MM_
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl) { (void)lplgpl; return 0; }
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) { (void)hdc; (void)hpal; (void)bForceBackground; return 0; }
 UINT RealizePalette(HDC hdc) { (void)hdc; return 0; }
+void AnimatePalette(HPALETTE hpal, UINT iStartIndex, UINT cEntries, const PALETTEENTRY *ppe) {
+    (void)hpal; (void)iStartIndex; (void)cEntries; (void)ppe;
+}
+UINT GetNearestPaletteIndex(HPALETTE hpal, COLORREF crColor) {
+    (void)hpal; (void)crColor;
+    return 0;
+}
 int  Escape(HDC hdc, int nEscape, int cbInput, LPCSTR lpvInData, void *lpvOutData) {
     (void)hdc; (void)nEscape; (void)cbInput; (void)lpvInData; (void)lpvOutData;
     return SP_ERROR;

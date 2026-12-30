@@ -1,0 +1,20 @@
+--- marquee/marquee.c
++++ marquee/marquee.c
+@@ -30,7 +30,7 @@
+ char szHelpFile[MAXFILELEN];
+ char szNoHelpMemory[BUFFLEN];
+ UINT MyHelpMessage;
+-FARPROC fpMessageFilter;
++HOOKPROC fpMessageFilter;
+ 
+ WORD PWM_NEWSPEED;
+ WORD PWM_NEWPOSITION;
+@@ -292,7 +292,7 @@
+ 
+ BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
+ HWND                hDlg;
+-unsigned            message;
++UINT                message;
+ WORD                wParam;
+ LONG                lParam;
+ {
