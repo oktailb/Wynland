@@ -210,7 +210,7 @@ static void view_toggle_maximize(WynView *view) {
         view_set_size(view, box.width - 2 * WYN_FRAME_BORDER,
                       box.height - WYN_FRAME_TOP_H - WYN_FRAME_BORDER);
     }
-    if (view->kind == WYN_VIEW_XDG && view->xdg_toplevel) {
+    if (view->kind == WYN_VIEW_XDG && view->xdg_toplevel && view->xdg_toplevel->base->initialized) {
         wlr_xdg_toplevel_set_maximized(view->xdg_toplevel, view->maximized);
     }
 }
@@ -888,6 +888,7 @@ static void xdg_request_resize(struct wl_listener *listener, void *data) {
 static void xdg_request_maximize(struct wl_listener *listener, void *data) {
     (void)data;
     WynView *view = wl_container_of(listener, view, request_maximize);
+    if (!view->xdg_toplevel || !view->xdg_toplevel->base->initialized) return;
     view_toggle_maximize(view);
     wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 }
