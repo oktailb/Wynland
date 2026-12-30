@@ -652,7 +652,32 @@ static int  g_mdi_drag_mode = 0; /* 1=move, bitmask: 2=R, 4=B, 8=L, 16=T */
 static int  g_mdi_drag_sx = 0, g_mdi_drag_sy = 0;
 static int  g_mdi_drag_ox = 0, g_mdi_drag_oy = 0, g_mdi_drag_ow = 0, g_mdi_drag_oh = 0;
 
-/* Interactive scrollbar thumb drag state (Win3.1 MDI child scrollbars). */
+static int lb_sb_geom(const WynWindow *lb, int *out_vis, int *out_track_len, int *out_thumb_len, int *out_thumb_y, int *out_travel) {
+    if (!lb || !(lb->style & WS_VSCROLL) || lb->h < 34) return 0;
+    int vis = (lb->h - 4) / 16;
+    if (vis < 1) vis = 1;
+    if (lb->lb_count <= vis) return 0;
+    int track_len = lb->h - 2 - 32;
+    int max_top = lb->lb_count - vis;
+    int thumb_len = (track_len >= 14) ? (track_len * vis) / lb->lb_count : 0;
+    if (track_len >= 14) {
+        if (thumb_len < 14) thumb_len = 14;
+        if (thumb_len > track_len) thumb_len = track_len;
+    }
+    int travel = track_len - thumb_len;
+    int top = lb->lb_top;
+    if (top < 0) top = 0;
+    if (top > max_top) top = max_top;
+    int off = (travel > 0 && max_top > 0) ? (top * travel) / max_top : 0;
+    if (out_vis) *out_vis = vis;
+    if (out_track_len) *out_track_len = track_len;
+    if (out_thumb_len) *out_thumb_len = thumb_len;
+    if (out_thumb_y) *out_thumb_y = 1 + 16 + off;
+    if (out_travel) *out_travel = travel;
+    return 1;
+}
+
+/* Interactive scrollbar thumb drag state (Win3.1 MDI child & listbox scrollbars). */
 static HWND g_sb_drag_hwnd = 0;
 static int  g_sb_drag_bar = -1; /* SB_HORZ or SB_VERT */
 static int  g_sb_drag_start_px = 0;
@@ -1202,10 +1227,14 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_set_source_rgb(cr, 0, 0, 0);
         cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
         cairo_stroke(cr);
-        cairo_rectangle(cr, x + 1, y + 1, w - 2, h - 2);
-        cairo_clip(cr);
         int row_h = 16;
+        int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
+        int has_vsb = lb_sb_geom(win, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav);
+        int inner_w = has_vsb ? (w - 17) : (w - 2);
+        if (inner_w < 1) inner_w = 1;
         int owner_draw = (win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) != 0;
+        cairo_rectangle(cr, x + 1, y + 1, inner_w, h - 2);
+        cairo_clip(cr);
         for (int i = win->lb_top; i < win->lb_count; ++i) {
             int ry = y + 2 + (i - win->lb_top) * row_h;
             if (ry >= y + h - 1) break;
@@ -1222,7 +1251,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                     dis.itemState = sel ? ODS_SELECTED : 0;
                     dis.hwndItem = win->hwnd;
                     dis.hDC = hdc_lb;
-                    SetRect(&dis.rcItem, 0, (i - win->lb_top) * row_h, w - 2, (i - win->lb_top + 1) * row_h);
+                    SetRect(&dis.rcItem, 0, (i - win->lb_top) * row_h, inner_w, (i - win->lb_top + 1) * row_h);
                     dis.itemData = win->lb_items[i].data;
                     SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
                     DeleteDC(hdc_lb);
@@ -1231,13 +1260,39 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             }
             if (sel) {
                 cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
-                cairo_rectangle(cr, x + 1, ry, w - 2, row_h);
+                cairo_rectangle(cr, x + 1, ry, inner_w, row_h);
                 cairo_fill(cr);
             }
-            wyn_draw_multiline_text(cr, win->lb_items[i].text, x + 4, ry + 1, w - 8, row_h,
+            wyn_draw_multiline_text(cr, win->lb_items[i].text, x + 4, ry + 1, inner_w - 6, row_h,
                                     sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
         }
         cairo_restore(cr);
+        if (has_vsb) {
+            int sx = x + w - 16;
+            int sy = y + 1;
+            int sh = h - 2;
+            cairo_save(cr);
+            cairo_set_line_width(cr, 1.0);
+            cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+            cairo_rectangle(cr, sx, sy, 16, sh);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_rectangle(cr, sx + 0.5, sy + 0.5, 15, sh - 1);
+            cairo_stroke(cr);
+            mdi_draw_sb_arrow(cr, sx, sy, 0);
+            mdi_draw_sb_arrow(cr, sx, sy + sh - 16, 1);
+            if (lb_thlen > 0) {
+                int ty = y + lb_thy;
+                cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                cairo_rectangle(cr, sx + 1, ty, 14, lb_thlen);
+                cairo_fill(cr);
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_rectangle(cr, sx + 0.5, ty + 0.5, 15, lb_thlen - 1);
+                cairo_stroke(cr);
+                wyn_draw_bevel(cr, sx + 1, ty + 1, 14, lb_thlen - 2, 1, 1);
+            }
+            cairo_restore(cr);
+        }
     } else if (strcasecmp(cls, "mdiclient") == 0) {
         double wr, wg, wb;
         wyn_colorref_to_rgb(GetSysColor(COLOR_APPWORKSPACE), &wr, &wg, &wb);
@@ -2538,8 +2593,9 @@ static void translate_backend_event(const WynBackendEvent *ev) {
 
     if (g_sb_drag_hwnd && (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP)) {
         WynWindow *mc = wyn_get_window(g_sb_drag_hwnd);
+        int is_lb = mc && mc->wndclass && strcasecmp(mc->wndclass->name, "listbox") == 0;
         if (ev->type == WYN_BE_MOUSE_UP || !mc) {
-            if (mc) {
+            if (mc && !is_lb) {
                 int cur = (g_sb_drag_bar == SB_VERT) ? mc->sb_vpos : mc->sb_hpos;
                 UINT smsg = (g_sb_drag_bar == SB_VERT) ? WM_VSCROLL : WM_HSCROLL;
                 SendMessage(mc->hwnd, smsg, SB_THUMBPOSITION, MAKELONG((WORD)(short)cur, 0));
@@ -2554,6 +2610,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         int new_pos = g_sb_drag_start_pos + ((g_sb_drag_travel > 0) ? (delta * range) / g_sb_drag_travel : 0);
         if (new_pos < g_sb_drag_min) new_pos = g_sb_drag_min;
         if (new_pos > g_sb_drag_max) new_pos = g_sb_drag_max;
+        if (is_lb) {
+            if (new_pos != mc->lb_top) {
+                mc->lb_top = new_pos;
+                wyn_present_top_window(top);
+            }
+            return;
+        }
         int cur = (g_sb_drag_bar == SB_VERT) ? mc->sb_vpos : mc->sb_hpos;
         if (new_pos != cur) {
             UINT smsg = (g_sb_drag_bar == SB_VERT) ? WM_VSCROLL : WM_HSCROLL;
@@ -2797,6 +2860,34 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         }
                         const char *tcls = target->wndclass ? target->wndclass->name : "";
                         if (strcasecmp(tcls, "listbox") == 0) {
+                            int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
+                            if (lb_sb_geom(target, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav) &&
+                                tx >= target->w - 16) {
+                                int max_top = target->lb_count - lb_vis;
+                                if (ev->type == WYN_BE_MOUSE_DOWN) {
+                                    if (ty < 17) {
+                                        if (target->lb_top > 0) target->lb_top--;
+                                    } else if (ty >= target->h - 17) {
+                                        if (target->lb_top < max_top) target->lb_top++;
+                                    } else if (lb_thlen > 0 && ty >= lb_thy && ty < lb_thy + lb_thlen) {
+                                        g_sb_drag_hwnd = target->hwnd;
+                                        g_sb_drag_bar = SB_VERT;
+                                        g_sb_drag_start_px = cy;
+                                        g_sb_drag_start_pos = target->lb_top;
+                                        g_sb_drag_travel = lb_trav;
+                                        g_sb_drag_min = 0;
+                                        g_sb_drag_max = max_top;
+                                    } else if (ty < lb_thy) {
+                                        target->lb_top -= lb_vis;
+                                        if (target->lb_top < 0) target->lb_top = 0;
+                                    } else {
+                                        target->lb_top += lb_vis;
+                                        if (target->lb_top > max_top) target->lb_top = max_top;
+                                    }
+                                }
+                                wyn_present_top_window(top);
+                                return;
+                            }
                             int row = (ty - 2) / 16 + target->lb_top;
                             if (row >= 0 && row < target->lb_count) {
                                 target->lb_sel = row;
