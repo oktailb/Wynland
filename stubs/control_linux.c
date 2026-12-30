@@ -304,8 +304,7 @@ LPSTR StrStr(LPCSTR s, LPCSTR sub) { return (s && sub) ? strstr((char *)s, sub) 
 LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, sub) : NULL; }
 
 /* EqualRect, ChildWindowFromPoint, ClipCursor are provided by libwyn31. */
-/* CreateBitmap is provided by libwyn31 (wyn_gdi.c). */
-HBRUSH CreatePatternBrush(HBITMAP hbmp) { (void)hbmp; return GetStockObject(LTGRAY_BRUSH); }
+/* CreateBitmap, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
 HRGN CreateRectRgnIndirect(const RECT *rc) { (void)rc; return 0; }
 int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) { (void)hdc; (void)l; (void)t; (void)r; (void)b; return 1; }
 BOOL FillRgn(HDC hdc, HRGN rgn, HBRUSH br) { (void)hdc; (void)rgn; (void)br; return TRUE; }
@@ -314,7 +313,7 @@ int SelectClipRgn(HDC hdc, HRGN rgn) { (void)hdc; (void)rgn; return 1; }
 BOOL IsMinimized(HWND hWnd) { return IsIconic(hWnd); }
 void SetCaretBlinkTime(UINT ms) { (void)ms; }
 void SetDoubleClickTime(UINT ms) { (void)ms; }
-void SetSysColors(int n, const int *elems, const COLORREF *colors) { (void)n; (void)elems; (void)colors; }
+/* SetSysColors is provided by libwyn31 (wyn_user.c). */
 BOOL SwapMouseButton(BOOL fSwap) { (void)fSwap; return FALSE; }
 LONG EscapeCommFunction(int id, int func) { (void)id; (void)func; return 0; }
 BOOL SetCurrentDirectory(LPCSTR p) { return p ? (chdir(p) == 0) : FALSE; }
@@ -374,7 +373,122 @@ int ReadSetupInfIntoLBs(HWND hLBName, HWND hLBDBase, WORD wAddMsg, LPSTR pszSect
     }
     return count;
 }
-int FillFromControlIni(HWND hWnd, LPCSTR sec, int msg) { (void)hWnd; (void)sec; (void)msg; return 0; }
+static int ini_has_section(LPCSTR file, LPCSTR section) {
+    char path[512];
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    if (xdg && xdg[0]) {
+        snprintf(path, sizeof(path), "%s/wynland/%s", xdg, file);
+    } else if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/.config/wynland/%s", home, file);
+    } else {
+        snprintf(path, sizeof(path), "/tmp/wynland/%s", file);
+    }
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    char line[512];
+    int found = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        if (line[0] == '[') {
+            char *end = strchr(line + 1, ']');
+            if (end) {
+                *end = '\0';
+                if (strcasecmp(line + 1, section) == 0) {
+                    found = 1;
+                    break;
+                }
+            }
+        }
+    }
+    fclose(fp);
+    return found;
+}
+
+static void wyn_seed_default_control_ini(LPCSTR ini_path) {
+    LPCSTR target = (ini_path && ini_path[0]) ? ini_path : "control.ini";
+    if (!ini_has_section("control.ini", "Patterns")) {
+        static const struct { const char *name; const char *bits; } k_patterns[] = {
+            { "Boxes",    "127 65 65 65 65 65 127 0" },
+            { "Bricks",   "187 187 187 0 238 238 238 0" },
+            { "Critters", "0 80 114 32 0 5 39 2" },
+            { "Diamonds", "130 68 40 16 40 68 130 0" },
+            { "Paisley",  "2 7 7 2 32 80 80 32" },
+            { "Scottie",  "64 192 200 120 120 72 0 0" },
+            { "Spinner",  "20 12 200 121 158 19 48 40" },
+            { "Thatches", "248 116 34 71 143 23 34 113" },
+            { "Tulip",    "0 0 84 124 124 56 146 124" },
+            { "Waffle",   "0 0 0 0 128 128 128 240" },
+            { "Weave",    "136 84 34 69 136 21 34 81" },
+        };
+        for (size_t i = 0; i < sizeof(k_patterns) / sizeof(k_patterns[0]); ++i) {
+            WritePrivateProfileString("Patterns", k_patterns[i].name, k_patterns[i].bits, target);
+        }
+    }
+    if (!ini_has_section("control.ini", "color schemes")) {
+        static const struct { const char *name; const char *colors; } k_schemes[] = {
+            { "Windows Default",      "808000,C0C0C0,FFFFFF,0,FFFFFF,0,800000,FFFFFF,FFFFFF,C0C0C0,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,800000,FFFFFF,0,FFFFFF" },
+            { "Arizona",              "808040,FFFFFF,FFFFFF,0,FFFFFF,0,808000,FFFFFF,FFFFFF,408080,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,808000,FFFFFF,0,FFFFFF" },
+            { "Black Leather Jacket", "0,404040,FFFFFF,0,FFFFFF,0,800040,808080,FFFFFF,400080,808080,0,C0C0C0,C0C0C0,808080,0,808080,800040,FFFFFF,0,FFFFFF" },
+            { "Bordeaux",             "400080,FFFFFF,FFFFFF,0,FFFFFF,0,800080,FFFFFF,FFFFFF,800080,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,800080,FFFFFF,0,FFFFFF" },
+            { "Emerald City",         "404000,FFFFFF,FFFFFF,0,FFFFFF,0,8000,FFFFFF,FFFFFF,408000,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,8000,FFFFFF,0,FFFFFF" },
+            { "Hotdog Stand",         "FFFF,FFFF,FF,FFFFFF,FFFFFF,0,0,FF,FFFFFF,FF,FF,0,C0C0C0,C0C0C0,808080,0,808080,0,FFFFFF,0,FFFFFF" },
+            { "Ocean",                "808000,408000,FFFFFF,0,FFFFFF,0,804000,C0C0C0,FFFFFF,808000,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,804000,FFFFFF,0,FFFFFF" },
+            { "Pastel",               "C0FF80,FFFFFF,FFFFFF,0,FFFFFF,0,FF8080,C0FFFF,0,FFFF80,FFFFFF,0,C0C0C0,C0C0C0,808080,0,808080,FF8080,0,0,FFFFFF" },
+            { "The Blues",            "804000,FFFFFF,FFFFFF,0,FFFFFF,0,800000,FF8080,FFFFFF,FF0000,C0C0C0,0,C0C0C0,C0C0C0,808080,0,808080,800000,FFFFFF,0,FFFFFF" },
+        };
+        for (size_t i = 0; i < sizeof(k_schemes) / sizeof(k_schemes[0]); ++i) {
+            WritePrivateProfileString("color schemes", k_schemes[i].name, k_schemes[i].colors, target);
+        }
+        if (!ini_has_section("control.ini", "current")) {
+            WritePrivateProfileString("current", "color schemes", "Windows Default", target);
+        }
+    }
+}
+
+__attribute__((constructor))
+static void control_seed_ini_ctor(void) {
+    wyn_seed_default_control_ini("control.ini");
+}
+
+/* Matches original Win3.1 cpsetup.c FillFromControlIni(), returning -1 if empty. */
+int FillFromControlIni(HWND hLBox, LPCSTR lpszSection, int nAddMsg) {
+    extern PSTR pszCtlIni;
+    if (!hLBox || !lpszSection) return -1;
+    LPCSTR ini = (pszCtlIni && pszCtlIni[0]) ? pszCtlIni : "control.ini";
+    wyn_seed_default_control_ini(ini);
+
+    int nSize = 4096;
+    char *keys = malloc((size_t)nSize);
+    if (!keys) return -2;
+    int got;
+    for (;;) {
+        got = GetPrivateProfileString(lpszSection, NULL, "", keys, nSize, ini);
+        if (got < nSize - 2) break;
+        nSize += 4096;
+        char *bigger = realloc(keys, (size_t)nSize);
+        if (!bigger) { free(keys); return -2; }
+        keys = bigger;
+    }
+
+    int last_ret = -1;
+    char szItem[512];
+    const char *p = keys;
+    while (*p) {
+        size_t klen = strlen(p);
+        if (klen + 2 < sizeof(szItem)) {
+            char val[256] = {0};
+            GetPrivateProfileString(lpszSection, p, "", val, (int)sizeof(val), ini);
+            if (val[0]) {
+                snprintf(szItem, sizeof(szItem), "%s=%s", p, val);
+                last_ret = (int)SendMessage(hLBox, (UINT)nAddMsg, 0, (LPARAM)(uintptr_t)szItem);
+                if (last_ret < 0) break;
+            }
+        }
+        p += klen + 1;
+    }
+    free(keys);
+    return last_ret;
+}
 int FillLBWithPorts(HWND lb) {
     if (!lb) return 0;
     SendMessage(lb, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)"/dev/ttyS0");

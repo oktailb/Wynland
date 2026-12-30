@@ -41,7 +41,7 @@
                        if (y >= 0)
                          {
                            nPats = (short)SendMessage(hWndCombo, CB_GETLBTEXTLEN,
-@@ -428,10 +428,10 @@
+@@ -428,14 +428,15 @@
              case IDD_CHANGEPATTERN:
                SetDlgItemText (hDlg,IDCANCEL,pszClose);
                hWndCombo = GetDlgItem(hDlg, IDD_PATTERNCOMBO);
@@ -53,8 +53,15 @@
 +                                                 (LPARAM)(uintptr_t)(LPSTR)szLHS);
                    SendMessage (hWndCombo,CB_SETCURSEL,nChanged,0L);
                }
-               wvsprintf((LPSTR)szRHS, (LPSTR)"%d %d %d %d %d %d %d %d", 
-@@ -459,7 +459,7 @@
+-              wvsprintf((LPSTR)szRHS, (LPSTR)"%d %d %d %d %d %d %d %d", 
+-                        (LPSTR)patbits);
++              wsprintf((LPSTR)szRHS, (LPSTR)"%d %d %d %d %d %d %d %d",
++                       patbits[0], patbits[1], patbits[2], patbits[3],
++                       patbits[4], patbits[5], patbits[6], patbits[7]);
+  
+               LoadString(hInst, DESKTOP+1, (LPSTR) szPattern, 10);
+               WritePrivateProfileString((LPSTR)szPattern, (LPSTR) szLHS,
+@@ -459,7 +460,7 @@
                hWndCombo = GetDlgItem(hDlg, IDD_PATTERNCOMBO);
                if ((x = (short)SendMessage(hWndCombo, CB_GETCURSEL, 0, 0L)) >= 0)
                  {
@@ -63,7 +70,7 @@
                    LoadString(hInst, DESKTOP+1, (LPSTR) szPattern, 10);
                    if (RemoveMsgBox(hDlg, (LPSTR)szLHS, REMOVEMSG_PATTERN)) {
                        SetDlgItemText (hDlg,IDCANCEL,pszClose);
-@@ -487,7 +487,7 @@
+@@ -487,7 +488,7 @@
  
                nChanged = (int)SendMessage (hWndComboSrc,CB_GETCURSEL,0,0L);
                SendMessage (hWndComboSrc,CB_GETLBTEXT,nChanged,
@@ -72,7 +79,7 @@
  
                /* Now rebuild parent combobox */
  
-@@ -496,13 +496,13 @@
+@@ -496,13 +497,13 @@
                                                 0,0L) - 1;nPats >= 0; 
                     nPats--) {
                   SendMessage(hWndCombo,CB_GETLBTEXT,nPats,
@@ -89,7 +96,7 @@
  
                if (wParam == IDOK) {
  
-@@ -515,7 +515,7 @@
+@@ -515,7 +516,7 @@
                   /* Attempt to find old selection in parent combobox */
  
                   nChanged = (int)SendMessage (hWndComboSrc,CB_FINDSTRING,-1,
@@ -98,7 +105,7 @@
                   if (nChanged > 0)
                      SendMessage(hWndComboSrc, CB_SETCURSEL,nChanged, 0L);
                   else
-@@ -579,7 +579,7 @@
+@@ -579,7 +580,7 @@
  
    /* Get the selected pattern. */
    hwndCombo = GetDlgItem(hDlg, IDD_PATTERNCOMBO);
@@ -107,7 +114,7 @@
    LoadString(hInst, DESKTOP+1, szLHS, sizeof(szLHS));
    GetPrivateProfileString(szLHS, szBuf, szNull, szPat, 80, pszCtlIni);
  
-@@ -604,7 +604,7 @@
+@@ -604,7 +605,7 @@
     * return FALSE if it does not exist
     */
    hwndCombo = GetDlgItem(hDlg, IDD_WALLCOMBO);
@@ -116,7 +123,7 @@
    lstrcpy(ofstruct.szPathName, szNone);
    if (lstrcmp(szBuf, szNone))
      {
-@@ -685,7 +685,7 @@
+@@ -685,7 +686,7 @@
      {
        /* if there's a right-hand side, add it to the list box */
        if (GetPrivateProfileString(szLHS, pstrT, szNull, szBuf,2, pszCtlIni))
@@ -125,7 +132,7 @@
        while (*pstrT)
            pstrT++;
        pstrT++;
-@@ -700,14 +700,14 @@
+@@ -700,14 +701,14 @@
    szLHS[lstrlen(szLHS)] = 's';
    if (hPat = FindRHSIni(pszCtlIni, szLHS, szBuf))
      {
@@ -142,7 +149,7 @@
      }
  
    /* Initialize the Wallpaper Combo. */
-@@ -721,11 +721,11 @@
+@@ -721,11 +722,11 @@
  
    lstrcpy(szBuf, pszSysDir);
    lstrcat(szBuf, szLHS);
@@ -157,7 +164,7 @@
  
  /* Clean out duplicate items.  This code depends on there being at most
     1 duplicate of a given filename, since there were only 2 CB_DIR messages
-@@ -736,17 +736,17 @@
+@@ -736,17 +737,17 @@
    nCount = (short) SendMessage(hwndCombo, CB_GETCOUNT, 0, 0L) - 1;
    for (i = 0; i < nCount; i++)
      {
@@ -179,7 +186,7 @@
  
    LoadString(hInst, DESKTOP+5, szLHS, 15);
    if (GetProfileInt(szDesktop, szLHS, 1))
-@@ -965,7 +965,7 @@
+@@ -965,7 +966,7 @@
          break;
  
        case WM_VSCROLL:
@@ -188,7 +195,7 @@
          if (wParam == SB_ENDSCROLL)
            {
              SendDlgItemMessage(hDlg, LOWORD(lParam), EM_SETSEL,
-@@ -1159,7 +1159,7 @@
+@@ -1159,7 +1160,7 @@
                      wIndex = (WORD) SendMessage (hSavers,CB_GETCURSEL,0,0L);
  #if 0
                      SendMessage (hSavers,CB_GETLBTEXT,wIndex,
@@ -197,7 +204,7 @@
  
                      if (lstrcmp(szTemp, szNone)) {
                         EnableWindow(GetDlgItem(hDlg,OTHER_TEST),TRUE);
-@@ -1328,7 +1328,7 @@
+@@ -1328,7 +1329,7 @@
        pComboItem = (PSTR)LocalLock(hSaverItem);
        if (pComboItem) {
           lstrcpy(pComboItem, pSaverPath);

@@ -116,7 +116,7 @@ ATOM AddAtom(LPCSTR s) { (void)s; return 1; }
 HDC CreateMetaFile(LPCSTR fn) { (void)fn; return 0; }
 HANDLE CloseMetaFile(HDC hdc) { (void)hdc; return 0; }
 HBRUSH CreateHatchBrush(int st, COLORREF cr) { (void)st; return CreateSolidBrush(cr); }
-HBRUSH CreatePatternBrush(HBITMAP hbm) { (void)hbm; return GetStockObject(LTGRAY_BRUSH); }
+/* CreatePatternBrush is provided by libwyn31 (wyn_gdi.c). */
 HRGN CreatePolygonRgn(const POINT *pts, int n, int mode) { (void)pts;(void)n;(void)mode; return 0; }
 BOOL DPtoLP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TRUE; }
 BOOL LPtoDP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TRUE; }

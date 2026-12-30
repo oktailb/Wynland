@@ -1625,6 +1625,7 @@ BOOL    KillTimer(HWND hWnd, UINT nIDEvent);
 
 int     GetSystemMetrics(int nIndex);
 DWORD   GetSysColor(int nIndex);
+BOOL    SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaRgbValues);
 
 HMENU   LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName);
 BOOL    SetMenu(HWND hWnd, HMENU hMenu);
@@ -1691,6 +1692,7 @@ HBITMAP CreateDIBitmap(HDC hdc, const BITMAPINFOHEADER *lpbmih, DWORD fdwInit,
                        const void *lpbInit, const BITMAPINFO *lpbmi, UINT fuUsage);
 HPEN    CreatePen(int fnPenStyle, int nWidth, COLORREF crColor);
 HBRUSH  CreateSolidBrush(COLORREF crColor);
+HBRUSH  CreatePatternBrush(HBITMAP hbmp);
 HFONT   CreateFontIndirect(const LOGFONT *lplf);
 COLORREF GetNearestColor(HDC hdc, COLORREF crColor);
 BOOL    RectVisible(HDC hdc, const RECT *lprc);

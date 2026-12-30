@@ -56,9 +56,10 @@ typedef struct WynPenObj {
 } WynPenObj;
 
 typedef struct WynBrushObj {
-    int      style;
-    COLORREF color;
-    int      is_stock;
+    int              style;
+    COLORREF         color;
+    cairo_pattern_t *pattern;
+    int              is_stock;
 } WynBrushObj;
 
 typedef struct WynFontObj {

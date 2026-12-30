@@ -18,7 +18,7 @@
        SendMessage (hSchemeList, CB_DELETESTRING, id, 0L);
                      
     /* Generate new scheme string for 3.1 format */
-@@ -500,7 +500,7 @@
+@@ -500,11 +500,11 @@
     lstrcat( szSchemeName, szEqual);
     lstrcat( szSchemeName, szNew);
     temp = (short) SendMessage(hSchemeList,(id == CB_ERR) ? CB_ADDSTRING : 
@@ -27,6 +27,11 @@
     SendMessage (hSchemeList,CB_SETCURSEL,temp,0L);
  }
  
+-BOOL CALLBACK SaveScheme(HWND hDlg, unsigned message, WORD wParam, LONG lParam)
++BOOL CALLBACK SaveScheme(HWND hDlg, unsigned message, WORD wParam, LPARAM lParam)
+ {
+   char szRHS[MAX_SCHEMESIZE], szTemp[MAX_SCHEMESIZE];
+   short i;
 @@ -644,7 +644,7 @@
    if ((!(lpDIS->itemAction & (ODA_SELECT | ODA_FOCUS | ODA_DRAWENTIRE))) || (lpDIS->itemID == -1))
        return FALSE;
@@ -36,6 +41,15 @@
    nLen = (*lpStrFunc)((LPSTR)szEntry);
  
    if (lpDIS->itemAction & (ODA_DRAWENTIRE | ODA_SELECT))
+@@ -886,7 +886,7 @@
+ 
+ /* Color Dialog */
+ 
+-BOOL CALLBACK ColorDlg(HWND hDlg, WORD message, WORD wParam, LONG lParam)
++BOOL CALLBACK ColorDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+   BOOL bTemp;
+   int temp;
 @@ -1222,7 +1222,7 @@
            /* Note current Scheme, search through all schemes? */
                  temp = (short) SendMessage(hSchemeList,CB_GETCURSEL, 0, 0L);

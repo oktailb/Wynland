@@ -62,31 +62,33 @@ static int          g_q_tail = 0;
 static WynTimer     g_timers[WYN_MAX_TIMERS];
 
 /* ---- System colors & metrics ---- */
+static DWORD g_sys_colors[21] = {
+    RGB(192, 192, 192), /* 0  COLOR_SCROLLBAR */
+    RGB(0, 128, 128),   /* 1  COLOR_BACKGROUND */
+    RGB(0, 0, 128),     /* 2  COLOR_ACTIVECAPTION */
+    RGB(255, 255, 255), /* 3  COLOR_INACTIVECAPTION */
+    RGB(255, 255, 255), /* 4  COLOR_MENU */
+    RGB(255, 255, 255), /* 5  COLOR_WINDOW */
+    RGB(0, 0, 0),       /* 6  COLOR_WINDOWFRAME */
+    RGB(0, 0, 0),       /* 7  COLOR_MENUTEXT */
+    RGB(0, 0, 0),       /* 8  COLOR_WINDOWTEXT */
+    RGB(255, 255, 255), /* 9  COLOR_CAPTIONTEXT */
+    RGB(192, 192, 192), /* 10 COLOR_ACTIVEBORDER */
+    RGB(192, 192, 192), /* 11 COLOR_INACTIVEBORDER */
+    RGB(255, 255, 255), /* 12 COLOR_APPWORKSPACE */
+    RGB(0, 0, 128),     /* 13 COLOR_HIGHLIGHT */
+    RGB(255, 255, 255), /* 14 COLOR_HIGHLIGHTTEXT */
+    RGB(192, 192, 192), /* 15 COLOR_BTNFACE */
+    RGB(128, 128, 128), /* 16 COLOR_BTNSHADOW */
+    RGB(128, 128, 128), /* 17 COLOR_GRAYTEXT */
+    RGB(0, 0, 0),       /* 18 COLOR_BTNTEXT */
+    RGB(0, 0, 0),       /* 19 COLOR_INACTIVECAPTIONTEXT */
+    RGB(255, 255, 255), /* 20 COLOR_BTNHIGHLIGHT */
+};
+
 DWORD GetSysColor(int nIndex) {
-    switch (nIndex) {
-        case COLOR_SCROLLBAR:           return RGB(192, 192, 192);
-        case COLOR_BACKGROUND:          return RGB(0, 128, 128);
-        case COLOR_ACTIVECAPTION:       return RGB(0, 0, 128);
-        case COLOR_INACTIVECAPTION:     return RGB(255, 255, 255);
-        case COLOR_MENU:                return RGB(255, 255, 255);
-        case COLOR_WINDOW:              return RGB(255, 255, 255);
-        case COLOR_WINDOWFRAME:         return RGB(0, 0, 0);
-        case COLOR_MENUTEXT:            return RGB(0, 0, 0);
-        case COLOR_WINDOWTEXT:          return RGB(0, 0, 0);
-        case COLOR_CAPTIONTEXT:         return RGB(255, 255, 255);
-        case COLOR_ACTIVEBORDER:        return RGB(192, 192, 192);
-        case COLOR_INACTIVEBORDER:      return RGB(192, 192, 192);
-        case COLOR_APPWORKSPACE:        return RGB(255, 255, 255);
-        case COLOR_HIGHLIGHT:           return RGB(0, 0, 128);
-        case COLOR_HIGHLIGHTTEXT:       return RGB(255, 255, 255);
-        case COLOR_BTNFACE:             return RGB(192, 192, 192);
-        case COLOR_BTNSHADOW:           return RGB(128, 128, 128);
-        case COLOR_GRAYTEXT:            return RGB(128, 128, 128);
-        case COLOR_BTNTEXT:             return RGB(0, 0, 0);
-        case COLOR_INACTIVECAPTIONTEXT: return RGB(0, 0, 0);
-        case COLOR_BTNHIGHLIGHT:        return RGB(255, 255, 255);
-        default:                        return RGB(192, 192, 192);
-    }
+    if (nIndex >= 0 && nIndex < 21) return g_sys_colors[nIndex];
+    return RGB(192, 192, 192);
 }
 
 int GetSystemMetrics(int nIndex) {
@@ -1092,6 +1094,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
     int h = win->h;
     if (strcasecmp(cls, "button") == 0) {
         DWORD bs = win->style & 0x0FL;
+        COLORREF btn_fg = win->enabled ? GetSysColor(COLOR_BTNTEXT) : GetSysColor(COLOR_GRAYTEXT);
         cairo_save(cr);
         if (bs == BS_GROUPBOX) {
             cairo_set_source_rgb(cr, 0.5, 0.5, 0.5);
@@ -1100,7 +1103,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
             cairo_rectangle(cr, x + 6, y, (int)strlen(win->text) * 7 + 8, 14);
             cairo_fill(cr);
-            wyn_draw_text_with_mnemonic(cr, win->text, x + 10, y, RGB(0, 0, 0), 0);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + 10, y, btn_fg, 0);
         } else if (bs == BS_CHECKBOX || bs == BS_AUTOCHECKBOX || bs == BS_3STATE || bs == BS_AUTO3STATE) {
             int by = y + (h - 12) / 2;
             cairo_set_source_rgb(cr, 1, 1, 1);
@@ -1117,7 +1120,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 cairo_line_to(cr, x + 3, by + 11);
                 cairo_stroke(cr);
             }
-            wyn_draw_text_with_mnemonic(cr, win->text, x + 17, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + 17, y + (h - 14) / 2, btn_fg, 0);
         } else if (bs == BS_RADIOBUTTON || bs == BS_AUTORADIOBUTTON) {
             int cy = y + h / 2;
             cairo_set_source_rgb(cr, 1, 1, 1);
@@ -1130,7 +1133,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 cairo_arc(cr, x + 7, cy, 2.5, 0, 6.2831853);
                 cairo_fill(cr);
             }
-            wyn_draw_text_with_mnemonic(cr, win->text, x + 17, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + 17, y + (h - 14) / 2, btn_fg, 0);
         } else {
             cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
             cairo_rectangle(cr, x, y, w, h);
@@ -1157,7 +1160,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             clean[cj] = '\0';
             cairo_text_extents_t te;
             cairo_text_extents(cr, clean, &te);
-            wyn_draw_text_with_mnemonic(cr, win->text, x + (w - (int)te.x_advance) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+            wyn_draw_text_with_mnemonic(cr, win->text, x + (w - (int)te.x_advance) / 2, y + (h - 14) / 2, btn_fg, 0);
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "scrollbar") == 0) {
@@ -1249,7 +1252,9 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "combobox") == 0) {
-        int cb_simple = ((win->style & 0x0FL) == 1) && h > 24;
+        int cb_style = (int)(win->style & 0x0FL);
+        int cb_simple = (cb_style == 1) && h > 24;
+        int cb_owner = (win->style & (0x0010L | 0x0020L)) != 0;
         int edit_h = h < 22 ? h : 20;
         cairo_save(cr);
         cairo_set_source_rgb(cr, 1, 1, 1);
@@ -1258,9 +1263,35 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_set_source_rgb(cr, 0, 0, 0);
         cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, edit_h - 1);
         cairo_stroke(cr);
-        const char *cur = (win->lb_sel >= 0 && win->lb_sel < win->lb_count && win->lb_items[win->lb_sel].text)
-                          ? win->lb_items[win->lb_sel].text : win->text;
-        wyn_draw_multiline_text(cr, cur, x + 4, y + 3, w - (cb_simple ? 8 : 24), 14, RGB(0, 0, 0), 11, 0, 0);
+        if (cb_style == 2 && g_focus_hwnd == win->hwnd) {
+            cairo_set_source_rgb(cr, 0, 0, 0.5);
+            cairo_rectangle(cr, x + 1.5, y + 1.5, w - (cb_simple ? 3 : 20), edit_h - 3);
+            cairo_stroke(cr);
+        }
+        if (cb_owner && win->parent && win->lb_sel >= 0 && win->lb_sel < win->lb_count) {
+            HDC hdc_cb = wyn_gdi_create_window_dc(win, 1);
+            if (hdc_cb) {
+                SetBkColor(hdc_cb, RGB(255, 255, 255));
+                SetTextColor(hdc_cb, RGB(0, 0, 0));
+                DRAWITEMSTRUCT dis;
+                memset(&dis, 0, sizeof(dis));
+                dis.CtlType = ODT_COMBOBOX;
+                dis.CtlID = (UINT)win->ctrl_id;
+                dis.itemID = (UINT)win->lb_sel;
+                dis.itemAction = ODA_DRAWENTIRE;
+                dis.itemState = (g_focus_hwnd == win->hwnd ? ODS_FOCUS : 0);
+                dis.hwndItem = win->hwnd;
+                dis.hDC = hdc_cb;
+                SetRect(&dis.rcItem, 2, 2, w - (cb_simple ? 2 : 19), edit_h - 2);
+                dis.itemData = win->lb_items[win->lb_sel].data;
+                SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
+                DeleteDC(hdc_cb);
+            }
+        } else {
+            const char *cur = (cb_style != 2 && win->lb_sel >= 0 && win->lb_sel < win->lb_count && win->lb_items[win->lb_sel].text)
+                              ? win->lb_items[win->lb_sel].text : win->text;
+            wyn_draw_multiline_text(cr, cur, x + 4, y + 3, w - (cb_simple ? 8 : 24), 14, RGB(0, 0, 0), 11, 0, 0);
+        }
         if (!cb_simple) {
             mdi_draw_sb_arrow(cr, x + w - 17, y + 2, 1);
         } else {
@@ -1730,6 +1761,24 @@ static void render_dialog_window(WynWindow *dlg) {
     s_in_render_dlg = 0;
 }
 
+BOOL SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaRgbValues) {
+    if (cElements <= 0 || !lpaElements || !lpaRgbValues) return FALSE;
+    for (int i = 0; i < cElements; ++i) {
+        int idx = lpaElements[i];
+        if (idx >= 0 && idx < 21) g_sys_colors[idx] = lpaRgbValues[i] & 0x00FFFFFFU;
+    }
+    if (g_top_window && g_top_window->visible) {
+        InvalidateRect(g_top_window->hwnd, NULL, TRUE);
+        wyn_present_top_window(g_top_window);
+    }
+    for (int i = 0; i < 8; ++i) {
+        if (g_modeless_dlgs[i] && !g_modeless_dlgs[i]->dlg_done && !s_in_render_dlg) {
+            render_dialog_window(g_modeless_dlgs[i]);
+        }
+    }
+    return TRUE;
+}
+
 static int g_in_present = 0;
 
 static int is_builtin_class_name(const char *cname) {
@@ -2107,6 +2156,8 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             memmove(&win->lb_items[idx], &win->lb_items[idx + 1],
                     (size_t)(win->lb_count - idx - 1) * sizeof(*win->lb_items));
             win->lb_count--;
+            if (win->lb_sel == idx) win->lb_sel = -1;
+            else if (win->lb_sel > idx) win->lb_sel--;
             return win->lb_count;
         }
         if (msg == CB_GETLBTEXT) {
@@ -4156,6 +4207,16 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                         dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
                     }
                 }
+            } else if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "combobox") == 0 &&
+                       (fw->style & 0x0FL) == 2) {
+                size_t len = strlen(fw->text);
+                if (len > 0) {
+                    fw->text[len - 1] = '\0';
+                    fw->lb_sel = -1;
+                    if (dlg->dlg_proc) {
+                        dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, CBN_EDITCHANGE));
+                    }
+                }
             }
         } else if (ev->vk == VK_TAB) {
             WynWindow *cur = wyn_get_window(*focus_slot);
@@ -4190,6 +4251,17 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                 edit_set_text(fw, tmp);
                 if (dlg->dlg_proc) {
                     dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
+                }
+            }
+        } else if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "combobox") == 0 &&
+                   (fw->style & 0x0FL) == 2 && (unsigned char)ev->text[0] >= 32) {
+            size_t len = strlen(fw->text);
+            size_t add = strlen(ev->text);
+            if (len + add + 1 < sizeof(fw->text)) {
+                memcpy(fw->text + len, ev->text, add + 1);
+                fw->lb_sel = -1;
+                if (dlg->dlg_proc) {
+                    dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, CBN_EDITCHANGE));
                 }
             }
         }
@@ -4272,7 +4344,10 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                         dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
                     }
                 } else if (strcasecmp(cname, "combobox") == 0) {
-                    if (c->lb_count > 0) {
+                    if ((c->style & 0x0FL) == 2 && ev->x < cx + c->w - 18) {
+                        *focus_slot = c->hwnd;
+                        g_focus_hwnd = c->hwnd;
+                    } else if (c->lb_count > 0) {
                         c->lb_sel = (c->lb_sel + 1) % c->lb_count;
                         if (c->lb_items[c->lb_sel].text) {
                             snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);

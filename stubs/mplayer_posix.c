@@ -37,7 +37,4 @@ int SetStretchBltMode(HDC hdc, int nStretchMode) {
     return 1;
 }
 
-HBRUSH CreatePatternBrush(HBITMAP hbmp) {
-    (void)hbmp;
-    return GetStockObject(LTGRAY_BRUSH);
-}
+/* CreatePatternBrush is provided by libwyn31 (wyn_gdi.c). */
