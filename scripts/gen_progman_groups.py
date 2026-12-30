@@ -348,29 +348,43 @@ def main() -> int:
             [
                 ("File Manager", str(bin_dir / "winfile"), str(ico_dir / "core/shell/winfile/winfile.ico")),
                 ("Control Panel", str(bin_dir / "control"), str(ico_dir / "core/shell/cpl/cpl.ico")),
+                ("Print Manager", str(bin_dir / "printman"), str(ico_dir / "core/shell/printman/printman.ico")),
                 ("Clipboard", str(bin_dir / "clipbrd"), str(ico_dir / "apps/clipbrd/clipbrd.ico")),
                 ("Task List", str(bin_dir / "taskman"), str(ico_dir / "core/shell/progman/pmitem.ico")),
                 ("System Editor", str(bin_dir / "sysedit"), str(ico_dir / "apps/sysedit/mp300.ico")),
             ],
-            (10, 10, 456, 148),
+            (10, 10, 540, 148),
             SW_SHOWNORMAL,
-            5,
+            6,
         ),
         (
             "Accessories",
             [
-                ("Calculator", str(bin_dir / "calc"), str(ico_dir / "apps/calc/calc.ico")),
-                ("Clock", str(bin_dir / "clock"), str(ico_dir / "apps/clock/clock.ico")),
+                ("Write", str(bin_dir / "write"), str(ico_dir / "apps/write/write.ico")),
+                ("Paintbrush", str(bin_dir / "pbrush"), str(ico_dir / "apps/pbrush/pbrush.ico")),
+                ("Terminal", str(bin_dir / "terminal"), str(ico_dir / "apps/terminal/terminal.ico")),
                 ("Notepad", str(bin_dir / "notepad"), str(ico_dir / "apps/notepad/notepad.ico")),
-                ("Character Map", str(bin_dir / "charmap"), str(ico_dir / "apps/charmap/charmap.ico")),
+                ("Calculator", str(bin_dir / "calc"), str(ico_dir / "apps/calc/calc.ico")),
                 ("Calendar", str(bin_dir / "calendar"), str(ico_dir / "apps/calendar/calendar.ico")),
                 ("Cardfile", str(bin_dir / "cardfile"), str(ico_dir / "apps/cardfile/cardfile.ico")),
+                ("Clock", str(bin_dir / "clock"), str(ico_dir / "apps/clock/clock.ico")),
+                ("Character Map", str(bin_dir / "charmap"), str(ico_dir / "apps/charmap/charmap.ico")),
+            ],
+            (10, 160, 466, 344),
+            SW_SHOWNORMAL,
+            5,
+        ),
+        (
+            "Screen Savers",
+            [
                 ("Starfield", f"{bin_dir / 'ssstars'} /s", str(ico_dir / "core/shell/scrnsave/stars/stars.ico")),
                 ("Flying Win", f"{bin_dir / 'ssflywin'} /s", str(ico_dir / "core/shell/scrnsave/flywin/flywin.ico")),
+                ("Mystify", f"{bin_dir / 'ssmystify'} /s", str(ico_dir / "core/shell/scrnsave/mystify/mystify.ico")),
+                ("Marquee", f"{bin_dir / 'ssmarquee'} /s", str(ico_dir / "core/shell/scrnsave/marquee/marquee.ico")),
             ],
-            (10, 160, 396, 336),
+            (478, 160, 676, 344),
             SW_SHOWNORMAL,
-            4,
+            2,
         ),
         (
             "Games",
@@ -378,7 +392,7 @@ def main() -> int:
                 ("Minesweeper", str(bin_dir / "winmine"), str(ico_dir / "apps/games/winmine/bmp/winmine.ico")),
                 ("Solitaire", str(bin_dir / "sol"), str(ico_dir / "apps/games/sol/sol.ico")),
             ],
-            (468, 10, 666, 148),
+            (552, 10, 748, 148),
             SW_SHOWNORMAL,
             2,
         ),
@@ -422,7 +436,7 @@ def main() -> int:
     order_ids = list(range(len(groups), 1, -1)) + [1]
     ini_lines = [
         "[Settings]",
-        "Window=24 24 880 460 1",
+        "Window=24 24 880 490 1",
         "AutoArrange=0",
         "SaveSettings=0",
         "Order=" + " ".join(str(i) for i in order_ids),
@@ -432,7 +446,7 @@ def main() -> int:
     for key, path in groups:
         ini_lines.append(f"{key}={path}")
     (cfg_dir / "progman.ini").write_text("\n".join(ini_lines) + "\n", encoding="utf-8")
-    print(f"[gen_progman_groups] wrote {len(groups)} groups (3 Win3.1 + {len(groups)-3} Linux categories, {total_linux} Linux apps) to {cfg_dir}")
+    print(f"[gen_progman_groups] wrote {len(groups)} groups ({len(win31_groups)} Win3.1 + {len(groups)-len(win31_groups)} Linux categories, {total_linux} Linux apps) to {cfg_dir}")
     return 0
 
 
