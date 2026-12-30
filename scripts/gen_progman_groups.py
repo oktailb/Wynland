@@ -347,12 +347,13 @@ def main() -> int:
             "Main",
             [
                 ("File Manager", str(bin_dir / "winfile"), str(ico_dir / "core/shell/winfile/winfile.ico")),
+                ("Control Panel", str(bin_dir / "control"), str(ico_dir / "core/shell/cpl/cpl.ico")),
                 ("Clipboard", str(bin_dir / "clipbrd"), str(ico_dir / "apps/clipbrd/clipbrd.ico")),
                 ("Task List", str(bin_dir / "taskman"), str(ico_dir / "core/shell/progman/pmitem.ico")),
             ],
-            (10, 10, 320, 148),
+            (10, 10, 340, 148),
             SW_SHOWNORMAL,
-            3,
+            4,
         ),
         (
             "Accessories",
