@@ -209,7 +209,8 @@ def build_pmcc_group(
         buf.extend(bytes(28))
 
         p_name = len(buf)
-        buf.extend(label.encode("latin-1", errors="replace")[:31] + b"\x00")
+        clean_label = label.replace("\xa0", " ").replace("™", "").replace("®", "").strip()
+        buf.extend(clean_label.encode("latin-1", errors="replace")[:31] + b"\x00")
         p_cmd = len(buf)
         buf.extend(cmd.encode("latin-1", errors="replace")[:200] + b"\x00")
         p_icon = len(buf)

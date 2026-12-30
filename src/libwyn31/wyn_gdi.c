@@ -1099,6 +1099,41 @@ BOOL InvertRect(HDC hDC, const RECT *lprc) {
     return TRUE;
 }
 
+static int wyn_to_utf8(const char *src, int len, char *dst, size_t dst_sz) {
+    if (!src || !dst || dst_sz == 0) return 0;
+    if (len < 0) len = (int)strlen(src);
+    /* Fast check: is src already valid UTF-8? */
+    int valid_utf8 = 1;
+    for (int i = 0; i < len; ) {
+        unsigned char c = (unsigned char)src[i];
+        if (c < 0x80) { i++; continue; }
+        if ((c & 0xE0) == 0xC0 && i + 1 < len && ((unsigned char)src[i + 1] & 0xC0) == 0x80) { i += 2; continue; }
+        if ((c & 0xF0) == 0xE0 && i + 2 < len && ((unsigned char)src[i + 1] & 0xC0) == 0x80 && ((unsigned char)src[i + 2] & 0xC0) == 0x80) { i += 3; continue; }
+        if ((c & 0xF8) == 0xF0 && i + 3 < len && ((unsigned char)src[i + 1] & 0xC0) == 0x80 && ((unsigned char)src[i + 2] & 0xC0) == 0x80 && ((unsigned char)src[i + 3] & 0xC0) == 0x80) { i += 4; continue; }
+        valid_utf8 = 0;
+        break;
+    }
+    if (valid_utf8) {
+        int n = len < (int)dst_sz - 1 ? len : (int)dst_sz - 1;
+        memcpy(dst, src, (size_t)n);
+        dst[n] = '\0';
+        return n;
+    }
+    /* Convert Latin-1 (ISO-8859-1) bytes >= 0x80 to UTF-8 so Cairo renders accented text. */
+    size_t o = 0;
+    for (int i = 0; i < len && o + 3 < dst_sz; ++i) {
+        unsigned char c = (unsigned char)src[i];
+        if (c < 0x80) {
+            dst[o++] = (char)c;
+        } else {
+            dst[o++] = (char)(0xC0 | (c >> 6));
+            dst[o++] = (char)(0x80 | (c & 0x3F));
+        }
+    }
+    dst[o] = '\0';
+    return (int)o;
+}
+
 BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc || !lpString || cbString <= 0) return FALSE;
@@ -1136,9 +1171,7 @@ BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
     }
 
     char buf[1024];
-    int len = cbString < (int)sizeof(buf) - 1 ? cbString : (int)sizeof(buf) - 1;
-    memcpy(buf, lpString, (size_t)len);
-    buf[len] = '\0';
+    wyn_to_utf8(lpString, cbString, buf, sizeof(buf));
 
     cairo_font_extents_t fe;
     cairo_text_extents_t te;
@@ -1187,11 +1220,8 @@ BOOL ExtTextOut(HDC hdc, int X, int Y, UINT fuOptions, const RECT *lprc,
 int DrawText(HDC hDC, LPCSTR lpString, int nCount, LPRECT lpRect, UINT uFormat) {
     WynDCObj *dc = wyn_handle_get(hDC, WYN_OBJ_DC);
     if (!dc || !lpString || !lpRect) return 0;
-    int len = (nCount < 0) ? (int)strlen(lpString) : nCount;
     char buf[1024];
-    if (len >= (int)sizeof(buf)) len = (int)sizeof(buf) - 1;
-    memcpy(buf, lpString, (size_t)len);
-    buf[len] = '\0';
+    wyn_to_utf8(lpString, nCount, buf, sizeof(buf));
 
     cairo_font_extents_t fe;
     cairo_font_extents(dc->cr, &fe);
@@ -1333,9 +1363,7 @@ DWORD GetTextExtent(HDC hdc, LPCSTR lpString, int cbString) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc || !lpString) return 0;
     char buf[1024];
-    int len = cbString < (int)sizeof(buf) - 1 ? cbString : (int)sizeof(buf) - 1;
-    memcpy(buf, lpString, (size_t)len);
-    buf[len] = '\0';
+    wyn_to_utf8(lpString, cbString, buf, sizeof(buf));
     cairo_font_extents_t fe;
     cairo_text_extents_t te;
     cairo_font_extents(dc->cr, &fe);
