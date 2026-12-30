@@ -2523,26 +2523,47 @@ BOOL GetClientRect(HWND hWnd, LPRECT lpRect) {
     return TRUE;
 }
 
+static void win_screen_origin(WynWindow *w, int *ox, int *oy) {
+    int x = 0, y = 0;
+    for (WynWindow *cur = w; cur; cur = cur->parent ? wyn_get_window(cur->parent) : NULL) {
+        x += cur->x;
+        y += cur->y;
+        if (cur != w) {
+            x += cur->client_x;
+            y += cur->client_y;
+        }
+        if (cur->is_top_level) break;
+    }
+    *ox = x;
+    *oy = y;
+}
+
 BOOL GetWindowRect(HWND hWnd, LPRECT lpRect) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w || !lpRect) return FALSE;
-    SetRect(lpRect, w->x, w->y, w->x + w->w, w->y + w->h);
+    int ox = 0, oy = 0;
+    win_screen_origin(w, &ox, &oy);
+    SetRect(lpRect, ox, oy, ox + w->w, oy + w->h);
     return TRUE;
 }
 
 BOOL ClientToScreen(HWND hWnd, LPPOINT lpPoint) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w || !lpPoint) return FALSE;
-    lpPoint->x += w->x + w->client_x;
-    lpPoint->y += w->y + w->client_y;
+    int ox = 0, oy = 0;
+    win_screen_origin(w, &ox, &oy);
+    lpPoint->x += ox + w->client_x;
+    lpPoint->y += oy + w->client_y;
     return TRUE;
 }
 
 BOOL ScreenToClient(HWND hWnd, LPPOINT lpPoint) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w || !lpPoint) return FALSE;
-    lpPoint->x -= w->x + w->client_x;
-    lpPoint->y -= w->y + w->client_y;
+    int ox = 0, oy = 0;
+    win_screen_origin(w, &ox, &oy);
+    lpPoint->x -= ox + w->client_x;
+    lpPoint->y -= oy + w->client_y;
     return TRUE;
 }
 
@@ -3257,6 +3278,58 @@ LRESULT DefDlgProc(HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam) {
     return 0;
 }
 
+HDC GetWindowDC(HWND hWnd) {
+    return GetDC(hWnd);
+}
+
+BOOL GetUpdateRect(HWND hWnd, LPRECT lpRect, BOOL bErase) {
+    (void)bErase;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !w->needs_paint) return FALSE;
+    if (lpRect) SetRect(lpRect, 0, 0, w->client_w, w->client_h);
+    return TRUE;
+}
+
+int GetDlgCtrlID(HWND hWnd) {
+    WynWindow *w = wyn_get_window(hWnd);
+    return w ? w->ctrl_id : 0;
+}
+
+HWND GetNextDlgTabItem(HWND hDlg, HWND hCtl, BOOL bPrevious) {
+    WynWindow *d = wyn_get_window(hDlg);
+    if (!d || !d->first_child) return 0;
+    WynWindow *cur = wyn_get_window(hCtl);
+    if (!bPrevious) {
+        for (WynWindow *c = cur ? cur->next_sibling : d->first_child; c; c = c->next_sibling) {
+            if (c->style & WS_TABSTOP) return c->hwnd;
+        }
+        for (WynWindow *c = d->first_child; c && c != cur; c = c->next_sibling) {
+            if (c->style & WS_TABSTOP) return c->hwnd;
+        }
+    } else {
+        for (WynWindow *c = cur ? cur->prev_sibling : NULL; c; c = c->prev_sibling) {
+            if (c->style & WS_TABSTOP) return c->hwnd;
+        }
+    }
+    return hCtl;
+}
+
+HWND WindowFromPoint(POINT pt) {
+    (void)pt;
+    return g_top_window ? g_top_window->hwnd : 0;
+}
+
+SHORT VkKeyScan(CHAR ch) {
+    unsigned char c = (unsigned char)ch;
+    if (c >= 'a' && c <= 'z') return (SHORT)(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z') return (SHORT)(0x0100 | c);
+    if (c >= '0' && c <= '9') return (SHORT)c;
+    if (c == ' ') return VK_SPACE;
+    if (c == '\r' || c == '\n') return VK_RETURN;
+    if (c == '\t') return VK_TAB;
+    return -1;
+}
+
 /* ---- Accelerators ---- */
 HACCEL LoadAccelerators(HINSTANCE hInstance, LPCSTR lpTableName) {
     (void)hInstance;
@@ -3617,6 +3690,7 @@ HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPR
                                hWndParent, 0, hInstance, NULL);
     WynWindow *w = wyn_get_window(hdlg);
     if (!w) return 0;
+    w->is_dialog = 1;
     w->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
 
     for (size_t i = 0; i < dr->item_count; ++i) {

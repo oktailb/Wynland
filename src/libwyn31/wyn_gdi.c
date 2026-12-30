@@ -1667,9 +1667,14 @@ void wyn_draw_text_with_mnemonic(cairo_t *cr, const char *text, int x, int y, CO
     clean[j] = '\0';
 
     cairo_save(cr);
-    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
-                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(cr, 12.0);
+    TtfCacheEntry *ttf = load_ttf_entry(resolve_ttf_filename("Arial", bold, 0, NULL), 0);
+    if (ttf && ttf->cairo_face) {
+        cairo_set_font_face(cr, ttf->cairo_face);
+    } else {
+        cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
+                               bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    }
+    cairo_set_font_size(cr, 11.0);
     cairo_font_extents_t fe;
     cairo_font_extents(cr, &fe);
     double r, g, b;
@@ -1934,6 +1939,68 @@ BOOL LineDDA(int nXStart, int nYStart, int nXEnd, int nYEnd, FARPROC lpLineFunc,
         if (e2 <= dx) { err += dx; y += sy; }
     }
     return TRUE;
+}
+
+BOOL GetCharWidth(HDC hdc, UINT iFirstChar, UINT iLastChar, LPINT lpBuffer) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpBuffer || iLastChar < iFirstChar) return FALSE;
+    TtfCacheEntry *sym = dc_symbol_entry(dc);
+    for (UINT c = iFirstChar; c <= iLastChar; ++c) {
+        if (sym && sym->ft_face) {
+            cairo_glyph_t g;
+            g.index = FT_Get_Char_Index(sym->ft_face, 0xF000U + (c & 0xFFU));
+            g.x = 0; g.y = 0;
+            cairo_text_extents_t te;
+            cairo_glyph_extents(dc->cr, &g, 1, &te);
+            lpBuffer[c - iFirstChar] = (int)(te.x_advance + 0.5);
+        } else {
+            char buf[8];
+            unsigned char ch = (unsigned char)c;
+            wyn_to_utf8((const char *)&ch, 1, buf, sizeof(buf));
+            cairo_text_extents_t te;
+            cairo_text_extents(dc->cr, buf, &te);
+            lpBuffer[c - iFirstChar] = (int)(te.x_advance + 0.5);
+        }
+    }
+    return TRUE;
+}
+
+int EnumFontFamilies(HDC hdc, LPCSTR lpszFamily, FARPROC lpEnumFontFamProc, LPARAM lParam) {
+    (void)hdc;
+    if (!lpEnumFontFamProc) return 0;
+    int (*cb)(const LOGFONT *, const TEXTMETRIC *, int, LPARAM) =
+        (int (*)(const LOGFONT *, const TEXTMETRIC *, int, LPARAM))(void *)lpEnumFontFamProc;
+    static const struct { const char *name; BYTE charset; BYTE pitch; int tt; } families[] = {
+        { "Arial",           ANSI_CHARSET,   VARIABLE_PITCH | FF_SWISS,  1 },
+        { "Courier New",     ANSI_CHARSET,   FIXED_PITCH    | FF_MODERN, 1 },
+        { "MS Sans Serif",   ANSI_CHARSET,   VARIABLE_PITCH | FF_SWISS,  0 },
+        { "Symbol",          SYMBOL_CHARSET, VARIABLE_PITCH | FF_DONTCARE, 1 },
+        { "Times New Roman", ANSI_CHARSET,   VARIABLE_PITCH | FF_ROMAN,  1 },
+        { "Wingdings",       SYMBOL_CHARSET, VARIABLE_PITCH | FF_DONTCARE, 1 },
+    };
+    int ret = 1;
+    for (size_t i = 0; i < sizeof(families) / sizeof(families[0]); ++i) {
+        if (lpszFamily && lpszFamily[0] && strcasecmp(lpszFamily, families[i].name) != 0) continue;
+        LOGFONT lf;
+        TEXTMETRIC tm;
+        memset(&lf, 0, sizeof(lf));
+        memset(&tm, 0, sizeof(tm));
+        lf.lfHeight = -12;
+        lf.lfWeight = FW_NORMAL;
+        lf.lfCharSet = families[i].charset;
+        lf.lfPitchAndFamily = families[i].pitch;
+        snprintf(lf.lfFaceName, sizeof(lf.lfFaceName), "%s", families[i].name);
+        tm.tmHeight = 14;
+        tm.tmAscent = 11;
+        tm.tmDescent = 3;
+        tm.tmAveCharWidth = 7;
+        tm.tmMaxCharWidth = 14;
+        tm.tmCharSet = families[i].charset;
+        tm.tmPitchAndFamily = families[i].pitch;
+        ret = cb(&lf, &tm, families[i].tt ? TRUETYPE_FONTTYPE : 0, lParam);
+        if (!ret) break;
+    }
+    return ret;
 }
 
 int GetTextFace(HDC hdc, int nCount, LPSTR lpFaceName) {

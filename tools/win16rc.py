@@ -436,6 +436,36 @@ def eval_int_expr(tokens: list[tuple[str, str]]) -> int:
     return int(eval(expr, {"__builtins__": {}}, {})) & 0xFFFFFFFF
 
 
+def apply_style_expr(base: int, tokens: list[tuple[str, str]]) -> int:
+    """Apply Win16 RC style expression onto base style: `NOT flag` clears bits instead of OR-ing ~flag."""
+    if not tokens:
+        return base & 0xFFFFFFFF
+    # Split on top-level '|'
+    terms: list[list[tuple[str, str]]] = []
+    cur: list[tuple[str, str]] = []
+    depth = 0
+    for tok in tokens:
+        if tok == ("punct", "("):
+            depth += 1
+        elif tok == ("punct", ")"):
+            depth -= 1
+        if tok == ("punct", "|") and depth == 0:
+            if cur:
+                terms.append(cur)
+                cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        terms.append(cur)
+    val = base & 0xFFFFFFFF
+    for t in terms:
+        if t and t[0][0] == "ident" and t[0][1].upper() == "NOT":
+            val &= ~(eval_int_expr(t[1:]) & 0xFFFFFFFF)
+        else:
+            val |= eval_int_expr(t) & 0xFFFFFFFF
+    return val & 0xFFFFFFFF
+
+
 def eval_signed_int(tokens: list[tuple[str, str]]) -> int:
     v = eval_int_expr(tokens)
     return v - 0x100000000 if v >= 0x80000000 else v
@@ -658,7 +688,7 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
                 cls_name = cls_tok[1].lower()
             else:
                 cls_name = "static"
-            style = eval_int_expr(parts[3]) | WS_CHILD | WS_VISIBLE
+            style = apply_style_expr(WS_CHILD | WS_VISIBLE, parts[3])
             x = eval_signed_int(parts[4])
             y = eval_signed_int(parts[5])
             cx = eval_signed_int(parts[6])
@@ -669,7 +699,7 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             text = unquote_rc_string(parts[0][0][1])
             cid = eval_signed_int(parts[1])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(2, 6)]
-            style = base_style | (eval_int_expr(parts[6]) if len(parts) > 6 else 0)
+            style = apply_style_expr(base_style, parts[6] if len(parts) > 6 else [])
             items.append(DialogItem("static", text, cid, style, x, y, cx, cy))
         elif kw in ("PUSHBUTTON", "DEFPUSHBUTTON", "CHECKBOX", "AUTOCHECKBOX", "RADIOBUTTON", "AUTORADIOBUTTON", "GROUPBOX"):
             bmap = {
@@ -684,21 +714,21 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             text = unquote_rc_string(parts[0][0][1])
             cid = eval_signed_int(parts[1])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(2, 6)]
-            style = WS_CHILD | WS_VISIBLE | bmap[kw] | (eval_int_expr(parts[6]) if len(parts) > 6 else 0)
+            style = apply_style_expr(WS_CHILD | WS_VISIBLE | bmap[kw], parts[6] if len(parts) > 6 else [])
             items.append(DialogItem("button", text, cid, style, x, y, cx, cy))
         elif kw == "EDITTEXT":
             if parts and not parts[0]:
                 parts = parts[1:]
             cid = eval_signed_int(parts[0])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(1, 5)]
-            style = WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | (eval_int_expr(parts[5]) if len(parts) > 5 else 0)
+            style = apply_style_expr(WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP, parts[5] if len(parts) > 5 else [])
             items.append(DialogItem("edit", "", cid, style, x, y, cx, cy))
         elif kw in ("LISTBOX", "COMBOBOX", "SCROLLBAR"):
             if parts and not parts[0]:
                 parts = parts[1:]
             cid = eval_signed_int(parts[0])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(1, 5)]
-            style = WS_CHILD | WS_VISIBLE | (eval_int_expr(parts[5]) if len(parts) > 5 else 0)
+            style = apply_style_expr(WS_CHILD | WS_VISIBLE, parts[5] if len(parts) > 5 else [])
             items.append(DialogItem(kw.lower(), "", cid, style, x, y, cx, cy))
         elif kw == "ICON":
             text = unquote_rc_string(parts[0][0][1]) if parts[0][0][0] == "string" else str(eval_int_expr(parts[0]))
@@ -733,8 +763,28 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
         first_up = toks[0][1].upper() if toks[0][0] == "ident" else ""
 
         if first_up == "STRINGTABLE":
-            block, i = read_block(lines, i)
-            strings.extend(parse_stringtable_block(block))
+            if toks[-1][1].upper() in ("{", "BEGIN"):
+                # Read body starting right after the opening brace/BEGIN on this line.
+                body: list[str] = []
+                depth = 1
+                while i < len(lines):
+                    up = lines[i].strip().upper()
+                    if up in ("BEGIN", "{"):
+                        depth += 1
+                        body.append(lines[i])
+                    elif up in ("END", "}"):
+                        depth -= 1
+                        if depth == 0:
+                            i += 1
+                            break
+                        body.append(lines[i])
+                    else:
+                        body.append(lines[i])
+                    i += 1
+                strings.extend(parse_stringtable_block(body))
+            else:
+                block, i = read_block(lines, i)
+                strings.extend(parse_stringtable_block(block))
             continue
 
         if len(toks) < 2 or toks[1][0] != "ident":

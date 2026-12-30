@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -575,6 +575,47 @@ $(SOL_BIN): $(SOL_OBJS) $(SOL_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 sol: $(SOL_BIN)
+
+# --- Win3.1 Character Map (original source from build/extracted/) ---
+CMAP_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/charmap
+CMAP_WORK_DIR := $(WORK_DIR)/charmap
+CMAP_RES_C    := $(GEN_DIR)/charmap_res.c
+CMAP_RES_O    := $(OBJ_DIR)/charmap_res.o
+CMAP_OBJ      := $(OBJ_DIR)/charmap.o
+CMAP_BIN      := $(BIN_DIR)/charmap
+
+$(CMAP_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/charmap/*.patch)
+	@rm -rf $(CMAP_WORK_DIR)
+	@mkdir -p $(CMAP_WORK_DIR)
+	@cp -r $(CMAP_SRC_DIR)/* $(CMAP_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(CMAP_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/charmap/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CMAP_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(CMAP_RES_C): $(CMAP_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CMAP_WORK_DIR)/messages/usa/charmap.rc \
+		-I include -I $(CMAP_WORK_DIR) -I $(EXTRACTED_DIR)/win31/core/inc \
+		-A $(CMAP_WORK_DIR) -o $@
+
+$(CMAP_RES_O): $(CMAP_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(CMAP_OBJ): $(CMAP_WORK_DIR)/charmap.c $(CMAP_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CMAP_WORK_DIR) -I$(EXTRACTED_DIR)/win31/core/inc -c $(CMAP_WORK_DIR)/charmap.c -o $@
+
+$(CMAP_BIN): $(CMAP_OBJ) $(CMAP_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+charmap: $(CMAP_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

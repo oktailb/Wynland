@@ -636,6 +636,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_DRAGMOVE        0x022F
 #define WM_FILESYSCHANGE   0x0034
 #define WM_MOUSEACTIVATE   0x0021
+#define WM_PARENTNOTIFY    0x0210
 #define WM_QUERYDRAGICON   0x0037
 #define WM_NCHITTEST       0x0084
 #define WM_NCLBUTTONDOWN   0x00A1
@@ -744,6 +745,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CB_GETITEMDATA     0x0410
 #define CB_SETITEMDATA     0x0411
 #define CB_ERR             (-1)
+#define CB_ERRSPACE        (-2)
 #define CB_GETCOUNT        0x0406
 #define CB_GETLBTEXT       0x0408
 #define CB_GETLBTEXTLEN    0x0409
@@ -803,6 +805,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define SPIF_SENDWININICHANGE 0x0002
 #define DLGC_WANTARROWS    0x0001
 #define DLGC_WANTCHARS     0x0080
+#define TRUETYPE_FONTTYPE  0x0004
 #define ODT_MENU           1
 #define ODT_LISTBOX        2
 #define ODT_COMBOBOX       3
@@ -1040,6 +1043,7 @@ typedef struct tagDROPFILESTRUCT {
 #define SWP_HIDEWINDOW     0x0080
 #define SWP_NOCOPYBITS     0x0100
 #define SWP_NOOWNERZORDER  0x0200
+#define HWND_DESKTOP       ((HWND)0)
 #define HWND_TOP           ((HWND)0)
 #define HWND_BOTTOM        ((HWND)1)
 #define HWND_TOPMOST       ((HWND)0xFFFF)
