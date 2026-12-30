@@ -9,12 +9,24 @@
  
  void PASCAL srand(DWORD);
  WORD PASCAL rand(void);
-@@ -198,7 +198,7 @@
+@@ -73,7 +73,7 @@
+ HWND                hWnd;
+ unsigned            message;
+ WORD                wParam;
+-LONG                lParam;
++LPARAM                lParam;
+ {
+ RECT                rRect;
+ WORD                wLoop;
+@@ -198,9 +198,9 @@
  
  BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
  HWND        hDlg;                       
 -unsigned    message;                    
 +UINT        message;                    
  WORD        wParam;                     
- LONG        lParam;                     
+-LONG        lParam;                     
++LPARAM        lParam;                     
  {
+ BOOL        fError;                     // Error flag
+ static BOOL fHelpActive=FALSE;          // Is WinHelp active???

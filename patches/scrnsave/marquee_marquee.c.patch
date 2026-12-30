@@ -9,12 +9,69 @@
  
  WORD PWM_NEWSPEED;
  WORD PWM_NEWPOSITION;
-@@ -292,7 +292,7 @@
+@@ -92,7 +92,7 @@
+ 
+ void       PASCAL srand(DWORD);
+ WORD       PASCAL rand(void);
+-LONG  FAR  PASCAL ShowTextProc(HWND, unsigned, WORD, LONG);
++LONG  FAR  PASCAL ShowTextProc(HWND, unsigned, WORD, LPARAM);
+ int   FAR  PASCAL GetHeightFromPointSize(int);
+ void  NEAR PASCAL FillR(HDC, LPRECT, DWORD);
+ void  NEAR PASCAL FrameR(HDC, LPRECT, DWORD, int);
+@@ -100,7 +100,7 @@
+ void       PASCAL GetAttributes(void);
+ DWORD NEAR PASCAL GetProfileRgb(LPSTR, LPSTR, DWORD);
+ WORD              AtoI(LPSTR);
+-BOOL  FAR  PASCAL ChooseFontHookProc(HWND, WORD, WORD, LONG);
++BOOL  FAR  PASCAL ChooseFontHookProc(HWND, WORD, WORD, LPARAM);
+ 
+ //***************************************************************************
+ 
+@@ -133,7 +133,7 @@
+ HWND                hWnd;
+ unsigned            message;
+ WORD                wParam;
+-LONG                lParam;
++LPARAM                lParam;
+ {
+ RECT                rRect;
+ static WORD         wSize;
+@@ -292,9 +292,9 @@
  
  BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
  HWND                hDlg;
 -unsigned            message;
 +UINT                message;
  WORD                wParam;
- LONG                lParam;
+-LONG                lParam;
++LPARAM                lParam;
  {
+ WORD                wTemp,wPal;
+ static WORD         wSize;              // current font size selected.
+@@ -322,7 +322,7 @@
+             GetObject(hPal,sizeof(int),(LPSTR)&wPal);
+             for(wTemp=0;wTemp<wPal;wTemp++)
+                 SendDlgItemMessage(hDlg,ID_BGROUNDCOLOR,CB_ADDSTRING,0,
+-                    (LONG)(LPSTR)"a");
++                    (LPARAM)(uintptr_t)"a");
+ 
+             dwBColor = GetProfileRgb(szAppName,szBColorName,DEFAULT_SCREEN_COLOR);
+             wTemp = GetNearestPaletteIndex(hPal,dwBColor);
+@@ -592,7 +592,7 @@
+ BOOL FAR PASCAL ChooseFontHookProc(hDlg, msg, wParam, lParam)
+ HWND hDlg;
+ WORD msg, wParam;
+-LONG lParam;
++LPARAM lParam;
+ {
+     switch(msg)
+     {
+@@ -705,7 +705,7 @@
+ HWND            hWnd;
+ unsigned        message;
+ WORD            wParam;
+-LONG            lParam;
++LPARAM            lParam;
+ {
+ PAINTSTRUCT     ps;
+ RECT            rc;

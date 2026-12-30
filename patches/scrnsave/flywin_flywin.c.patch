@@ -9,12 +9,24 @@
  
  
  
-@@ -411,7 +411,7 @@
+@@ -300,7 +300,7 @@
+ //  function must be declared as an EXPORT in the EXPORTS section of the
+ //  DEFinition file...
+ 
+-LONG FAR PASCAL ScreenSaverProc( HWND hWnd, unsigned message, WORD wParam, LONG lParam )
++LONG FAR PASCAL ScreenSaverProc( HWND hWnd, unsigned message, WORD wParam, LPARAM lParam )
+  {
+   RECT         rRect;
+   WORD         wLoop;
+@@ -411,9 +411,9 @@
  
  BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
  HWND        hDlg;                       
 -unsigned    message;                    
 +UINT        message;                    
  WORD        wParam;                     
- LONG        lParam;                     
+-LONG        lParam;                     
++LPARAM        lParam;                     
  {
+ BOOL        fError;                     // Error flag
+ static BOOL fHelpActive=FALSE;          // Is WinHelp active???

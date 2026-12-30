@@ -1,6 +1,6 @@
 --- common/scrnsave.h
 +++ common/scrnsave.h
-@@ -23,8 +23,12 @@
+@@ -23,10 +23,13 @@
  
  #ifndef _INC_WINDOWS    /* If not included with 3.1 headers... */
  #define LPCSTR      LPSTR
@@ -13,5 +13,7 @@
 +#define CALLBACK
 +#endif
  #define UINT        WORD
- #define LPARAM      LONG
+-#define LPARAM      LONG
  #define WPARAM      WORD
+ #define LRESULT     LONG
+ #define HMODULE     HANDLE

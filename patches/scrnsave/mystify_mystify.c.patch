@@ -1,29 +1,64 @@
 --- mystify/mystify.c
 +++ mystify/mystify.c
-@@ -25,7 +25,7 @@
+@@ -25,9 +25,9 @@
  char szHelpFile[MAXFILELEN];
  char szNoHelpMemory[BUFFLEN];
  UINT MyHelpMessage;
 -FARPROC fpMessageFilter;
 +HOOKPROC fpMessageFilter;
  
- LONG NEAR PASCAL AppOwnerDraw(HWND, unsigned, WORD, LONG);
+-LONG NEAR PASCAL AppOwnerDraw(HWND, unsigned, WORD, LONG);
++LONG NEAR PASCAL AppOwnerDraw(HWND, unsigned, WORD, LPARAM);
  void NEAR PASCAL PatB(HDC, int, int, int, int, DWORD);
-@@ -375,7 +375,7 @@
+ void NEAR PASCAL FillR(HDC, LPRECT, DWORD);
+ void NEAR PASCAL FrameR(HDC, LPRECT, DWORD, int);
+@@ -100,7 +100,7 @@
+ HWND     hWnd;
+ unsigned message;
+ WORD     wParam;
+-LONG     lParam;
++LPARAM     lParam;
+ {
+ static POINT ptChange[MAXLINES*NUMBER_POLYGONS][4];
+ static WORD  wTimer;
+@@ -375,9 +375,9 @@
  
  BOOL FAR PASCAL ScreenSaverConfigureDialog(hDlg, message, wParam, lParam)
  HWND                hDlg;
 -unsigned            message;
 +UINT                message;
  WORD                wParam;
- LONG                lParam;
+-LONG                lParam;
++LPARAM                lParam;
  {
+ int                 nPal;
+ DWORD               dwTemp;
+@@ -412,7 +412,7 @@
+ 
+                 wsprintf(szBuffer,"Polygon %d",wLoop+1);
+                 wTemp = (WORD)SendDlgItemMessage(hDlg,ID_SHAPE,CB_ADDSTRING,0,
+-                    (LONG)(LPSTR)szBuffer);
++                    (LPARAM)(uintptr_t)szBuffer);
+                 SendDlgItemMessage(hDlg,ID_SHAPE,CB_SETITEMDATA,wTemp,wLoop);
+             }
+ 
+@@ -420,8 +420,8 @@
+             GetObject(hPal,sizeof(int),(LPSTR)&nPal);
+             for(wTemp=0;wTemp<(WORD)nPal;wTemp++)
+             {
+-                SendDlgItemMessage(hDlg,ID_COLOR1,CB_ADDSTRING,0,(LONG)(LPSTR)"a");
+-                SendDlgItemMessage(hDlg,ID_COLOR2,CB_ADDSTRING,0,(LONG)(LPSTR)"a");
++                SendDlgItemMessage(hDlg,ID_COLOR1,CB_ADDSTRING,0,(LPARAM)(uintptr_t)"a");
++                SendDlgItemMessage(hDlg,ID_COLOR2,CB_ADDSTRING,0,(LPARAM)(uintptr_t)"a");
+             }
+ 
+             // Start at the first polygon and let'r rip...
 @@ -750,7 +750,7 @@
      return (RAND(30)+20);
  }
  
 -LONG NEAR PASCAL AppOwnerDraw(HWND hwnd, WORD msg, WORD wParam, LONG lParam)
-+LONG NEAR PASCAL AppOwnerDraw(HWND hwnd, unsigned msg, WORD wParam, LONG lParam)
++LONG NEAR PASCAL AppOwnerDraw(HWND hwnd, unsigned msg, WORD wParam, LPARAM lParam)
  {
      RECT        rc;
      DWORD       rgbBg;
