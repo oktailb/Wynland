@@ -125,7 +125,6 @@ BOOL EqualRect(const RECT *a, const RECT *b) {
     return a && b && a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) { (void)hdc;(void)l;(void)t;(void)r;(void)b; return 1; }
-BOOL ExtFloodFill(HDC hdc, int x, int y, COLORREF cr, UINT type) { (void)hdc;(void)x;(void)y;(void)cr;(void)type; return TRUE; }
 void FastWindowFrame(HDC hdc, const RECT *rc, int x, int y, DWORD rop) { (void)hdc;(void)rc;(void)x;(void)y;(void)rop; }
 DWORD GetBrushOrg(HDC hdc) { (void)hdc; return 0; }
 BOOL GetCharABCWidths(HDC hdc, UINT first, UINT last, LPABC abc) {

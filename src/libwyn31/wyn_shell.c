@@ -333,7 +333,8 @@ BOOL IsCharAlphaNumeric(char ch) { return isalnum((unsigned char)ch) ? TRUE : FA
 LPSTR StrChr(LPSTR lpStart, WORD wMatch) { return lpStart ? strchr(lpStart, (int)wMatch) : NULL; }
 void *MAKELP(WORD sel, WORD off) { (void)sel; return (void *)(uintptr_t)off; }
 HGLOBAL GlobalDiscard(HGLOBAL hMem) { (void)hMem; return 0; }
-HWND GetActiveWindow(void) { return GetFocus(); }
+extern HWND wyn_get_active_window(void);
+HWND GetActiveWindow(void) { return wyn_get_active_window(); }
 WORD GetClassWord(HWND hWnd, int nIndex) { (void)hWnd; (void)nIndex; return 0; }
 WORD SetClassWord(HWND hWnd, int nIndex, WORD wNewWord) { (void)hWnd; (void)nIndex; (void)wNewWord; return 0; }
 BOOL GetWindowPlacement(HWND hWnd, LPWINDOWPLACEMENT lpwndpl) {

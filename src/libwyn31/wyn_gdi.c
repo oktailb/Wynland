@@ -1962,7 +1962,76 @@ BOOL UnrealizeObject(HGDIOBJ hgdiobj) {
 }
 
 BOOL PtVisible(HDC hdc, int X, int Y) {
-    (void)hdc; (void)X; (void)Y;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    return (X >= 0 && Y >= 0 && X < dc->width && Y < dc->height) ? TRUE : FALSE;
+}
+
+BOOL ExtFloodFill(HDC hdc, int nXStart, int nYStart, COLORREF crColor, UINT fuFillType) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !dc->surface) return FALSE;
+    WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
+    if (!b || b->style != BS_SOLID) return FALSE;
+
+    cairo_surface_flush(dc->surface);
+    int sw = cairo_image_surface_get_width(dc->surface);
+    int sh = cairo_image_surface_get_height(dc->surface);
+    int stride_px = cairo_image_surface_get_stride(dc->surface) / 4;
+    uint32_t *data = (uint32_t *)cairo_image_surface_get_data(dc->surface);
+
+    int x0 = dc->origin_x > 0 ? dc->origin_x : 0;
+    int y0 = dc->origin_y > 0 ? dc->origin_y : 0;
+    int x1 = dc->origin_x + dc->width;
+    int y1 = dc->origin_y + dc->height;
+    if (x1 > sw) x1 = sw;
+    if (y1 > sh) y1 = sh;
+    int sx = nXStart + dc->origin_x;
+    int sy = nYStart + dc->origin_y;
+    if (sx < x0 || sy < y0 || sx >= x1 || sy >= y1) return FALSE;
+
+    uint32_t target = colorref_to_argb(crColor) & 0x00FFFFFFU;
+    uint32_t fill = colorref_to_argb(b->color);
+    uint32_t seed = data[sy * stride_px + sx] & 0x00FFFFFFU;
+    /* fuFillType == 0: FLOODFILLBORDER (stop at target); == 1: FLOODFILLSURFACE (fill matching target). */
+    if (fuFillType == 0) {
+        if (seed == target || seed == (fill & 0x00FFFFFFU)) return TRUE;
+    } else {
+        if (seed != target || seed == (fill & 0x00FFFFFFU)) return TRUE;
+    }
+
+    int rw = x1 - x0;
+    int rh = y1 - y0;
+    if (rw <= 0 || rh <= 0) return FALSE;
+    size_t cap = (size_t)rw * (size_t)rh;
+    int *qx = malloc(cap * sizeof(int));
+    int *qy = malloc(cap * sizeof(int));
+    uint8_t *vis = calloc(cap, 1);
+    if (!qx || !qy || !vis) { free(qx); free(qy); free(vis); return FALSE; }
+
+    size_t head = 0, tail = 0;
+    qx[tail] = sx; qy[tail] = sy; tail++;
+    vis[(size_t)(sy - y0) * (size_t)rw + (size_t)(sx - x0)] = 1;
+    while (head < tail) {
+        int x = qx[head], y = qy[head];
+        head++;
+        data[y * stride_px + x] = fill;
+        static const int dx[4] = { 1, -1, 0, 0 };
+        static const int dy[4] = { 0, 0, 1, -1 };
+        for (int k = 0; k < 4; ++k) {
+            int nx = x + dx[k], ny = y + dy[k];
+            if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1) continue;
+            size_t vi = (size_t)(ny - y0) * (size_t)rw + (size_t)(nx - x0);
+            if (vis[vi]) continue;
+            uint32_t px = data[ny * stride_px + nx] & 0x00FFFFFFU;
+            int match = (fuFillType == 0) ? (px != target) : (px == target);
+            if (match) {
+                vis[vi] = 1;
+                qx[tail] = nx; qy[tail] = ny; tail++;
+            }
+        }
+    }
+    free(qx); free(qy); free(vis);
+    cairo_surface_mark_dirty(dc->surface);
     return TRUE;
 }
 

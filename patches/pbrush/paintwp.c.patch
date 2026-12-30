@@ -14,7 +14,52 @@
                     1 + ps.rcPaint.right  - i, 1 + ps.rcPaint.bottom - j,
                     hWorkVBM, i + imageView.left, j + imageView.top, SRCCOPY);
 -           (*DrawProc)(hWnd, message, wParam, (DWORD)(LPPAINTSTRUCT) &ps);
-+           (*DrawProc)(hWnd, message, wParam, (LPARAM)(uintptr_t)&ps);
++           ((void (*)(HWND, unsigned, unsigned, LPARAM))DrawProc)(hWnd, message, wParam, (LPARAM)(uintptr_t)&ps);
  
             EndPaint(hWnd, &ps);
             SetCursor(oldcsr);
+@@ -236,7 +236,7 @@
+                SetCursor(LoadCursor(NULL, IDC_ARROW));
+            }
+            SetClassWord(hWnd, GCW_HCURSOR, LoadCursor(NULL, IDC_ARROW));
+-           (*DrawProc)(hWnd, message, wParam, lParam);
++           ((void (*)(HWND, unsigned, unsigned, POINT))DrawProc)(hWnd, message, wParam, MAKEPOINT(lParam));
+            break;
+ 
+       case WM_MOUSEMOVE:
+@@ -269,7 +269,7 @@
+ 
+            if (mouseFlag)
+                PostMessage(mouseWnd, WM_MOUSEPOS, 0, lParam);
+-           (*DrawProc)(hWnd, message, wParam, lParam);
++           ((void (*)(HWND, unsigned, unsigned, POINT))DrawProc)(hWnd, message, wParam, MAKEPOINT(lParam));
+            break;
+ 
+ #ifdef KOREA
+@@ -280,7 +280,7 @@
+                                    && DrawProc != LcUndoDP)
+                SetNewproc(LcUndoDP);
+            else
+-               (*DrawProc)(hWnd,message,wParam,lParam);
++               ((void (*)(HWND, unsigned, unsigned, POINT))DrawProc)(hWnd, message, wParam, MAKEPOINT(lParam));
+            break;
+ 
+       case WM_LBUTTONDOWN:
+@@ -355,7 +355,7 @@
+        case WM_PASTEFROM:
+        case WM_WHOLE:
+        case WM_OUTLINE:
+-           (*DrawProc)(hWnd, message, wParam, lParam);
++           ((void (*)(HWND, unsigned, unsigned, POINT))DrawProc)(hWnd, message, wParam, MAKEPOINT(lParam));
+            break;
+ #ifdef PENWIN
+     case WM_RCRESULT:
+@@ -367,7 +367,7 @@
+ 				   switch ( LOWORD(*(lpr->lpsyv)))
+ 					   {
+ 					   case LOWORD( SYV_CORRECT ):
+-						   (*DrawProc)(hWnd, WM_CORRECTTEXT, wParam, lParam);
++						   ((void (*)(HWND, unsigned, unsigned, POINT))DrawProc)(hWnd, WM_CORRECTTEXT, wParam, MAKEPOINT(lParam));
+ 						   return 1;
+ 						   break;
+ 					   case LOWORD( SYV_BACKSPACE ):

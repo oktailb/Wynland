@@ -2567,6 +2567,10 @@ HWND GetLastActivePopup(HWND hWnd) {
 }
 HWND GetParent(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->parent : 0; }
 HWND GetFocus(void) { return g_focus_hwnd ? g_focus_hwnd : (g_top_window ? g_top_window->hwnd : 0); }
+HWND wyn_get_active_window(void) {
+    if (g_modal_dialog && g_modal_dialog->visible) return g_modal_dialog->hwnd;
+    return g_top_window ? g_top_window->hwnd : 0;
+}
 HWND SetFocus(HWND hWnd) { HWND prev = g_focus_hwnd; g_focus_hwnd = hWnd; return prev; }
 HWND SetCapture(HWND hWnd) { HWND prev = g_capture_hwnd; g_capture_hwnd = hWnd; return prev; }
 BOOL ReleaseCapture(void) { g_capture_hwnd = 0; return TRUE; }
@@ -3000,12 +3004,26 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         wyn_be_set_cursor(cmode);
     }
 
-    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && ev->button == 1 && top->first_child && g_active_menu_idx < 0 && g_capture_hwnd == 0) {
+    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && top->first_child && g_active_menu_idx < 0 && g_capture_hwnd == 0) {
         for (WynWindow *c = top->first_child; c; c = c->next_sibling) {
             if (!c->visible) continue;
             const char *cname = c->wndclass ? c->wndclass->name : "";
             int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22) ? 20 : c->h;
             if (cx >= c->x && cx < c->x + c->w && cy >= c->y && cy < c->y + hit_h) {
+                if (ev->button != 1) {
+                    if (strcasecmp(cname, "mdiclient") != 0 && strcasecmp(cname, "button") != 0 &&
+                        strcasecmp(cname, "edit") != 0 && strcasecmp(cname, "static") != 0 &&
+                        strcasecmp(cname, "listbox") != 0 && strcasecmp(cname, "combobox") != 0 &&
+                        strcasecmp(cname, "scrollbar") != 0 && c->wndclass && c->wndclass->proc) {
+                        UINT rmsg = (ev->button == 3)
+                                  ? ((ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_RBUTTONDBLCLK : WM_RBUTTONDOWN)
+                                  : WM_MBUTTONDOWN;
+                        WORD rmod = mods | ((ev->button == 3) ? MK_RBUTTON : MK_MBUTTON);
+                        queue_push(c->hwnd, rmsg, rmod, MAKELONG(cx - c->x, cy - c->y));
+                        return;
+                    }
+                    continue;
+                }
                 if (strcasecmp(cname, "button") == 0) {
                     DWORD bs = c->style & 0x0FL;
                     if (bs == BS_AUTOCHECKBOX) c->checked = !c->checked;
@@ -3287,6 +3305,21 @@ static void translate_backend_event(const WynBackendEvent *ev) {
     }
 
     HWND mouse_dst = g_capture_hwnd ? g_capture_hwnd : top->hwnd;
+    if (!g_capture_hwnd && top->first_child && g_active_menu_idx < 0 && !g_mdi_drag_hwnd &&
+        (ev->type == WYN_BE_MOUSE_MOVE || ev->type == WYN_BE_MOUSE_UP)) {
+        for (WynWindow *c = top->first_child; c; c = c->next_sibling) {
+            if (!c->visible || !c->wndclass || !c->wndclass->proc) continue;
+            const char *cname = c->wndclass->name;
+            if (strcasecmp(cname, "mdiclient") == 0 || strcasecmp(cname, "button") == 0 ||
+                strcasecmp(cname, "edit") == 0 || strcasecmp(cname, "static") == 0 ||
+                strcasecmp(cname, "listbox") == 0 || strcasecmp(cname, "combobox") == 0 ||
+                strcasecmp(cname, "scrollbar") == 0) continue;
+            if (cx >= c->x && cx < c->x + c->w && cy >= c->y && cy < c->y + c->h) {
+                mouse_dst = c->hwnd;
+                break;
+            }
+        }
+    }
     int mox = cx, moy = cy;
     if (mouse_dst != top->hwnd) {
         WynWindow *mw = wyn_get_window(mouse_dst);

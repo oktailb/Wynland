@@ -1,6 +1,14 @@
 --- trcktool.c
 +++ trcktool.c
-@@ -67,7 +67,7 @@
+@@ -21,6 +21,7 @@
+ #include <windows.h>
+ #define NOEXTERN
+ #include "pbrush.h"
++extern int usleep(unsigned int);
+ 
+ extern RECT theBounds;
+ extern BOOL drawing;
+@@ -67,11 +68,11 @@
     IntersectRect((LPRECT)&rcClip,(LPRECT)&rcClip,(LPRECT)&rcClient);
     ClipCursor(&rcClip);
  
@@ -9,7 +17,12 @@
  
     do {
        while(!PeekMessage(&msg, NULL, 0, 0, PM_REMOVE | PM_NOYIELD))
-@@ -95,13 +95,13 @@
+-         /* do nothing */ ;
++         usleep(1000);
+       switch(msg.message) {
+       case WM_KEYDOWN:
+       case WM_KEYUP:
+@@ -95,13 +96,13 @@
        case WM_MOUSEMOVE:
           SendMessage(hWnd, msg.message, msg.wParam, msg.lParam);
  
@@ -25,7 +38,7 @@
  
           UnionWithPt(&theBounds, MAKEPOINT(msg.lParam));
           break;
-@@ -129,7 +129,7 @@
+@@ -129,7 +130,7 @@
           && msg.message != WM_LBUTTONDOWN
           && msg.message != WM_RBUTTONDOWN) ;
  
