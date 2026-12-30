@@ -40,8 +40,7 @@ void _searchenv(const char *fn, const char *var, char *out) {
 }
 int AccessResource(HINSTANCE hi, HRSRC hr) { (void)hi;(void)hr; return -1; }
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
-UINT GetCaretBlinkTime(void) { return 530; }
-int GetClipBox(HDC hdc, LPRECT rc) { (void)hdc; if (rc) SetRect(rc, 0, 0, 1280, 720); return 1; }
+/* GetCaretBlinkTime, GetClipBox are provided by libwyn31. */
 /* CreateRectRgn, CreateRectRgnIndirect, SelectClipRgn are provided by libwyn31 (wyn_gdi.c). */
 /* DlgDirList, DlgDirSelect, EnumFonts are provided by libwyn31. */
 void GetKeyboardState(BYTE *ks) { if (ks) memset(ks, 0, 256); }

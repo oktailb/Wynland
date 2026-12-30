@@ -135,11 +135,7 @@ BOOL GetCharABCWidths(HDC hdc, UINT first, UINT last, LPABC abc) {
     }
     return TRUE;
 }
-int GetClipBox(HDC hdc, LPRECT rc) {
-    if (rc) SetRect(rc, 0, 0, 1280, 720);
-    (void)hdc;
-    return 1;
-}
+/* GetClipBox is provided by libwyn31 (wyn_gdi.c). */
 int StretchDIBits(HDC hdc, int x, int y, int w, int h, int sx, int sy, int sw, int sh,
                   const void *bits, const BITMAPINFO *bmi, UINT usage, DWORD rop) {
     (void)hdc;(void)x;(void)y;(void)w;(void)h;(void)sx;(void)sy;(void)sw;(void)sh;

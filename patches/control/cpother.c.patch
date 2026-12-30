@@ -204,7 +204,18 @@
  
                      if (lstrcmp(szTemp, szNone)) {
                         EnableWindow(GetDlgItem(hDlg,OTHER_TEST),TRUE);
-@@ -1328,7 +1329,7 @@
+@@ -1274,6 +1275,10 @@
+       item in the list box (index 0) because it is sorted! */
+ 
+    wIndex = AddSaverName(hCombo, szNone, szNone);
++   {
++     extern void wyn_add_native_savers(HWND hCombo);
++     wyn_add_native_savers(hCombo);
++   }
+ 
+    /* Attempt to find the current screen saver in the listbox and set this
+       as the current listbox selection */
+@@ -1328,7 +1333,7 @@
        pComboItem = (PSTR)LocalLock(hSaverItem);
        if (pComboItem) {
           lstrcpy(pComboItem, pSaverPath);

@@ -919,6 +919,23 @@ BOOL FillRgn(HDC hdc, HRGN hrgn, HBRUSH hbr) {
     return TRUE;
 }
 
+int GetClipBox(HDC hdc, LPRECT lprc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lprc) return 0;
+    if (dc->clip_rgn) {
+        if (cairo_region_is_empty(dc->clip_rgn)) {
+            SetRect(lprc, 0, 0, 0, 0);
+            return 1; /* NULLREGION */
+        }
+        cairo_rectangle_int_t ext;
+        cairo_region_get_extents(dc->clip_rgn, &ext);
+        SetRect(lprc, ext.x, ext.y, ext.x + ext.width, ext.y + ext.height);
+        return cairo_region_num_rectangles(dc->clip_rgn) == 1 ? 2 : 3;
+    }
+    SetRect(lprc, 0, 0, dc->width > 0 ? dc->width : 0, dc->height > 0 ? dc->height : 0);
+    return (dc->width > 0 && dc->height > 0) ? 2 : 1;
+}
+
 BOOL DeleteObject(HGDIOBJ hObject) {
     WynObjType t = wyn_handle_type(hObject);
     if (t == WYN_OBJ_PEN) {

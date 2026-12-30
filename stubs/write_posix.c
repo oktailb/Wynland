@@ -86,7 +86,7 @@ BOOL EnumChildWindows(HWND p, FARPROC cb, LPARAM lp) { (void)p;(void)cb;(void)lp
 BOOL EnumWindows(FARPROC cb, LPARAM lp) { (void)cb;(void)lp; return TRUE; }
 /* EnumFonts is provided by libwyn31 (wyn_gdi.c). */
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
-UINT GetCaretBlinkTime(void) { return 530; }
+/* GetCaretBlinkTime is provided by libwyn31 (wyn_shell.c). */
 UINT GetMenuState(HMENU m, UINT id, UINT f) { (void)m;(void)id;(void)f; return 0; }
 UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {
     (void)d;

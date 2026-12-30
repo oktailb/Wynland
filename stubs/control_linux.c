@@ -307,24 +307,8 @@ LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, 
 /* CreateBitmap, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
 /* Region APIs (CreateRectRgnIndirect, ExcludeClipRect, FillRgn, PtInRegion, SelectClipRgn) are provided by libwyn31. */
 BOOL IsMinimized(HWND hWnd) { return IsIconic(hWnd); }
-void SetCaretBlinkTime(UINT ms) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
-    WriteProfileString("windows", "CursorBlinkRate", buf);
-}
-void SetDoubleClickTime(UINT ms) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
-    WriteProfileString("windows", "DoubleClickSpeed", buf);
-}
+/* SetCaretBlinkTime, SetDoubleClickTime, SwapMouseButton are provided by libwyn31 (wyn_shell.c). */
 /* SetSysColors is provided by libwyn31 (wyn_user.c). */
-BOOL SwapMouseButton(BOOL fSwap) {
-    static BOOL s_swapped = FALSE;
-    BOOL prev = s_swapped;
-    s_swapped = fSwap ? TRUE : FALSE;
-    WriteProfileString("windows", "SwapMouseButtons", s_swapped ? "1" : "0");
-    return prev;
-}
 LONG EscapeCommFunction(int id, int func) { (void)id; (void)func; return 0; }
 BOOL SetCurrentDirectory(LPCSTR p) { return p ? (chdir(p) == 0) : FALSE; }
 DWORD VerFindFile(DWORD flags, LPSTR fn, LPSTR wd, LPSTR ad, LPSTR cd, PUINT cl, LPSTR dd, PUINT dl) {
@@ -539,5 +523,48 @@ int FillLBWithPorts(HWND lb) {
     SendMessage(lb, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)"/dev/ttyUSB0");
     return 2;
 }
+void wyn_add_native_savers(HWND hCombo) {
+    static const struct { const char *exe; const char *desc; } k_savers[] = {
+        { "ssflywin",  "Flying Windows" },
+        { "ssmarquee", "Marquee" },
+        { "ssmystify", "Mystify" },
+        { "ssstars",   "Starfield Simulation" },
+    };
+    char self_dir[512] = {0};
+    ssize_t len = readlink("/proc/self/exe", self_dir, sizeof(self_dir) - 1);
+    if (len > 0) {
+        self_dir[len] = '\0';
+        char *sl = strrchr(self_dir, '/');
+        if (sl) *sl = '\0';
+    }
+    const char *dirs[4] = {
+        self_dir[0] ? self_dir : NULL,
+        "build/bin",
+        "/usr/libexec/wynland",
+        NULL
+    };
+    for (size_t i = 0; i < sizeof(k_savers) / sizeof(k_savers[0]); ++i) {
+        char path[1024];
+        int found = 0;
+        for (int d = 0; dirs[d]; ++d) {
+            snprintf(path, sizeof(path), "%s/%s", dirs[d], k_savers[i].exe);
+            if (access(path, X_OK) == 0) { found = 1; break; }
+        }
+        if (!found) continue;
+        HLOCAL hMem = LocalAlloc(LMEM_MOVEABLE, (UINT)(strlen(path) + 1));
+        if (!hMem) continue;
+        char *dst = (char *)LocalLock(hMem);
+        if (dst) {
+            strcpy(dst, path);
+            LocalUnlock(hMem);
+            int idx = (int)SendMessage(hCombo, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)k_savers[i].desc);
+            if (idx >= 0) SendMessage(hCombo, CB_SETITEMDATA, (WPARAM)idx, MAKELONG(hMem, 0));
+            else LocalFree(hMem);
+        } else {
+            LocalFree(hMem);
+        }
+    }
+}
+
 BOOL CALLBACK ConflictDlg(HWND h, UINT m, WPARAM w, LPARAM l) { (void)h; (void)m; (void)w; (void)l; return FALSE; }
 BOOL CALLBACK RestartDlg(HWND h, UINT m, WPARAM w, LPARAM l) { (void)h; (void)m; (void)w; (void)l; return FALSE; }

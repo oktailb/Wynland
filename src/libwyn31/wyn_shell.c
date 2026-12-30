@@ -510,6 +510,29 @@ UINT GetSystemDirectory(LPSTR lpBuffer, UINT uSize) {
 
 UINT GetDriveType(int nDrive) { return (nDrive == 2) ? DRIVE_FIXED : 0; }
 DWORD GetFreeSpace(UINT wFlags) { (void)wFlags; return 64U * 1024U * 1024U; }
+UINT GetDoubleClickTime(void) {
+    UINT v = GetProfileInt("windows", "DoubleClickSpeed", 400);
+    return (v >= 100 && v <= 5000) ? v : 400;
+}
+void SetDoubleClickTime(UINT ms) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
+    WriteProfileString("windows", "DoubleClickSpeed", buf);
+}
+UINT GetCaretBlinkTime(void) {
+    UINT v = GetProfileInt("windows", "CursorBlinkRate", 530);
+    return (v >= 100 && v <= 2000) ? v : 530;
+}
+void SetCaretBlinkTime(UINT ms) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
+    WriteProfileString("windows", "CursorBlinkRate", buf);
+}
+BOOL SwapMouseButton(BOOL fSwap) {
+    BOOL prev = (GetProfileInt("windows", "SwapMouseButtons", 0) != 0);
+    WriteProfileString("windows", "SwapMouseButtons", fSwap ? "1" : "0");
+    return prev;
+}
 int GetNumTasks(void) { return 1; }
 UINT SetErrorMode(UINT uMode) { (void)uMode; return 0; }
 BOOL RegisterShellHook(HWND hwnd, BOOL fInstall) { (void)hwnd; (void)fInstall; return TRUE; }
