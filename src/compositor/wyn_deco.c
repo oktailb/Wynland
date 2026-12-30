@@ -108,7 +108,42 @@ bool wyn_colors_set_by_name(WynServer *server, const char *name, uint32_t rgb) {
     else if (strcasecmp(name, "ButtonHilight") == 0)     c->btn_hilight = rgb;
     else if (strcasecmp(name, "ButtonText") == 0)        c->btn_text = rgb;
     else if (strcasecmp(name, "Window") == 0)            c->window = rgb;
+    else if (strcasecmp(name, "WindowText") == 0)        c->window_text = rgb;
     else return false;
+    return true;
+}
+
+static bool get_win_ini_path(char *out, size_t out_sz) {
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    if (xdg && xdg[0]) {
+        snprintf(out, out_sz, "%s/wynland/win.ini", xdg);
+        return true;
+    }
+    if (home && home[0]) {
+        snprintf(out, out_sz, "%s/.config/wynland/win.ini", home);
+        return true;
+    }
+    return false;
+}
+
+static bool parse_pattern_bits(const char *s, uint8_t out[8]) {
+    if (!s) return false;
+    int vals[8] = {0};
+    int count = 0;
+    const char *p = s;
+    while (*p && count < 8) {
+        while (*p && (*p < '0' || *p > '9')) p++;
+        if (!*p) break;
+        int v = 0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p - '0');
+            p++;
+        }
+        vals[count++] = v & 0xFF;
+    }
+    if (count == 0) return false;
+    for (int i = 0; i < 8; ++i) out[i] = (uint8_t)vals[i];
     return true;
 }
 
@@ -128,17 +163,10 @@ void wyn_colors_init(WynServer *server) {
     c->btn_hilight         = 0xFFFFFFU;
     c->btn_text            = 0x000000U;
     c->window              = 0xFFFFFFU;
+    c->window_text         = 0x000000U;
 
-    const char *xdg = getenv("XDG_CONFIG_HOME");
-    const char *home = getenv("HOME");
     char path[512];
-    if (xdg && xdg[0]) {
-        snprintf(path, sizeof(path), "%s/wynland/win.ini", xdg);
-    } else if (home && home[0]) {
-        snprintf(path, sizeof(path), "%s/.config/wynland/win.ini", home);
-    } else {
-        return;
-    }
+    if (!get_win_ini_path(path, sizeof(path))) return;
     FILE *fp = fopen(path, "r");
     if (!fp) return;
     char line[512];
@@ -163,6 +191,108 @@ void wyn_colors_init(WynServer *server) {
     fclose(fp);
 }
 
+void wyn_desktop_load(WynServer *server) {
+    if (!server) return;
+    if (!server->wallpaper_env_override) {
+        server->wallpaper_path[0] = '\0';
+        server->wallpaper_tile = true;
+    }
+    server->has_pattern = false;
+    memset(server->pattern_bits, 0, sizeof(server->pattern_bits));
+
+    char path[512];
+    if (!get_win_ini_path(path, sizeof(path))) return;
+    FILE *fp = fopen(path, "r");
+    if (!fp) return;
+    char line[512];
+    bool in_desktop = false;
+    while (fgets(line, sizeof(line), fp)) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+        if (line[0] == '[') {
+            char *end = strchr(line + 1, ']');
+            if (end) {
+                *end = '\0';
+                in_desktop = (strcasecmp(line + 1, "Desktop") == 0);
+            }
+            continue;
+        }
+        if (!in_desktop || line[0] == ';' || line[0] == '#') continue;
+        if (!server->wallpaper_env_override && strncasecmp(line, "Wallpaper=", 10) == 0) {
+            snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%s", line + 10);
+        } else if (strncasecmp(line, "TileWallpaper=", 14) == 0) {
+            server->wallpaper_tile = (atoi(line + 14) != 0);
+        } else if (strncasecmp(line, "Pattern=", 8) == 0) {
+            const char *val = line + 8;
+            if (val[0] && strcasecmp(val, "(none)") != 0 && strcasecmp(val, "none") != 0) {
+                server->has_pattern = parse_pattern_bits(val, server->pattern_bits);
+            }
+        }
+    }
+    fclose(fp);
+}
+
+static void render_desktop_pattern_into(cairo_t *cr, const WynServer *server, int out_w, int out_h) {
+    cairo_surface_t *pat_s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
+    if (cairo_surface_status(pat_s) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(pat_s);
+        return;
+    }
+    uint32_t bg = 0xFF000000U | (server->colors.bg & 0x00FFFFFFU);
+    uint32_t fg = 0xFF000000U | (server->colors.window_text & 0x00FFFFFFU);
+    uint32_t *px = (uint32_t *)cairo_image_surface_get_data(pat_s);
+    int stride = cairo_image_surface_get_stride(pat_s) / 4;
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            int bit = (server->pattern_bits[y] >> (7 - x)) & 1;
+            px[y * stride + x] = bit ? fg : bg;
+        }
+    }
+    cairo_surface_mark_dirty(pat_s);
+    cairo_pattern_t *pat = cairo_pattern_create_for_surface(pat_s);
+    cairo_surface_destroy(pat_s);
+    cairo_pattern_set_extend(pat, CAIRO_EXTEND_REPEAT);
+    cairo_pattern_set_filter(pat, CAIRO_FILTER_NEAREST);
+    cairo_set_source(cr, pat);
+    cairo_rectangle(cr, 0, 0, out_w, out_h);
+    cairo_fill(cr);
+    cairo_pattern_destroy(pat);
+}
+
+void wyn_desktop_apply(WynServer *server) {
+    if (!server || !server->bg_layer) return;
+    int ow = 1280, oh = 720;
+    wyn_get_primary_output_size(server, &ow, &oh);
+    if (ow <= 0 || oh <= 0) return;
+
+    if (server->wallpaper_path[0] &&
+        strcasecmp(server->wallpaper_path, "(none)") != 0 &&
+        strcasecmp(server->wallpaper_path, "none") != 0) {
+        if (wyn_wallpaper_apply(server, server->wallpaper_path, server->wallpaper_tile, ow, oh)) {
+            return;
+        }
+    }
+    if (server->has_pattern) {
+        cairo_t *cr = NULL;
+        struct wlr_buffer *buf = create_cairo_buffer(ow, oh, &cr);
+        if (buf) {
+            render_desktop_pattern_into(cr, server, ow, oh);
+            cairo_destroy(cr);
+            if (!server->bg_wallpaper) {
+                server->bg_wallpaper = wlr_scene_buffer_create(server->bg_layer, NULL);
+            }
+            wlr_scene_buffer_set_buffer(server->bg_wallpaper, buf);
+            wlr_scene_node_set_position(&server->bg_wallpaper->node, 0, 0);
+            wlr_scene_node_set_enabled(&server->bg_wallpaper->node, true);
+            wlr_buffer_drop(buf);
+            return;
+        }
+    }
+    if (server->bg_wallpaper) {
+        wlr_scene_node_set_enabled(&server->bg_wallpaper->node, false);
+    }
+}
+
 void wyn_colors_apply(WynServer *server) {
     if (!server) return;
     if (server->bg_rect) {
@@ -174,6 +304,10 @@ void wyn_colors_apply(WynServer *server) {
             1.0f,
         };
         wlr_scene_rect_set_color(server->bg_rect, rgba);
+    }
+    /* Re-tint centered wallpaper backdrop or active desktop pattern. */
+    if (server->has_pattern || (server->wallpaper_path[0] && !server->wallpaper_tile)) {
+        wyn_desktop_apply(server);
     }
     WynView *v;
     wl_list_for_each(v, &server->views, link) {
@@ -616,8 +750,12 @@ bool wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out
         cairo_surface_destroy(bmp);
         return false;
     }
-    cairo_set_source_rgb(cr, 0.0, 0.502, 0.502);
-    cairo_paint(cr);
+    if (server->has_pattern) {
+        render_desktop_pattern_into(cr, server, out_w, out_h);
+    } else {
+        set_hex_rgb(cr, server->colors.bg);
+        cairo_paint(cr);
+    }
     if (tile) {
         for (int y = 0; y < out_h; y += bh) {
             for (int x = 0; x < out_w; x += bw) {

@@ -755,10 +755,7 @@ static void handle_output_request_state(struct wl_listener *listener, void *data
         wlr_output_layout_get_box(wo->server->output_layout, wo->wlr_output, &box);
         wlr_scene_rect_set_size(wo->server->bg_rect, box.width, box.height);
         wlr_scene_node_set_position(&wo->server->bg_rect->node, box.x, box.y);
-        if (wo->server->wallpaper_path[0]) {
-            wyn_wallpaper_apply(wo->server, wo->server->wallpaper_path,
-                                wo->server->wallpaper_tile, box.width, box.height);
-        }
+        wyn_desktop_apply(wo->server);
         wyn_arrange_icons(wo->server);
     }
 }
@@ -814,10 +811,7 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
         wlr_output_layout_get_box(server->output_layout, wlr_output, &box);
         wlr_scene_rect_set_size(server->bg_rect, box.width, box.height);
         wlr_scene_node_set_position(&server->bg_rect->node, box.x, box.y);
-        if (server->wallpaper_path[0]) {
-            wyn_wallpaper_apply(server, server->wallpaper_path,
-                                server->wallpaper_tile, box.width, box.height);
-        }
+        wyn_desktop_apply(server);
     }
 }
 
@@ -1166,32 +1160,10 @@ static void load_wallpaper_config(WynServer *server) {
     server->wallpaper_tile = true;
     const char *env_wp = getenv("WYN_WALLPAPER");
     if (env_wp && env_wp[0]) {
+        server->wallpaper_env_override = true;
         snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%s", env_wp);
-        return;
     }
-    const char *home = getenv("HOME");
-    if (!home) return;
-    char ini[512];
-    snprintf(ini, sizeof(ini), "%s/.config/wynland/win.ini", home);
-    FILE *fp = fopen(ini, "r");
-    if (!fp) return;
-    char line[512];
-    bool in_desktop = false;
-    while (fgets(line, sizeof(line), fp)) {
-        size_t n = strlen(line);
-        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = '\0';
-        if (line[0] == '[') {
-            in_desktop = (strcasecmp(line, "[Desktop]") == 0);
-            continue;
-        }
-        if (!in_desktop) continue;
-        if (strncasecmp(line, "Wallpaper=", 10) == 0) {
-            snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%s", line + 10);
-        } else if (strncasecmp(line, "TileWallpaper=", 14) == 0) {
-            server->wallpaper_tile = (atoi(line + 14) != 0);
-        }
-    }
-    fclose(fp);
+    wyn_desktop_load(server);
 }
 
 int main(int argc, char **argv) {

@@ -152,6 +152,7 @@ typedef struct WynColors {
     uint32_t btn_hilight;
     uint32_t btn_text;
     uint32_t window;
+    uint32_t window_text;
 } WynColors;
 
 struct WynServer {
@@ -173,6 +174,9 @@ struct WynServer {
     struct wl_event_source         *ipc_source;
     char                            wallpaper_path[512];
     bool                            wallpaper_tile;
+    bool                            wallpaper_env_override;
+    uint8_t                         pattern_bits[8];
+    bool                            has_pattern;
     WynColors                       colors;
     char                            self_dir[512];
 
@@ -229,6 +233,8 @@ uint32_t   wyn_deco_hit_to_edges(WynDecoHit hit);
 const char *wyn_deco_hit_to_cursor(WynDecoHit hit);
 void       wyn_render_minimized_icon(WynView *view);
 bool       wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h);
+void       wyn_desktop_load(WynServer *server);
+void       wyn_desktop_apply(WynServer *server);
 void       wyn_colors_init(WynServer *server);
 bool       wyn_colors_set_by_name(WynServer *server, const char *name, uint32_t rgb);
 void       wyn_colors_apply(WynServer *server);

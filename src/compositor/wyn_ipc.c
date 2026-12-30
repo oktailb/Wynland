@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -113,15 +114,46 @@ static void handle_ipc_command(WynServer *server, int cfd, char *line) {
             tile = (strcmp(sp + 1, "tile") == 0);
             *sp = '\0';
         }
-        int ow = 1280, oh = 720;
-        wyn_get_primary_output_size(server, &ow, &oh);
+        server->wallpaper_env_override = false;
         snprintf(server->wallpaper_path, sizeof(server->wallpaper_path), "%.511s", arg);
         server->wallpaper_tile = tile;
-        if (wyn_wallpaper_apply(server, arg, tile, ow, oh)) {
-            ipc_send_all(cfd, "OK\n");
+        wyn_desktop_apply(server);
+        ipc_send_all(cfd, "OK\n");
+        return;
+    }
+
+    if (strncmp(line, "PATTERN ", 8) == 0) {
+        const char *arg = line + 8;
+        if (!arg[0] || strcasecmp(arg, "(none)") == 0 || strcasecmp(arg, "none") == 0) {
+            server->has_pattern = false;
         } else {
-            ipc_send_all(cfd, "ERR wallpaper\n");
+            int vals[8] = {0};
+            int nvals = 0;
+            const char *p = arg;
+            while (*p && nvals < 8) {
+                while (*p && (*p < '0' || *p > '9')) p++;
+                if (!*p) break;
+                int v = 0;
+                while (*p >= '0' && *p <= '9') { v = v * 10 + (*p - '0'); p++; }
+                vals[nvals++] = v & 0xFF;
+            }
+            if (nvals > 0) {
+                for (int i = 0; i < 8; ++i) server->pattern_bits[i] = (uint8_t)vals[i];
+                server->has_pattern = true;
+            } else {
+                server->has_pattern = false;
+            }
         }
+        wyn_desktop_apply(server);
+        ipc_send_all(cfd, "OK\n");
+        return;
+    }
+
+    if (strcmp(line, "DESKTOP") == 0) {
+        server->wallpaper_env_override = false;
+        wyn_desktop_load(server);
+        wyn_desktop_apply(server);
+        ipc_send_all(cfd, "OK\n");
         return;
     }
 
