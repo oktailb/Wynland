@@ -1,0 +1,11 @@
+--- trans4.c
++++ trans4.c
+@@ -373,6 +373,8 @@
+            here because we want them to be remembered so they are deleted
+            at the end of the Write session 2/1/90 ..pault */
+         
++        if (!pfcb->hszFile)
++            goto NextFn;
+         if ((WCompSz(*(**hpdocdod)[ docCur ].hszFile,**pfcb->hszFile)==0)
+             || pfcb->fDelete)
+             goto LRefd;
