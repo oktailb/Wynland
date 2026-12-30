@@ -55,12 +55,16 @@ void wyn_be_present(const uint32_t *argb, int w, int h, int stride_bytes);
 /* Secondary modal dialog window (prevents clipping inside narrow apps like winmine). */
 int  wyn_be_create_dialog(const char *title, int width, int height);
 void wyn_be_destroy_dialog(void);
+void wyn_be_set_dialog_title(const char *title);
+void wyn_be_resize_dialog(int width, int height);
 void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes);
 
 /* Secondary modeless dialog windows (non-modal, floating above parent window). */
 int  wyn_be_create_modeless_dialog(int slot, const char *title, int width, int height);
 void wyn_be_destroy_modeless_dialog(int slot);
 void wyn_be_show_modeless_dialog(int slot, int show);
+void wyn_be_set_modeless_dialog_title(int slot, const char *title);
+void wyn_be_resize_modeless_dialog(int slot, int width, int height);
 void wyn_be_present_modeless_dialog(int slot, const uint32_t *argb, int w, int h, int stride_bytes);
 
 /* Poll one event (returns 1 if event filled) or wait up to timeout_ms. */

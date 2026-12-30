@@ -2649,6 +2649,22 @@ BOOL MoveWindow(HWND hWnd, int x, int y, int nWidth, int nHeight, BOOL bRepaint)
         wyn_be_resize_window(win->w, win->h);
         SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
         if (bRepaint) win->needs_paint = 1;
+    } else if (win->is_dialog) {
+        if (resized && win->fb) {
+            cairo_surface_destroy(win->fb);
+            win->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, win->w, win->h);
+        }
+        if (win->modeless_slot > 0) {
+            wyn_be_resize_modeless_dialog(win->modeless_slot - 1, win->w, win->h);
+        } else {
+            wyn_be_resize_dialog(win->w, win->h);
+        }
+        if (resized && win->dlg_proc) {
+            win->dlg_proc(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
+        }
+        if (bRepaint && !s_in_render_dlg && !g_in_paint) {
+            render_dialog_window(win);
+        }
     } else if (resized && win->wndclass && win->wndclass->proc) {
         SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
     }
@@ -2891,6 +2907,9 @@ BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
     }
     if (w->is_top_level) {
         wyn_be_set_title(w->text);
+    } else if (w->is_dialog) {
+        if (w->modeless_slot > 0) wyn_be_set_modeless_dialog_title(w->modeless_slot - 1, w->text);
+        else wyn_be_set_dialog_title(w->text);
     } else if (w->visible && w->parent) {
         WynWindow *top = wyn_get_window(w->parent);
         while (top && !top->is_top_level && !top->is_dialog && top->parent) {

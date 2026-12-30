@@ -185,6 +185,14 @@ void wyn_be_destroy_dialog(void) {
     if (g_dlg_window)   { SDL_DestroyWindow(g_dlg_window); g_dlg_window = NULL; }
 }
 
+void wyn_be_set_dialog_title(const char *title) {
+    if (g_dlg_window && title) SDL_SetWindowTitle(g_dlg_window, title);
+}
+
+void wyn_be_resize_dialog(int width, int height) {
+    if (g_dlg_window && width > 0 && height > 0) SDL_SetWindowSize(g_dlg_window, width, height);
+}
+
 void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes) {
     if (!g_dlg_renderer || !argb || w <= 0 || h <= 0) return;
     if (!g_dlg_texture || g_dlg_tex_w != w || g_dlg_tex_h != h) {
@@ -240,6 +248,16 @@ void wyn_be_show_modeless_dialog(int slot, int show) {
     if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS || !g_mdlgs[slot].window) return;
     if (show) SDL_ShowWindow(g_mdlgs[slot].window);
     else SDL_HideWindow(g_mdlgs[slot].window);
+}
+
+void wyn_be_set_modeless_dialog_title(int slot, const char *title) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS || !g_mdlgs[slot].window || !title) return;
+    SDL_SetWindowTitle(g_mdlgs[slot].window, title);
+}
+
+void wyn_be_resize_modeless_dialog(int slot, int width, int height) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS || !g_mdlgs[slot].window) return;
+    if (width > 0 && height > 0) SDL_SetWindowSize(g_mdlgs[slot].window, width, height);
 }
 
 void wyn_be_present_modeless_dialog(int slot, const uint32_t *argb, int w, int h, int stride_bytes) {
