@@ -71,17 +71,129 @@ static struct wlr_buffer *create_cairo_buffer(int width, int height, cairo_t **o
     return &buf->base;
 }
 
+static void set_hex_rgb(cairo_t *cr, uint32_t rgb) {
+    cairo_set_source_rgb(cr,
+                         ((rgb >> 16) & 0xFFU) / 255.0,
+                         ((rgb >> 8) & 0xFFU) / 255.0,
+                         (rgb & 0xFFU) / 255.0);
+}
+
+static uint32_t parse_rgb_triple(const char *s, uint32_t fallback) {
+    int r = 0, g = 0, b = 0;
+    if (sscanf(s, "%d %d %d", &r, &g, &b) == 3 || sscanf(s, "%d,%d,%d", &r, &g, &b) == 3) {
+        if (r < 0) r = 0;
+        if (r > 255) r = 255;
+        if (g < 0) g = 0;
+        if (g > 255) g = 255;
+        if (b < 0) b = 0;
+        if (b > 255) b = 255;
+        return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+    }
+    return fallback;
+}
+
+bool wyn_colors_set_by_name(WynServer *server, const char *name, uint32_t rgb) {
+    if (!server || !name) return false;
+    WynColors *c = &server->colors;
+    if (strcasecmp(name, "Background") == 0)             c->bg = rgb;
+    else if (strcasecmp(name, "ActiveTitle") == 0)       c->active_title = rgb;
+    else if (strcasecmp(name, "InactiveTitle") == 0)     c->inactive_title = rgb;
+    else if (strcasecmp(name, "TitleText") == 0)         c->title_text = rgb;
+    else if (strcasecmp(name, "InactiveTitleText") == 0) c->inactive_title_text = rgb;
+    else if (strcasecmp(name, "ActiveBorder") == 0)      c->active_border = rgb;
+    else if (strcasecmp(name, "InactiveBorder") == 0)    c->inactive_border = rgb;
+    else if (strcasecmp(name, "WindowFrame") == 0)       c->window_frame = rgb;
+    else if (strcasecmp(name, "ButtonFace") == 0)        c->btn_face = rgb;
+    else if (strcasecmp(name, "ButtonShadow") == 0)      c->btn_shadow = rgb;
+    else if (strcasecmp(name, "ButtonHilight") == 0)     c->btn_hilight = rgb;
+    else if (strcasecmp(name, "ButtonText") == 0)        c->btn_text = rgb;
+    else if (strcasecmp(name, "Window") == 0)            c->window = rgb;
+    else return false;
+    return true;
+}
+
+void wyn_colors_init(WynServer *server) {
+    if (!server) return;
+    WynColors *c = &server->colors;
+    c->bg                  = 0x008080U;
+    c->active_title        = 0x000080U;
+    c->inactive_title      = 0xFFFFFFU;
+    c->title_text          = 0xFFFFFFU;
+    c->inactive_title_text = 0x000000U;
+    c->active_border       = 0xC0C0C0U;
+    c->inactive_border     = 0xC0C0C0U;
+    c->window_frame        = 0x000000U;
+    c->btn_face            = 0xC0C0C0U;
+    c->btn_shadow          = 0x808080U;
+    c->btn_hilight         = 0xFFFFFFU;
+    c->btn_text            = 0x000000U;
+    c->window              = 0xFFFFFFU;
+
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    char path[512];
+    if (xdg && xdg[0]) {
+        snprintf(path, sizeof(path), "%s/wynland/win.ini", xdg);
+    } else if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/.config/wynland/win.ini", home);
+    } else {
+        return;
+    }
+    FILE *fp = fopen(path, "r");
+    if (!fp) return;
+    char line[512];
+    bool in_colors = false;
+    while (fgets(line, sizeof(line), fp)) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+        if (line[0] == '[') {
+            char *end = strchr(line + 1, ']');
+            if (end) {
+                *end = '\0';
+                in_colors = (strcasecmp(line + 1, "colors") == 0);
+            }
+            continue;
+        }
+        if (!in_colors || line[0] == ';' || line[0] == '#') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq++ = '\0';
+        wyn_colors_set_by_name(server, line, parse_rgb_triple(eq, 0));
+    }
+    fclose(fp);
+}
+
+void wyn_colors_apply(WynServer *server) {
+    if (!server) return;
+    if (server->bg_rect) {
+        uint32_t bg = server->colors.bg;
+        const float rgba[4] = {
+            ((bg >> 16) & 0xFFU) / 255.0f,
+            ((bg >> 8) & 0xFFU) / 255.0f,
+            (bg & 0xFFU) / 255.0f,
+            1.0f,
+        };
+        wlr_scene_rect_set_color(server->bg_rect, rgba);
+    }
+    WynView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (v->mapped) wyn_deco_update(v);
+        if (v->minimized && v->icon_node) wyn_render_minimized_icon(v);
+    }
+}
+
 static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
     cairo_t *cr = NULL;
     struct wlr_buffer *buf = create_cairo_buffer(total_w, WYN_FRAME_TOP_H, &cr);
     if (!buf) return NULL;
+    const WynColors *col = &view->server->colors;
 
-    /* Outer black border & silver (0xC0C0C0) frame band. */
-    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    /* Outer frame band (ActiveBorder / InactiveBorder) & WindowFrame outline. */
+    set_hex_rgb(cr, view->active ? col->active_border : col->inactive_border);
     cairo_paint(cr);
 
-    /* Top and side outer 1px black border lines. */
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    /* Top and side outer 1px border lines. */
+    set_hex_rgb(cr, col->window_frame);
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, 0.5, WYN_FRAME_TOP_H);
     cairo_line_to(cr, 0.5, 0.5);
@@ -95,38 +207,34 @@ static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
     int bh = WYN_FRAME_TITLE_H;
     if (bw < 1) bw = 1;
 
-    /* Classic Win3.1 title bar background: navy (active) / white (inactive). */
-    if (view->active) {
-        cairo_set_source_rgb(cr, 0.0, 0.0, 0.502);
-    } else {
-        cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
-    }
+    /* Classic Win3.1 title bar background (ActiveTitle / InactiveTitle). */
+    set_hex_rgb(cr, view->active ? col->active_title : col->inactive_title);
     cairo_rectangle(cr, bx, by, bw, bh);
     cairo_fill(cr);
 
     /* Inner frame around the title bar. */
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_rectangle(cr, bx - 0.5, by - 0.5, bw + 1, bh + 1);
     cairo_stroke(cr);
 
-    /* System menu box on the left (classic silver square with dark dash). */
+    /* System menu box on the left. */
     int sx = bx;
     int sy = by;
-    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    set_hex_rgb(cr, col->btn_face);
     cairo_rectangle(cr, sx, sy, WYN_FRAME_BTN_W, bh);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_move_to(cr, sx + WYN_FRAME_BTN_W - 0.5, sy);
     cairo_line_to(cr, sx + WYN_FRAME_BTN_W - 0.5, sy + bh);
     cairo_stroke(cr);
     /* Horizontal dash icon with drop shadow. */
-    cairo_set_source_rgb(cr, 0.502, 0.502, 0.502);
+    set_hex_rgb(cr, col->btn_shadow);
     cairo_rectangle(cr, sx + 4, sy + 10, 11, 3);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    set_hex_rgb(cr, col->btn_hilight);
     cairo_rectangle(cr, sx + 3, sy + 9, 11, 3);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_rectangle(cr, sx + 3.5, sy + 9.5, 10, 2);
     cairo_stroke(cr);
 
@@ -136,27 +244,27 @@ static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
     if (min_x > sx + WYN_FRAME_BTN_W + 4) {
         for (int i = 0; i < 2; ++i) {
             int ux = (i == 0) ? min_x : max_x;
-            cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+            set_hex_rgb(cr, col->btn_face);
             cairo_rectangle(cr, ux, sy, WYN_FRAME_BTN_W, bh);
             cairo_fill(cr);
             /* Raised 1px bevel */
-            cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+            set_hex_rgb(cr, col->btn_hilight);
             cairo_move_to(cr, ux + 1.5, sy + bh - 1.5);
             cairo_line_to(cr, ux + 1.5, sy + 1.5);
             cairo_line_to(cr, ux + WYN_FRAME_BTN_W - 1.5, sy + 1.5);
             cairo_stroke(cr);
-            cairo_set_source_rgb(cr, 0.502, 0.502, 0.502);
+            set_hex_rgb(cr, col->btn_shadow);
             cairo_move_to(cr, ux + WYN_FRAME_BTN_W - 1.5, sy + 1.5);
             cairo_line_to(cr, ux + WYN_FRAME_BTN_W - 1.5, sy + bh - 1.5);
             cairo_line_to(cr, ux + 1.5, sy + bh - 1.5);
             cairo_stroke(cr);
-            cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+            set_hex_rgb(cr, col->window_frame);
             cairo_move_to(cr, ux - 0.5, sy);
             cairo_line_to(cr, ux - 0.5, sy + bh);
             cairo_stroke(cr);
 
             /* Glyph: down triangle (minimize) or up / double triangle (maximize/restore). */
-            cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+            set_hex_rgb(cr, col->btn_text);
             if (i == 0) {
                 cairo_move_to(cr, ux + 6, sy + 9);
                 cairo_line_to(cr, ux + 12, sy + 9);
@@ -197,11 +305,7 @@ static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
         cairo_font_extents_t fe;
         cairo_text_extents(cr, view->title, &te);
         cairo_font_extents(cr, &fe);
-        if (view->active) {
-            cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
-        } else {
-            cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
-        }
+        set_hex_rgb(cr, view->active ? col->title_text : col->inactive_title_text);
         double tx = tx0 + ((tx1 - tx0) - te.x_advance) / 2.0;
         if (tx < tx0) tx = tx0;
         double ty = by + fe.ascent + (bh - fe.height) / 2.0;
@@ -211,7 +315,7 @@ static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
     }
 
     /* Classic corner resize notches on top border. */
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_move_to(cr, WYN_FRAME_TOP_H + 0.5, 0);
     cairo_line_to(cr, WYN_FRAME_TOP_H + 0.5, WYN_FRAME_BORDER);
     cairo_move_to(cr, total_w - WYN_FRAME_TOP_H - 0.5, 0);
@@ -222,13 +326,14 @@ static struct wlr_buffer *render_top_bar(const WynView *view, int total_w) {
     return buf;
 }
 
-static struct wlr_buffer *render_side_border(int h) {
+static struct wlr_buffer *render_side_border(const WynView *view, int h) {
     cairo_t *cr = NULL;
     struct wlr_buffer *buf = create_cairo_buffer(WYN_FRAME_BORDER, h, &cr);
     if (!buf) return NULL;
-    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    const WynColors *col = &view->server->colors;
+    set_hex_rgb(cr, view->active ? col->active_border : col->inactive_border);
     cairo_paint(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, 0.5, 0);
     cairo_line_to(cr, 0.5, h);
@@ -239,13 +344,14 @@ static struct wlr_buffer *render_side_border(int h) {
     return buf;
 }
 
-static struct wlr_buffer *render_bottom_border(int total_w) {
+static struct wlr_buffer *render_bottom_border(const WynView *view, int total_w) {
     cairo_t *cr = NULL;
     struct wlr_buffer *buf = create_cairo_buffer(total_w, WYN_FRAME_BORDER, &cr);
     if (!buf) return NULL;
-    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    const WynColors *col = &view->server->colors;
+    set_hex_rgb(cr, view->active ? col->active_border : col->inactive_border);
     cairo_paint(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_set_line_width(cr, 1.0);
     cairo_move_to(cr, 0.5, 0);
     cairo_line_to(cr, 0.5, WYN_FRAME_BORDER - 0.5);
@@ -291,9 +397,9 @@ void wyn_deco_update(WynView *view) {
     int total_w = cw + 2 * WYN_FRAME_BORDER;
 
     struct wlr_buffer *bt = render_top_bar(view, total_w);
-    struct wlr_buffer *bl = render_side_border(ch);
-    struct wlr_buffer *br = render_side_border(ch);
-    struct wlr_buffer *bb = render_bottom_border(total_w);
+    struct wlr_buffer *bl = render_side_border(view, ch);
+    struct wlr_buffer *br = render_side_border(view, ch);
+    struct wlr_buffer *bb = render_bottom_border(view, total_w);
 
     if (bt) {
         wlr_scene_buffer_set_buffer(view->deco_top, bt);
@@ -344,18 +450,19 @@ void wyn_render_minimized_icon(WynView *view) {
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
     /* Mini classic Win3.1 window icon tile (32x32 centered at top). */
+    const WynColors *col = &view->server->colors;
     int tx = (iw - 32) / 2;
     int ty = 1;
-    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+    set_hex_rgb(cr, col->btn_face);
     cairo_rectangle(cr, tx, ty, 32, 28);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.502);
+    set_hex_rgb(cr, col->active_title);
     cairo_rectangle(cr, tx + 3, ty + 3, 26, 6);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    set_hex_rgb(cr, col->window);
     cairo_rectangle(cr, tx + 3, ty + 9, 26, 16);
     cairo_fill(cr);
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.0);
+    set_hex_rgb(cr, col->window_frame);
     cairo_set_line_width(cr, 1.0);
     cairo_rectangle(cr, tx + 0.5, ty + 0.5, 31, 27);
     cairo_stroke(cr);
@@ -376,13 +483,13 @@ void wyn_render_minimized_icon(WynView *view) {
     if (bw > iw - 2) bw = iw - 2;
     int bx = (iw - bw) / 2;
     int by = 32;
-    cairo_set_source_rgb(cr, 0.0, 0.0, 0.502);
+    set_hex_rgb(cr, col->active_title);
     cairo_rectangle(cr, bx, by, bw, 16);
     cairo_fill(cr);
     cairo_save(cr);
     cairo_rectangle(cr, bx + 2, by, bw - 4, 16);
     cairo_clip(cr);
-    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    set_hex_rgb(cr, col->title_text);
     double lx = bx + (bw - te.x_advance) / 2.0;
     if (lx < bx + 3) lx = bx + 3;
     cairo_move_to(cr, lx, by + fe.ascent + (16 - fe.height) / 2.0);

@@ -1246,12 +1246,18 @@ int main(int argc, char **argv) {
     server.scene = wlr_scene_create();
     server.scene_layout = wlr_scene_attach_output_layout(server.scene, server.output_layout);
 
-    /* Classic Windows 3.1 teal desktop (#008080) + optional BMP wallpaper + icon bar. */
+    /* Classic Windows 3.1 desktop background (loaded from win.ini [colors]) + optional BMP wallpaper + icon bar. */
+    wyn_colors_init(&server);
     server.bg_layer = wlr_scene_tree_create(&server.scene->tree);
     server.icon_layer = wlr_scene_tree_create(&server.scene->tree);
     server.view_layer = wlr_scene_tree_create(&server.scene->tree);
-    const float teal[4] = { 0.0f, 0.502f, 0.502f, 1.0f };
-    server.bg_rect = wlr_scene_rect_create(server.bg_layer, 1920, 1080, teal);
+    const float bg_rgba[4] = {
+        ((server.colors.bg >> 16) & 0xFFU) / 255.0f,
+        ((server.colors.bg >> 8) & 0xFFU) / 255.0f,
+        (server.colors.bg & 0xFFU) / 255.0f,
+        1.0f,
+    };
+    server.bg_rect = wlr_scene_rect_create(server.bg_layer, 1920, 1080, bg_rgba);
 
     server.new_output.notify = handle_new_output;
     wl_signal_add(&server.backend->events.new_output, &server.new_output);

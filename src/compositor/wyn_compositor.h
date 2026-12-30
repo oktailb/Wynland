@@ -138,6 +138,22 @@ typedef struct WynKeyboard {
     struct wl_listener       destroy;
 } WynKeyboard;
 
+typedef struct WynColors {
+    uint32_t bg;
+    uint32_t active_title;
+    uint32_t inactive_title;
+    uint32_t title_text;
+    uint32_t inactive_title_text;
+    uint32_t active_border;
+    uint32_t inactive_border;
+    uint32_t window_frame;
+    uint32_t btn_face;
+    uint32_t btn_shadow;
+    uint32_t btn_hilight;
+    uint32_t btn_text;
+    uint32_t window;
+} WynColors;
+
 struct WynServer {
     struct wl_display              *wl_display;
     struct wlr_backend             *backend;
@@ -157,6 +173,7 @@ struct WynServer {
     struct wl_event_source         *ipc_source;
     char                            wallpaper_path[512];
     bool                            wallpaper_tile;
+    WynColors                       colors;
     char                            self_dir[512];
 
     struct wlr_xdg_shell                 *xdg_shell;
@@ -212,6 +229,9 @@ uint32_t   wyn_deco_hit_to_edges(WynDecoHit hit);
 const char *wyn_deco_hit_to_cursor(WynDecoHit hit);
 void       wyn_render_minimized_icon(WynView *view);
 bool       wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h);
+void       wyn_colors_init(WynServer *server);
+bool       wyn_colors_set_by_name(WynServer *server, const char *name, uint32_t rgb);
+void       wyn_colors_apply(WynServer *server);
 
 /* Compositor view actions & IPC (src/compositor/wyn_main.c & wyn_ipc.c) */
 WynView *wyn_find_view_by_id(WynServer *server, uint32_t id);

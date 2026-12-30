@@ -125,6 +125,32 @@ static void handle_ipc_command(WynServer *server, int cfd, char *line) {
         return;
     }
 
+    if (strcmp(line, "COLORS") == 0) {
+        wyn_colors_init(server);
+        wyn_colors_apply(server);
+        ipc_send_all(cfd, "OK\n");
+        return;
+    }
+
+    if (strncmp(line, "COLORS ", 7) == 0) {
+        char *save = NULL;
+        char *tok = strtok_r(line + 7, " ", &save);
+        while (tok) {
+            char *eq = strchr(tok, '=');
+            if (eq) {
+                *eq++ = '\0';
+                unsigned int rgb = 0;
+                if (sscanf(eq, "%x", &rgb) == 1) {
+                    wyn_colors_set_by_name(server, tok, rgb & 0x00FFFFFFU);
+                }
+            }
+            tok = strtok_r(NULL, " ", &save);
+        }
+        wyn_colors_apply(server);
+        ipc_send_all(cfd, "OK\n");
+        return;
+    }
+
     if (strcmp(line, "QUIT") == 0) {
         ipc_send_all(cfd, "OK\n");
         wl_display_terminate(server->wl_display);
