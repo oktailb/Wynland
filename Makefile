@@ -557,5 +557,13 @@ $(COMP_BIN): $(COMP_OBJS)
 
 compositor: $(COMP_BIN)
 
+PREFIX ?= /usr/local
+
+install-session: all
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)/usr/share/wayland-sessions
+	install -m 755 $(BIN_DIR)/* $(DESTDIR)$(PREFIX)/bin/
+	install -m 755 scripts/wynland-session $(DESTDIR)$(PREFIX)/bin/wynland-session
+	install -m 644 session/wynland.desktop $(DESTDIR)/usr/share/wayland-sessions/wynland.desktop
+
 clean:
 	rm -rf $(BUILD_DIR)

@@ -1,0 +1,31 @@
+#!/bin/sh
+# Wynland KMS/DRM Wayland login session launcher (for GDM/SDDM/LightDM or TTY).
+set -eu
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=Wynland
+export SDL_VIDEODRIVER=wayland
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export GTK_CSD=0
+
+# Honor wallpaper saved by Control Panel (win.ini [Desktop] Wallpaper=...), default to winlogo.bmp.
+INI="${HOME}/.config/wynland/win.ini"
+if [ -z "${WYN_WALLPAPER:-}" ] && [ -f "$INI" ]; then
+    WP=$(awk -F= '/^\[Desktop\]/{s=1;next} /^\[/{s=0} s && tolower($1)=="wallpaper"{sub(/^[^=]*=/,""); print; exit}' "$INI" | tr -d '\r')
+    if [ -n "$WP" ]; then
+        export WYN_WALLPAPER="$WP"
+    fi
+fi
+export WYN_WALLPAPER="${WYN_WALLPAPER:-winlogo.bmp}"
+
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$SELF_DIR/../build/bin/wynland" ]; then
+    BIN_DIR="$SELF_DIR/../build/bin"
+elif [ -x /usr/local/bin/wynland ]; then
+    BIN_DIR=/usr/local/bin
+else
+    BIN_DIR="$(dirname "$(command -v wynland)")"
+fi
+
+export PATH="$BIN_DIR:$PATH"
+exec "$BIN_DIR/wynland" -s "SDL_VIDEODRIVER=wayland $BIN_DIR/progman"
