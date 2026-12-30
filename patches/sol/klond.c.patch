@@ -1,0 +1,170 @@
+--- klond.c
++++ klond.c
+@@ -1,4 +1,5 @@
+ #include "sol.h"
++void DrawCardExt(PT *, CD, int);
+ VSZASSERT
+ 
+ 
+@@ -264,7 +265,7 @@
+         /* should I return this? */
+         return icrdNil;
+         }
+-     return DefColProc(pcol, msgcHit, (int) ppt, icrdMin);
++     return DefColProc(pcol, msgcHit, (intptr_t) ppt, icrdMin);
+     }
+ 
+ 
+@@ -286,12 +287,12 @@
+         for(icolDest = icolFoundFirst; icolDest < icolFoundFirst+ccolFound; icolDest++)
+             {
+             pcolDest = pgmCur->rgpcol[icolDest];
+-            if(SendColMsg(pcolDest, msgcValidMove, (int)pcol, 0))
++            if(SendColMsg(pcolDest, msgcValidMove, (intptr_t) pcol, 0))
+                 {
+                 SendGmMsg(pgmCur, msggSaveUndo, icolDest, icol);
+-                fResult = SendColMsg(pcolDest, msgcMove, (int) pcol, icrdToEnd) &&
++                fResult = SendColMsg(pcolDest, msgcMove, (intptr_t) pcol, icrdToEnd) &&
+                     (fOutlineDrag || SendColMsg(pcol, msgcRender, pcol->icrdMac-1, icrdToEnd)) &&
+-                    SendGmMsg(pgmCur, msggScore, (int) pcolDest, (int) pcol);
++                    SendGmMsg(pgmCur, msggScore, (intptr_t) pcolDest, (intptr_t) pcol);
+                 if(SendGmMsg(pgmCur, msggIsWinner, 0, 0))
+                     SendGmMsg(pgmCur, msggWinner, 0, 0);
+                 goto Return;
+@@ -306,7 +307,7 @@
+ 
+ 
+ 
+-int TabColProc(COL *pcol, int msgc, int wp1, int wp2)
++int TabColProc(COL *pcol, int msgc, intptr_t wp1, intptr_t wp2)
+     {
+     CRD *pcrd;
+     extern GM *pgmCur;
+@@ -339,7 +340,6 @@
+     extern HWND hwndApp;
+     extern LONG rgbTable;
+     int cdtDraw();
+-    void DrawCardExt();
+ 
+     if(pcol->icrdMac == 0 || icrdLast == 0)
+         {
+@@ -396,7 +396,7 @@
+ 
+ 
+ /* Foundation stuff */
+-int FoundColProc(COL *pcol, int msgc, int wp1, int wp2)
++int FoundColProc(COL *pcol, int msgc, intptr_t wp1, intptr_t wp2)
+     {
+     CRD *pcrd;
+ 
+@@ -569,7 +569,7 @@
+ 
+ 
+ 
+-int DeckColProc(COL *pcol, int msgc, int wp1, int wp2)
++int DeckColProc(COL *pcol, int msgc, intptr_t wp1, intptr_t wp2)
+     {
+     extern GM *pgmCur;
+     int w;
+@@ -598,11 +598,11 @@
+     }
+ 
+ 
+-BOOL DiscardRemove(COL *pcol, COL *pcolDest, int wp2)
++BOOL DiscardRemove(COL *pcol, COL *pcolDest, intptr_t wp2)
+     {
+     CRD *pcrd;
+ 
+-    return DefColProc(pcol, msgcRemove, (int) pcolDest, wp2);
++    return DefColProc(pcol, msgcRemove, (intptr_t) pcolDest, wp2);
+     }
+ 
+ 
+@@ -621,7 +621,7 @@
+         uses.
+     */
+     fMegaDiscardHack = fTrue;
+-    fResult = DefColProc(pcolDest, msgcMove, (int) pcolSrc, icrd);
++    fResult = DefColProc(pcolDest, msgcMove, (intptr_t) pcolSrc, icrd);
+     fMegaDiscardHack = fFalse;
+     return fResult;
+     }
+@@ -630,7 +630,7 @@
+ 
+ int DiscardHit(COL *pcol, PT *ppt, int icrdMin)
+     {
+-    return DefColProc(pcol, msgcHit, (int) ppt, WMax(0, pcol->icrdMac-1));
++    return DefColProc(pcol, msgcHit, (intptr_t) ppt, WMax(0, pcol->icrdMac-1));
+     }
+ 
+ 
+@@ -670,7 +670,7 @@
+ 
+ 
+ /* Discard Stuff */
+-int DiscardColProc(COL *pcol, int msgc, int wp1, int wp2)
++int DiscardColProc(COL *pcol, int msgc, intptr_t wp1, intptr_t wp2)
+     {
+     switch(msgc)
+         {
+@@ -741,7 +741,7 @@
+             icrdSel = SendColMsg(pcolDeck, msgcSel, icrdEnd, 0);
+             if(icol == irw)
+                 SendColMsg(pcolDeck, msgcFlip, fTrue, 0);
+-            SendColMsg(pgm->rgpcol[icol+icolTabFirst], msgcMove, (int) pcolDeck, icrdToEnd);
++            SendColMsg(pgm->rgpcol[icol+icolTabFirst], msgcMove, (intptr_t) pcolDeck, icrdToEnd);
+             SendColMsg(pcolDeck, msgcRender, icrdSel-1, icrdToEnd);
+             }
+     NewKbdColAbs(pgm, 0);
+@@ -766,7 +766,7 @@
+     if(FSelOfGm(pgm) || !pgm->fDealt)
+         return fFalse;
+     /* place the next cards on discard pile */
+-    if((icrd = SendColMsg(pgm->rgpcol[icolDeck], msgcHit, (int) ppt, 0)) != icrdNil)
++    if((icrd = SendColMsg(pgm->rgpcol[icolDeck], msgcHit, (intptr_t) ppt, 0)) != icrdNil)
+         {
+         pgm->fInput = fTrue;
+         pcolDeck = pgm->rgpcol[icolDeck];
+@@ -788,8 +788,8 @@
+                 SendColMsg(pcolDiscard, msgcSel, 0, ccrdToEnd) != icrdNil &&
+                 SendColMsg(pcolDiscard, msgcFlip, fFalse, 0) &&
+                 SendColMsg(pcolDiscard, msgcInvert, 0, 0) &&  
+-                SendGmMsg(pgm, msggScore, (int) pcolDeck, (int) pcolDiscard) &&
+-                SendColMsg(pcolDeck, msgcMove, (int) pcolDiscard, icrdToEnd) &&
++                SendGmMsg(pgm, msggScore, (intptr_t) pcolDeck, (intptr_t) pcolDiscard) &&
++                SendColMsg(pcolDeck, msgcMove, (intptr_t) pcolDiscard, icrdToEnd) &&
+                 SendColMsg(pcolDiscard, msgcRender, 0, icrdToEnd);
+             }
+         else
+@@ -799,11 +799,11 @@
+             return SendGmMsg(pgm, msggSaveUndo, icolDiscard, icolDeck) &&
+                 SendColMsg(pcolDeck, msgcFlip, fTrue, 0) &&
+                 SendColMsg(pcolDeck, msgcInvert, 0, 0) &&  
+-                SendColMsg(pcolDiscard, msgcMove, (int)pcolDeck, icrdToEnd) &&
++                SendColMsg(pcolDiscard, msgcMove, (intptr_t) pcolDeck, icrdToEnd) &&
+                 SendColMsg(pcolDeck, msgcRender, icrdSel, icrdToEnd);
+             }
+         }
+-    return DefGmProc(pgm, msggMouseDown, (int) ppt, icolDiscard);
++    return DefGmProc(pgm, msggMouseDown, (intptr_t) ppt, icolDiscard);
+     }
+ 
+ 
+@@ -1056,7 +1056,7 @@
+ 
+ 
+ 
+-BOOL KlondTimer(GM *pgm, int wp1, int wp2)
++BOOL KlondTimer(GM *pgm, intptr_t wp1, intptr_t wp2)
+     {
+     extern BOOL fTimedGame;
+     extern BOOL fIconic;
+@@ -1151,7 +1151,7 @@
+ 
+ 
+ 
+-int KlondGmProc(GM *pgm, int msgg, int wp1, int wp2)
++int KlondGmProc(GM *pgm, int msgg, intptr_t wp1, intptr_t wp2)
+     {
+     switch(msgg)
+         {

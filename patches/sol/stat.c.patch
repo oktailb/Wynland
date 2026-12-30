@@ -1,0 +1,20 @@
+--- stat.c
++++ stat.c
+@@ -14,7 +14,7 @@
+     {
+     WNDCLASS cls;
+     RC rc;
+-    long FAR PASCAL StatWndProc();
++    long FAR PASCAL StatWndProc(HWND, unsigned, WORD, LONG);
+     extern HANDLE hinstApp;
+     extern int dyChar;
+ 
+@@ -106,7 +106,7 @@
+         {
+         GetClientRect(hwndStat, (LPRECT) &rc);
+         rc.xRight -= dxStatMarg;
+-        SendGmMsg(pgmCur, msggDrawStatus, (int) &rc, 0);
++        SendGmMsg(pgmCur, msggDrawStatus, (intptr_t) &rc, 0);
+         }
+     }
+ 

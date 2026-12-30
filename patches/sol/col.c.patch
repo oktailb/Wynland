@@ -1,0 +1,81 @@
+--- col.c
++++ col.c
+@@ -1,4 +1,5 @@
+ #include "sol.h"
++void DrawOutline(PT *, int, int, int);
+ VSZASSERT
+ 
+ BOOL fMegaDiscardHack = fFalse;   // See klond.c's DiscardMove 
+@@ -8,7 +9,7 @@
+ 
+ 
+ 
+-COLCLS *PcolclsCreate(int tcls, int (FAR *lpfnColProc)(),
++COLCLS *PcolclsCreate(int tcls, int (FAR *lpfnColProc)(void *, int, intptr_t, intptr_t),
+                             DX dxUp, DY dyUp, DX dxDn, DY dyDn,
+                             int dcrdUp, int dcrdDn)
+     {
+@@ -39,7 +40,7 @@
+         return NULL;
+ 
+     pcol->pcolcls = pcolcls;
+-    pcol->lpfnColProc = pcolcls->lpfnColProc;
++    pcol->lpfnColProc = pcolcls ? pcolcls->lpfnColProc : NULL;
+     pcol->rc.xLeft = xLeft;
+     pcol->rc.yTop = yTop;
+     pcol->rc.xRight = xRight;
+@@ -167,7 +168,6 @@
+     HDC hdc;
+     extern HWND hwndApp;
+     extern BOOL fOutlineDrag;
+-    void DrawOutline();
+ 
+     if(fRender)
+         SendColMsg(pcol, msgcZip, 0, 0);
+@@ -175,7 +175,7 @@
+     if(fOutlineDrag)
+         {
+         if(pptPrev->x != ptNil.x)
+-            SendColMsg(pcol, msgcDrawOutline, (int) pptPrev, (int) &ptNil);
++            SendColMsg(pcol, msgcDrawOutline, (intptr_t) pptPrev, (intptr_t) &ptNil);
+         return fTrue;
+         }
+ 
+@@ -268,8 +268,8 @@
+     if((pcolTemp = PcolCreate(NULL, 0, 0, 0, 0, pcolSrc->pmove->ccrdSel)) == NULL)
+         return fFalse;
+ 
+-    fResult = SendColMsg(pcolSrc, msgcRemove, (int)pcolTemp, NULL) &&
+-        SendColMsg(pcolDest, msgcInsert, (int) pcolTemp, icrd) &&
++    fResult = SendColMsg(pcolSrc, msgcRemove, (intptr_t) pcolTemp, NULL) &&
++        SendColMsg(pcolDest, msgcInsert, (intptr_t) pcolTemp, icrd) &&
+         SendColMsg(pcolDest, msgcComputeCrdPos, icrdMacDestSav, fFalse) &&
+         (!fZip || SendColMsg(pcolSrc, msgcZip, 0, 0)) &&
+         (!fOutlineDrag || SendColMsg(pcolSrc, msgcRender, icrdSelSav, icrdToEnd)) &&
+@@ -648,7 +648,7 @@
+     else if(!(FCrdRectIsect(&pcolDest->rgcrd[pcolDest->icrdMac-1], &rc)))
+         return icrdNil;
+ 
+-    return SendColMsg(pcolDest, msgcValidMove, (int) pcolSrc, 0) ? pcolDest->icrdMac : icrdNil;
++    return SendColMsg(pcolDest, msgcValidMove, (intptr_t) pcolSrc, 0) ? pcolDest->icrdMac : icrdNil;
+     }    
+ 
+ 
+@@ -814,7 +814,7 @@
+     pcol->pmove->izip = 0;
+     pt.x = x;
+     pt.y = y;
+-    SendColMsg(pcol, msgcDrawOutline, (int) &pt, (int) &pgmCur->ptMousePrev);
++    SendColMsg(pcol, msgcDrawOutline, (intptr_t) &pt, (intptr_t) &pgmCur->ptMousePrev);
+     pgmCur->ptMousePrev = pt;
+     }
+ 
+@@ -850,7 +850,7 @@
+     }
+ 
+ 
+-int DefColProc(COL *pcol, int msgc, int wp1, int wp2)
++int DefColProc(COL *pcol, int msgc, intptr_t wp1, intptr_t wp2)
+     {
+     switch(msgc)
+         {

@@ -638,9 +638,11 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_MOUSEACTIVATE   0x0021
 #define WM_QUERYDRAGICON   0x0037
 #define WM_NCHITTEST       0x0084
+#define WM_NCLBUTTONDOWN   0x00A1
 #define WM_NCLBUTTONDBLCLK 0x00A3
 #define WM_NCRBUTTONDOWN   0x00A4
 #define WM_NCRBUTTONUP     0x00A5
+#define WM_NCMBUTTONDOWN   0x00A7
 #define MA_ACTIVATE        1
 #define MA_NOACTIVATE      3
 #define HTCLIENT           1
@@ -801,6 +803,10 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define SPIF_SENDWININICHANGE 0x0002
 #define DLGC_WANTARROWS    0x0001
 #define DLGC_WANTCHARS     0x0080
+#define ODT_MENU           1
+#define ODT_LISTBOX        2
+#define ODT_COMBOBOX       3
+#define ODT_BUTTON         4
 #define ODA_DRAWENTIRE     0x0001
 #define ODA_SELECT         0x0002
 #define ODA_FOCUS          0x0004

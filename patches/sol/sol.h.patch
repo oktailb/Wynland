@@ -1,0 +1,87 @@
+--- sol.h
++++ sol.h
+@@ -1,3 +1,4 @@
++#include <stdint.h>
+ /**************************************************************************
+  *  SOL.H
+  *
+@@ -423,7 +424,7 @@
+ typedef struct _colcls          /* Column class */
+ {
+     int tcls;                   /* Class type */
+-    int (FAR *lpfnColProc)();
++    int (FAR *lpfnColProc)(void *, int, intptr_t, intptr_t);
+     int ccolDep;                /* # of dependent columns */
+     DX dxUp;                    /* Up card offsets */
+     DY dyUp;
+@@ -453,7 +454,7 @@
+ typedef struct _col
+ {
+     COLCLS *pcolcls;            /* Class of this instance */
+-    int (FAR *lpfnColProc)();   /* Duplicate of fn in colcls struct */
++    int (FAR *lpfnColProc)(void *, int, intptr_t, intptr_t);   /* Duplicate of fn in colcls struct */
+     RC rc;                      /* Bounding rectangle of this col */
+     MOVE *pmove;                /* Move info, only valid while dragging */
+     int icrdMac;
+@@ -473,7 +474,7 @@
+ 
+ typedef struct _gm              /* Game structure */
+ {
+-    int (FAR *lpfnGmProc)();    /* Our gameproc */
++    int (FAR *lpfnGmProc)(void *, int, intptr_t, intptr_t);    /* Our gameproc */
+     UDR udr;                    /* Undo record */
+     BOOL fDealt;                /* TRUE if cards have been dealt */
+     BOOL fInput;                /* TRUE if input recieved after dealing */
+@@ -523,7 +524,7 @@
+ 
+     COLCLS *PcolclsCreate(
+         int tcls,
+-        int (FAR *lpfnColProc)(),
++        int (FAR *lpfnColProc)(void *, int, intptr_t, intptr_t),
+         DX dxUp,
+         DY dyUp,
+         DX dxDn,
+@@ -687,8 +688,8 @@
+     int SendColMsg(
+         COL *pcol,
+         int msgc,
+-        int wp1,
+-        int wp2);
++        intptr_t wp1,
++        intptr_t wp2);
+ #else
+ #define SendColMsg(pcol, msgc, wp1, wp2) \
+     (*((pcol)->lpfnColProc))((pcol), (msgc), (wp1), (wp2))  
+@@ -697,8 +698,8 @@
+     int DefColProc(
+         COL *pcol,
+         int msgc,
+-        int wp1,
+-        int wp2);
++        intptr_t wp1,
++        intptr_t wp2);
+ 
+     BOOL FInitUndo(
+         UDR *pudr);
+@@ -717,8 +718,8 @@
+     int SendGmMsg(
+         GM *pgm,
+         int msgg,
+-        int wp1,
+-        int wp2);
++        intptr_t wp1,
++        intptr_t wp2);
+ #else
+ #define SendGmMsg(pgm, msgg, wp1, wp2) \
+     (*((pgm)->lpfnGmProc))((pgm), (msgg), (wp1), (wp2))
+@@ -727,8 +728,8 @@
+     int DefGmProc(
+         GM *pgm,
+         int msgg,
+-        int wp1,
+-        int wp2);
++        intptr_t wp1,
++        intptr_t wp2);
+ 
+     BOOL FInitBgnd(
+         char *szFile);

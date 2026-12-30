@@ -158,6 +158,19 @@ BOOL OffsetRect(LPRECT lprc, int dx, int dy) {
     return TRUE;
 }
 
+BOOL AdjustWindowRect(LPRECT lprc, DWORD dwStyle, BOOL bMenu) {
+    if (!lprc) return FALSE;
+    int bx = (dwStyle & WS_THICKFRAME) ? 4 : ((dwStyle & WS_BORDER) ? 1 : 0);
+    int top = bx;
+    if ((dwStyle & WS_CAPTION) == WS_CAPTION) top += 20;
+    if (bMenu) top += 18;
+    lprc->left -= bx;
+    lprc->right += bx;
+    lprc->top -= top;
+    lprc->bottom += bx;
+    return TRUE;
+}
+
 /* ---- Window helpers ---- */
 WynWindow *wyn_get_window(HWND hwnd) {
     return wyn_handle_get(hwnd, WYN_OBJ_WINDOW);
@@ -2219,7 +2232,7 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
     cs.lpszClass = lpClassName;
     cs.lpCreateParams = lpParam;
     SendMessage(win->hwnd, WM_CREATE, 0, (LPARAM)(uintptr_t)&cs);
-    if (win->is_top_level) {
+    if (win->is_top_level && win->visible) {
         SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
     }
     return win->hwnd;
@@ -2275,6 +2288,9 @@ BOOL ShowWindow(HWND hWnd, int nCmdShow) {
         win->visible = 1;
         if (win->is_top_level) {
             wyn_be_show_window(1);
+            if (!prev) {
+                SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
+            }
             win->needs_paint = 1;
         }
     }

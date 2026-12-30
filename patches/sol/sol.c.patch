@@ -1,0 +1,20 @@
+--- sol.c
++++ sol.c
+@@ -308,7 +308,7 @@
+ 
+     BeginPaint(hwnd, (LPPAINTSTRUCT) &paint);
+     if(pgmCur)
+-        SendGmMsg(pgmCur, msggPaint, (int) &paint, 0); 
++        SendGmMsg(pgmCur, msggPaint, (intptr_t) &paint, 0); 
+     EndPaint(hwnd, (LPPAINTSTRUCT) &paint);
+     }
+ 
+@@ -492,7 +492,7 @@
+             break;
+ DoMouse:
+         pt = *(PT *)&lParam;
+-        SendGmMsg(pgmCur, msgg, (int) &pt, 0);
++        SendGmMsg(pgmCur, msgg, (intptr_t) &pt, 0);
+         break;
+ 
+ 

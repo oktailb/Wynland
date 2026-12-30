@@ -1,0 +1,21 @@
+--- back.c
++++ back.c
+@@ -7,9 +7,6 @@
+ #define  SEEK_END 2
+ #define  SEEK_SET 0
+ 
+-int FAR PASCAL _lclose(int);
+-int FAR PASCAL _lread(int, LPSTR, int);
+-int FAR PASCAL _llseek(int, long, int);
+ 
+ #define cbBand 8192
+ 
+@@ -285,7 +282,7 @@
+             bi.biHeight             = (DWORD)bc.bcHeight;
+             bi.biPlanes             =  (WORD)bc.bcPlanes;
+             bi.biBitCount           =  (WORD)bc.bcBitCount;
+-               bi.biStyle                   = 0;
++               bi.biCompression        = 0;
+             bi.biSizeImage          = 0;
+             bi.biXPelsPerMeter      = 0;
+             bi.biYPelsPerMeter      = 0;

@@ -1,0 +1,11 @@
+--- cards.c
++++ cards.c
+@@ -464,7 +464,7 @@
+ 
+ 
+ 
+-static HBITMAP HbmFromCd(int cd)
++HBITMAP HbmFromCd(int cd)
+     {
+     static int    iNext = 0;
+     int            icd;

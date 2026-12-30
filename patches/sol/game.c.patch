@@ -1,0 +1,116 @@
+--- game.c
++++ game.c
+@@ -167,7 +167,7 @@
+     pgm->fButtonDown = fTrue;
+     for(icol = icolFirst; icol < pgm->icolMac; icol++)
+         {
+-        if(SendColMsg(pgm->rgpcol[icol], msgcHit, (int) ppt, 0) != icrdNil)
++        if(SendColMsg(pgm->rgpcol[icol], msgcHit, (intptr_t) ppt, 0) != icrdNil)
+             {
+             pgm->icolSel = icol;
+             pgm->ptMousePrev = ptNil;
+@@ -177,7 +177,7 @@
+             // card shows up. 
+             if(!fOutlineDrag)
+                 {
+-                //SendGmMsg(pgm, msggMouseMove, (int) ppt, 0);
++                //SendGmMsg(pgm, msggMouseMove, (intptr_t) ppt, 0);
+                 pgm->ptMousePrev = *ppt;
+                 }
+             return fTrue;
+@@ -203,19 +203,19 @@
+             SendColMsg(pcolHilight, msgcDragInvert, 0, 0);
+             if(fNoMove)
+                 {
+-                SendColMsg(pcolSel, msgcMouseUp, (int) &pgm->ptMousePrev, fTrue);
++                SendColMsg(pcolSel, msgcMouseUp, (intptr_t) &pgm->ptMousePrev, fTrue);
+                 fResult = fTrue;
+                 goto Return;
+                 }
+-            SendColMsg(pcolSel, msgcMouseUp, (int) &pgm->ptMousePrev, fFalse);
+-            fResult = SendColMsg(pcolHilight, msgcMove, (int) pcolSel, icrdToEnd) &&
+-                SendGmMsg(pgm, msggScore, (int) pcolHilight, (int) pcolSel);
++            SendColMsg(pcolSel, msgcMouseUp, (intptr_t) &pgm->ptMousePrev, fFalse);
++            fResult = SendColMsg(pcolHilight, msgcMove, (intptr_t) pcolSel, icrdToEnd) &&
++                SendGmMsg(pgm, msggScore, (intptr_t) pcolHilight, (intptr_t) pcolSel);
+             pgm->icolHilight = icolNil;
+             if(SendGmMsg(pgm, msggIsWinner, 0, 0))
+                 SendGmMsg(pgm, msggWinner, 0, 0);
+             }
+         else
+-            SendColMsg(pcolSel, msgcMouseUp, (int) &pgm->ptMousePrev, fTrue);
++            SendColMsg(pcolSel, msgcMouseUp, (intptr_t) &pgm->ptMousePrev, fTrue);
+ 
+ Return:
+         SendColMsg(pcolSel, msgcEndSel, fFalse, 0);
+@@ -232,7 +232,7 @@
+ 
+ 
+     for(icol = 0; icol < pgm->icolMac; icol++)
+-        if(SendColMsg(pgm->rgpcol[icol], msgcDblClk, (int) ppt, icol))
++        if(SendColMsg(pgm->rgpcol[icol], msgcDblClk, (intptr_t) ppt, icol))
+             return fTrue;
+     return fFalse;
+ }
+@@ -250,10 +250,10 @@
+         Assert(pgm->icolSel < pgm->icolMac);
+         /* draw new outline */
+         pcol = pgm->rgpcol[pgm->icolSel];
+-        SendColMsg(pcol, msgcDrawOutline, (int) ppt, (int) &pgm->ptMousePrev);
++        SendColMsg(pcol, msgcDrawOutline, (intptr_t) ppt, (intptr_t) &pgm->ptMousePrev);
+         pgm->ptMousePrev = *ppt;
+         for(icol = 0; icol < pgm->icolMac; icol++)
+-            if(SendColMsg(pgm->rgpcol[icol], msgcValidMovePt, (int)pgm->rgpcol[pgm->icolSel], (int) ppt) != icrdNil)
++            if(SendColMsg(pgm->rgpcol[icol], msgcValidMovePt, (intptr_t) pgm->rgpcol[pgm->icolSel], (intptr_t) ppt) != icrdNil)
+                 {
+                  if(icol != pgm->icolHilight)
+                      {
+@@ -287,7 +287,7 @@
+     if(!pgm->fDealt)
+         goto Return;
+     for(icol = 0; icol < pgm->icolMac; icol++)
+-        SendColMsg(pgm->rgpcol[icol], msgcPaint, (int) ppaint, 0);
++        SendColMsg(pgm->rgpcol[icol], msgcPaint, (intptr_t) ppaint, 0);
+ Return:
+     HdcSet(hdc, 0, 0);
+     return fTrue;
+@@ -312,8 +312,8 @@
+     pgm->irep = pudr->irep;
+     SendGmMsg(pgm, msggChangeScore, 0, 0);
+ 
+-    SendColMsg(pgm->rgpcol[pudr->icol1], msgcCopy, (int) pudr->rgpcol[0], fTrue);
+-    SendColMsg(pgm->rgpcol[pudr->icol2], msgcCopy, (int) pudr->rgpcol[1], fTrue);
++    SendColMsg(pgm->rgpcol[pudr->icol1], msgcCopy, (intptr_t) pudr->rgpcol[0], fTrue);
++    SendColMsg(pgm->rgpcol[pudr->icol2], msgcCopy, (intptr_t) pudr->rgpcol[1], fTrue);
+     /* end any selectons if we had 'em */
+     SendColMsg(pgm->rgpcol[pudr->icol1], msgcEndSel, 0, 0);
+     SendColMsg(pgm->rgpcol[pudr->icol2], msgcEndSel, 0, 0);
+@@ -444,8 +444,8 @@
+             {
+             /* begin a selection */
+             NewKbdCrd(pgm, 0);  // !!!
+-            SendColMsg(pgm->rgpcol[pgm->icolKbd], msgcGetPtInCrd, pgm->icrdKbd, (int) &pt);
+-            if(!SendGmMsg(pgm, msggMouseDown, (int) &pt, 0))
++            SendColMsg(pgm->rgpcol[pgm->icolKbd], msgcGetPtInCrd, pgm->icrdKbd, (intptr_t) &pt);
++            if(!SendGmMsg(pgm, msggMouseDown, (intptr_t) &pt, 0))
+                 return fFalse;
+             NewKbdCol(pgm, 0, fFalse);
+             goto Display;
+@@ -490,7 +490,7 @@
+     case VK_TAB:
+         NewKbdCol(pgm, GetKeyState(VK_SHIFT) < 0 ? -1 : 1, fTrue);
+ Display:
+-        SendColMsg(pgm->rgpcol[pgm->icolKbd], msgcGetPtInCrd, pgm->icrdKbd, (int) &pt); 
++        SendColMsg(pgm->rgpcol[pgm->icolKbd], msgcGetPtInCrd, pgm->icrdKbd, (intptr_t) &pt); 
+         ptCurs = pt;
+         ClientToScreen(hwndApp, (LPPOINT) &ptCurs);
+         if(FSelOfGm(pgm))
+@@ -547,7 +547,7 @@
+     }
+ 
+ 
+-int DefGmProc(GM *pgm, int msgg, int wp1, int wp2)
++int DefGmProc(GM *pgm, int msgg, intptr_t wp1, intptr_t wp2)
+     {
+ 
+     switch(msgg)

@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -533,6 +533,48 @@ $(CTRL_BIN): $(CTRL_OBJS) $(CTRL_STUB_O) $(CTRL_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 control: $(CTRL_BIN)
+
+# --- Win3.1 Solitaire (original source + real card bitmaps from build/extracted/) ---
+SOL_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/games/sol
+SOL_WORK_DIR := $(WORK_DIR)/sol
+SOL_SRCS     := back.c col.c game.c klond.c marq.c sol.c stat.c undo.c util.c cards.c
+SOL_OBJS     := $(patsubst %.c,$(OBJ_DIR)/sol_%.o,$(SOL_SRCS))
+SOL_RES_C    := $(GEN_DIR)/sol_res.c
+SOL_RES_O    := $(OBJ_DIR)/sol_res.o
+SOL_BIN      := $(BIN_DIR)/sol
+
+$(SOL_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/sol/*.patch)
+	@rm -rf $(SOL_WORK_DIR)
+	@mkdir -p $(SOL_WORK_DIR)
+	@cp -r $(SOL_SRC_DIR)/* $(SOL_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(SOL_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/sol/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(SOL_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(SOL_RES_C): $(SOL_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SOL_WORK_DIR)/messages/usa/sol.rc \
+		-I include -I $(SOL_WORK_DIR) -I $(EXTRACTED_DIR)/win31/core/inc \
+		-A $(SOL_WORK_DIR) -o $@
+
+$(SOL_RES_O): $(SOL_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/sol_%.o: $(SOL_WORK_DIR)/%.c $(SOL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -DWIN -I$(SOL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/core/inc -c $(SOL_WORK_DIR)/$*.c -o $@
+
+$(SOL_BIN): $(SOL_OBJS) $(SOL_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+sol: $(SOL_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm
