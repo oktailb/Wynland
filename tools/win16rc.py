@@ -261,9 +261,19 @@ def unquote_rc_string(tok: str) -> str:
         ch = inner[i]
         if ch == "\\" and i + 1 < len(inner):
             nxt = inner[i + 1]
-            escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "0": "\0"}
-            out.append(escapes.get(nxt, nxt))
-            i += 2
+            if nxt == "x" and i + 3 < len(inner) and all(c in "0123456789abcdefABCDEF" for c in inner[i+2:i+4]):
+                out.append(chr(int(inner[i+2:i+4], 16)))
+                i += 4
+            elif nxt in "01234567":
+                j = i + 1
+                while j < len(inner) and j < i + 4 and inner[j] in "01234567":
+                    j += 1
+                out.append(chr(int(inner[i+1:j], 8)))
+                i = j
+            else:
+                escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"'}
+                out.append(escapes.get(nxt, nxt))
+                i += 2
         elif ch == '"' and i + 1 < len(inner) and inner[i + 1] == '"':
             out.append('"')
             i += 2
@@ -677,11 +687,15 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             style = WS_CHILD | WS_VISIBLE | bmap[kw] | (eval_int_expr(parts[6]) if len(parts) > 6 else 0)
             items.append(DialogItem("button", text, cid, style, x, y, cx, cy))
         elif kw == "EDITTEXT":
+            if parts and not parts[0]:
+                parts = parts[1:]
             cid = eval_signed_int(parts[0])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(1, 5)]
             style = WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | (eval_int_expr(parts[5]) if len(parts) > 5 else 0)
             items.append(DialogItem("edit", "", cid, style, x, y, cx, cy))
         elif kw in ("LISTBOX", "COMBOBOX", "SCROLLBAR"):
+            if parts and not parts[0]:
+                parts = parts[1:]
             cid = eval_signed_int(parts[0])
             x, y, cx, cy = [eval_signed_int(parts[k]) for k in range(1, 5)]
             style = WS_CHILD | WS_VISIBLE | (eval_int_expr(parts[5]) if len(parts) > 5 else 0)

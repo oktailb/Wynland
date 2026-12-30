@@ -1371,6 +1371,22 @@ UINT SetTextAlign(HDC hdc, UINT fMode) {
 DWORD GetTextExtent(HDC hdc, LPCSTR lpString, int cbString) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc || !lpString) return 0;
+    TtfCacheEntry *sym = dc_symbol_entry(dc);
+    if (sym && sym->ft_face) {
+        int count = cbString < 256 ? cbString : 256;
+        cairo_glyph_t glyphs[256];
+        for (int i = 0; i < count; ++i) {
+            unsigned char ch = (unsigned char)lpString[i];
+            glyphs[i].index = FT_Get_Char_Index(sym->ft_face, 0xF000U + ch);
+            glyphs[i].x = 0;
+            glyphs[i].y = 0;
+        }
+        cairo_font_extents_t fe;
+        cairo_text_extents_t te;
+        cairo_font_extents(dc->cr, &fe);
+        cairo_glyph_extents(dc->cr, glyphs, count, &te);
+        return (DWORD)MAKELONG((WORD)te.x_advance, (WORD)fe.height);
+    }
     char buf[1024];
     wyn_to_utf8(lpString, cbString, buf, sizeof(buf));
     cairo_font_extents_t fe;

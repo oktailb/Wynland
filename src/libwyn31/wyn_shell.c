@@ -151,12 +151,14 @@ HINSTANCE FindExecutable(LPCSTR lpFile, LPCSTR lpDir, LPSTR lpResult) {
     return 33;
 }
 BOOL SystemParametersInfo(UINT uiAction, UINT uiParam, void *pvParam, UINT fWinIni) {
-    static int s_beep = 1, s_grid = 0, s_fast = 1, s_kbd_speed = 31, s_kbd_delay = 1;
+    static int s_beep = 1, s_grid = 0, s_border = 3, s_fast = 1, s_kbd_speed = 31, s_kbd_delay = 1;
     static int s_mouse[3] = { 6, 10, 1 };
     static int s_ss_timeout = 300, s_ss_active = 0;
     static int s_wrap = 1, s_hsp = 75, s_vsp = 75;
     (void)fWinIni;
     switch (uiAction) {
+        case SPI_GETBORDER: if (pvParam) *(int *)pvParam = s_border; return TRUE;
+        case SPI_SETBORDER: s_border = (int)uiParam; return TRUE;
         case SPI_GETICONTITLEWRAP: if (pvParam) *(int *)pvParam = s_wrap; return TRUE;
         case SPI_SETICONTITLEWRAP: s_wrap = (int)uiParam; return TRUE;
         case SPI_ICONHORIZONTALSPACING:

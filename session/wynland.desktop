@@ -1,6 +1,0 @@
-[Desktop Entry]
-Name=Wynland (Windows 3.1)
-Comment=Native Windows 3.1 desktop environment running on Wayland
-Exec=wynland-session
-Type=Application
-DesktopNames=Wynland

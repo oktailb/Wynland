@@ -1205,7 +1205,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         }
         cairo_rectangle(cr, x + 2, y + 2, w - 4, h - 4);
         cairo_clip(cr);
-        if (multi) {
+        if (multi && h >= 22) {
             const char *txt = win->edit_buf ? win->edit_buf : win->text;
             size_t len = win->edit_buf ? win->edit_len : strlen(win->text);
             size_t caret = win->edit_caret <= len ? win->edit_caret : len;
@@ -1256,7 +1256,26 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 cairo_stroke(cr);
             }
         } else {
-            wyn_draw_multiline_text(cr, win->text, x + 4, y + (h - 13) / 2, w - 8, h - 2, RGB(0, 0, 0), 11, 0, 0);
+            const char *txt = win->edit_buf ? win->edit_buf : win->text;
+            int pad = (w < 36) ? 1 : 4;
+            int align = (int)(win->style & 3);
+            int tw = w - 2 * pad;
+            if (tw < 1) tw = 1;
+            int ty = y + (h - 13) / 2;
+            if (ty < y + 1) ty = y + 1;
+            if (align == 2) {
+                cairo_save(cr);
+                cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+                cairo_set_font_size(cr, 11.0);
+                cairo_text_extents_t te;
+                cairo_text_extents(cr, txt, &te);
+                int lx = x + w - pad - (int)te.x_advance;
+                if (lx < x + pad) lx = x + pad;
+                wyn_draw_multiline_text(cr, txt, lx, ty, tw, h - 2, RGB(0, 0, 0), 11, 0, 0);
+                cairo_restore(cr);
+            } else {
+                wyn_draw_multiline_text(cr, txt, x + pad, ty, tw, h - 2, RGB(0, 0, 0), 11, align == 1, 0);
+            }
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "listbox") == 0) {
@@ -1303,7 +1322,8 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                 cairo_rectangle(cr, x + 1, ry, inner_w, row_h);
                 cairo_fill(cr);
             }
-            wyn_draw_multiline_text(cr, win->lb_items[i].text, x + 4, ry + 1, inner_w - 6, row_h,
+            int lpad = (inner_w < 36) ? 1 : 4;
+            wyn_draw_multiline_text(cr, win->lb_items[i].text, x + lpad, ry + 1, inner_w - 2 * lpad, row_h,
                                     sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
         }
         cairo_restore(cr);
@@ -2142,6 +2162,12 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
     win->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, win);
 
     if (hWndParent == 0 && !(dwStyle & WS_CHILD)) {
+        int sw = 1280, sh = 720;
+        wyn_be_get_screen_size(&sw, &sh);
+        if (nWidth == CW_USEDEFAULT && sw > 120) win->w = (sw - 48 > 1040) ? 1040 : sw - 48;
+        if (nHeight == CW_USEDEFAULT && sh > 120) win->h = (sh - 64 > 600) ? 600 : sh - 64;
+        if (win->w > sw - 48 && sw > 120) win->w = sw - 48;
+        if (win->h > sh - 64 && sh > 120) win->h = sh - 64;
         win->is_top_level = 1;
         if (hMenu) {
             win->hmenu = hMenu;
@@ -3146,7 +3172,11 @@ LRESULT DispatchMessage(const MSG *lpMsg) {
 
 LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
     WynWindow *win = wyn_get_window(hWnd);
-    if (!win || !win->wndclass || !win->wndclass->proc) return 0;
+    if (!win) return 0;
+    if (win->is_dialog && win->dlg_proc) {
+        return win->dlg_proc(hWnd, Msg, wParam, lParam);
+    }
+    if (!win->wndclass || !win->wndclass->proc) return 0;
     return win->wndclass->proc(hWnd, Msg, wParam, lParam);
 }
 
@@ -3367,15 +3397,17 @@ static int run_modal_dialog(WynWindow *dlg) {
     dlg->visible = 1;
     dlg->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, dlg->w, dlg->h);
     g_focus_hwnd = 0;
-    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
-        if (c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
-            g_focus_hwnd = c->hwnd;
-            break;
-        }
-    }
     wyn_be_create_dialog(dlg->text, dlg->w, dlg->h);
     if (dlg->dlg_proc) {
         dlg->dlg_proc(dlg->hwnd, WM_INITDIALOG, 0, 0);
+    }
+    if (!g_focus_hwnd) {
+        for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+            if (c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
+                g_focus_hwnd = c->hwnd;
+                break;
+            }
+        }
     }
     render_dialog_window(dlg);
 
@@ -3619,8 +3651,11 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
         int iy = (it->y * by) / 8 + 6;
         int iw = (it->cx * bx) / 4;
         int ih = (it->cy * by) / 8;
-        if (ix + iw + 6 > dw) dw = ix + iw + 6;
-        if (iy + ih + 6 > dh) dh = iy + ih + 6;
+        /* Ignore intentionally offscreen Win3.1 helper controls (e.g. DLG_OTHER). */
+        if (ix < dw && iy < dh) {
+            if (ix + iw + 6 > dw) dw = ix + iw + 6;
+            if (iy + ih + 6 > dh) dh = iy + ih + 6;
+        }
         CreateWindow(it->class_name, it->text, it->style,
                      ix, iy, iw, ih, dlg->hwnd, (HMENU)(uintptr_t)it->id, hInstance, NULL);
     }
