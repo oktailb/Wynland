@@ -78,6 +78,12 @@ static void launch_command_line(const char *cmd) {
                 }
             }
         }
+        if (!getenv("QT_WAYLAND_DISABLE_WINDOWDECORATION")) {
+            setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
+        }
+        if (!getenv("GTK_CSD")) {
+            setenv("GTK_CSD", "0", 1);
+        }
         execl("/bin/sh", "/bin/sh", "-c", cmd, (char *)NULL);
         _exit(127);
     }
