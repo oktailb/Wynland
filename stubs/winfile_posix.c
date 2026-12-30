@@ -235,6 +235,8 @@ static int match_dos_pattern(const char *pat, const char *name) {
     return 0;
 }
 
+int g_last_sel_dir = 0;
+
 /* ---- Find slot helpers ---- */
 static int find_fill_next(WF_FindSlot *fs, WF_DOSDTA *dta) {
     struct dirent *de;

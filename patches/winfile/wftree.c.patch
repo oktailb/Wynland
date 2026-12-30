@@ -1,6 +1,11 @@
 --- wftree.c
 +++ wftree.c
-@@ -226,7 +226,7 @@
+@@ -1,3 +1,4 @@
++extern int g_last_sel_dir;
+ /****************************************************************************/
+ /*                                                                          */
+ /*  WFTREE.C -                                                              */
+@@ -226,7 +227,7 @@
             if (hwndDir) {
                hwndLB = GetDlgItem (hwndDir,IDCW_LISTBOX);
                if (hwndLB) {
@@ -9,7 +14,7 @@
                   if (!dwTemp)
                      SetFocus (hwndDrives);
                }
-@@ -270,7 +270,7 @@
+@@ -270,7 +271,7 @@
   * directory tree child windows.
   */
  
@@ -18,7 +23,7 @@
  {
    HWND hwndTree, hwndDir, hwndDrives, hwndFocus;
    char szDir[MAXPATHLEN];
-@@ -338,7 +338,7 @@
+@@ -338,7 +339,7 @@
  		GetSelectedDirectory(iNewDrive+1, szDir);
  
  	  	SendMessage(GetDlgItem(hWnd, IDCW_TREECONTROL), 
@@ -27,7 +32,7 @@
  	  }
  
            break;
-@@ -356,7 +356,7 @@
+@@ -356,7 +357,7 @@
  	  } else {
  	  	p = (PSTR)LocalAlloc(LPTR, MAXPATHLEN);
  	  	if (p) {
@@ -36,7 +41,17 @@
  		    StripBackslash(p);
  #ifdef LFN
  		    CheckEscapes(p);
-@@ -443,7 +443,7 @@
+@@ -368,7 +369,8 @@
+ 		    }
+ #endif
+ 		}
+-	  	return MAKELONG(p, TRUE);
++	  	g_last_sel_dir = TRUE;
++	  	return (LONG)(uintptr_t)p;
+ 	  }
+ 	}
+ 
+@@ -443,7 +445,7 @@
  
  	  SetWindowWord(hWnd, GWW_TYPE, wDrive);
  

@@ -109,7 +109,21 @@
  
  
  		return hwndActive;
-@@ -590,7 +590,7 @@
+@@ -524,9 +524,10 @@
+ 
+ 
+ 	/* Get the first selected item. */
+-	dwTemp = SendMessage(hwndActive, FS_GETSELECTION, TRUE, 0L);
+-	p = (PSTR)LOWORD(dwTemp);
+-	bDir = (BOOL)HIWORD(dwTemp);
++	extern int g_last_sel_dir;
++	g_last_sel_dir = FALSE;
++	p = (PSTR)(uintptr_t)SendMessage(hwndActive, FS_GETSELECTION, TRUE, 0L);
++	bDir = g_last_sel_dir;
+ 
+ 	if (!*p)
+ 		goto OpenExit;
+@@ -590,7 +591,7 @@
  /*									    */
  /*--------------------------------------------------------------------------*/
  
@@ -118,7 +132,7 @@
  {
    WORD		wFlags;
    BOOL		bMaxed;
-@@ -699,7 +699,7 @@
+@@ -699,7 +700,7 @@
        case IDM_UNDELETE:
  
            if (lpfpUndelete) {
@@ -127,7 +141,7 @@
  		StripBackslash(szPath);
  	  	if ((*lpfpUndelete)(hwndActive, (LPSTR)szPath) == IDOK)
  			RefreshWindow(hwndActive);
-@@ -777,7 +777,7 @@
+@@ -777,7 +778,7 @@
  	      if (hMem = GetWindowWord(hwndActive, GWW_HDTA))
  		{
  		  lpDTA = (LPDTASTUFF)GlobalLock(hMem);
@@ -136,7 +150,7 @@
  		  if (GETDTAPTR(lpDTA, dwTemp)->Attrib & ATTR_PARENT)
  		      SendMessage(hwndLB, LB_SETSEL, 0, 0L);
  		  GlobalUnlock(hMem);
-@@ -1080,8 +1080,8 @@
+@@ -1080,8 +1081,8 @@
  	  if (view & VIEW_PLUSES) {
  		// need to reread the tree to do this
  
@@ -147,7 +161,7 @@
  	  } else {
  		// repaint only
  		InvalidateRect(hwnd, NULL, FALSE);
-@@ -1170,7 +1170,7 @@
+@@ -1170,7 +1171,7 @@
  
  ACPCallHelp:
  	  SetCurrentDirectory(szOriginalDirPath);
