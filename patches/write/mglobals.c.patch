@@ -1,0 +1,31 @@
+--- mglobals.c
++++ mglobals.c
+@@ -297,15 +297,8 @@
+ CHAR     sziCountryDefault[5];
+ 
+ /*  table of unit names from util2.c - Must agree with cmddefs.h */
+-CHAR	*mputsz[utMax] =
+-	{
+-        "     ",
+-        "     ",
+-        "     ",
+-        "     ",
+-        "     ",
+-        "     ",
+-	};
++static CHAR mput_b[utMax][8] = { "     ", "     ", "     ", "     ", "     ", "     " };
++CHAR *mputsz[utMax] = { mput_b[0], mput_b[1], mput_b[2], mput_b[3], mput_b[4], mput_b[5] };
+ 
+ 
+ /* For convenience, we reserves Mac's st concept, the difference is that
+@@ -478,6 +471,10 @@
+ 				       in globdefs.h */
+ 
+ short		itxbMac;
++#ifndef WYN_TXB_DEF
++#define WYN_TXB_DEF
++struct TXB { CHAR (**hszName)[]; typeCP cp; typeCP dcp; };
++#endif
+ struct TXB	(**hgtxb)[];
+ struct UAB	vuab;
+ 

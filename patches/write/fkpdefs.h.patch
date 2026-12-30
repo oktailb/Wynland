@@ -1,0 +1,21 @@
+--- fkpdefs.h
++++ fkpdefs.h
+@@ -59,16 +59,13 @@
+ 	int     brun;   /* offset to next run to add */
+ 	int     bchFprop;       /* offset to byte after last unused byte */
+ 	typePN  pn;     /* pn of working FKP in scratch file */
++	struct BTE { typeFC fcLim; typePN pn; };
+ 	struct BTE (**hgbte)[]; /* pointer to bin table */
+ 	int     ibteMac;        /* Number of bin table entries */
+ 	};
+ 
+ 
+-struct BTE
+-	{ /* Bin Table Entry */
+-	typeFC          fcLim;
+-	typePN          pn;
+-	};
++/* struct BTE moved above */
+ #define cwBTE (sizeof(struct BTE)/sizeof(int))
+ 
+ struct FND

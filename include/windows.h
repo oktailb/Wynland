@@ -868,12 +868,25 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define FLOODFILLSURFACE   1
 #define RC_BITBLT          0x0001
 #define RC_BANDING         0x0002
+#define RC_SCALING         0x0004
+#define RC_BITMAP64        0x0008
 #define RC_PALETTE         0x0100
 #define RC_STRETCHDIB      0x2000
 #define GETSCALINGFACTOR   14
 #define SETCOPYCOUNT       17
+#define GETPRINTINGOFFSET  13
 #define BANDINFO           24
 #define TA_NOUPDATECP      0
+#define RASTER_FONTTYPE    0x0001
+#define DEVICE_FONTTYPE    0x0002
+#define CF_NOSIZESEL       0x00200000L
+#define CF_NOSTYLESEL      0x00100000L
+#define SHAREVISTRING      "commdlg_ShareViolation"
+#define LBSELCHSTRING      "commdlg_LBSelChangedNotify"
+#define OFN_SHAREFALLTHROUGH 2
+#define OFN_SHAREWARN        0
+#define LB_GETSELITEMS     0x0191
+#define _MAX_PATH          260
 #define IDC_ICON           ((LPCSTR)32641)
 typedef struct tagABC {
     int  abcA;
@@ -897,7 +910,11 @@ typedef struct tagABC {
 #define CSTF_XOFFHOLD      0x08
 #define CSTF_XOFFSENT      0x10
 #define BN_PAINT           1
+#define WM_SYSDEADCHAR     0x0107
+#define WM_SYSTIMER        0x0118
+#define WM_SETVISIBLE      0x0009
 #define VK_CANCEL          0x03
+#define VK_CLEAR           0x0C
 #define VK_SELECT          0x29
 #define VK_NUMPAD1         0x61
 #define VK_NUMPAD2         0x62
@@ -1663,6 +1680,8 @@ BOOL    InflateRect(LPRECT lprc, int dx, int dy);
 BOOL    OffsetRect(LPRECT lprc, int dx, int dy);
 
 /* ---- GDI API ---- */
+HDC     CreateDC(LPCSTR lpszDriver, LPCSTR lpszDevice, LPCSTR lpszOutput, const void *lpInitData);
+HDC     CreateIC(LPCSTR lpszDriver, LPCSTR lpszDevice, LPCSTR lpszOutput, const void *lpInitData);
 HDC     CreateCompatibleDC(HDC hdc);
 BOOL    DeleteDC(HDC hdc);
 HBITMAP CreateCompatibleBitmap(HDC hdc, int nWidth, int nHeight);

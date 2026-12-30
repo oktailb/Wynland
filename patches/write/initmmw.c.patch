@@ -1,0 +1,69 @@
+--- initmmw.c
++++ initmmw.c
+@@ -163,11 +163,16 @@
+     /* Windows Version >= 3.10 */
+     {
+         FARPROC LHandleDelta = GetProcAddress(GetModuleHandle((LPSTR)"KERNEL"),(LPSTR)0x136L);
+-        i = LHandleDelta(0);
+-        LHandleDelta(i*5); /* make a big finger table */
+-        vhReservedSpace = LocalAlloc(LHND, cbReserve);
+-        LocalFree(vhReservedSpace);
+-        LHandleDelta(i); /* resume to a smaller finger table if needed more */
++        if (LHandleDelta) {
++            i = ((int (*)(int))LHandleDelta)(0);
++            ((int (*)(int))LHandleDelta)(i*5);
++            vhReservedSpace = LocalAlloc(LHND, cbReserve);
++            LocalFree(vhReservedSpace);
++            ((int (*)(int))LHandleDelta)(i);
++        } else {
++            vhReservedSpace = LocalAlloc(LHND, cbReserve);
++            LocalFree(vhReservedSpace);
++        }
+     }
+     else
+     /* Windows Version < 3.10 */
+@@ -177,7 +182,7 @@
+             compatible with past kludges.  This is the old macro which with
+             Win31 has become a function call. (3.11.91) D. Kent
+         **/
+-#define LocalHandleDelta(d) ((d) ? (*(pLocalHeap+9) = (d)) : *(pLocalHeap+9)) 
++#define LocalHandleDelta(d) (0) 
+         i = LocalHandleDelta(0);
+         LocalHandleDelta(i*5); /* make a big finger table */
+         vhReservedSpace = LocalAlloc(LHND, cbReserve);
+@@ -932,30 +937,11 @@
+          + ((iibpHashMax * sizeof(CHAR) + 1) & ~1) /* rgibpHash */
+          + ((ibpMax * sizeof(struct BPS) + 1) & ~1); /* mpibpbps */
+ 
+-    memory = (int *)LocalAlloc(LPTR, cb);
+-
+-    if (memory == NULL)
+-        {
+-        ibpMax = ibpMaxSmall;
+-        iibpHashMax = ibpMax * 2 + 1;
+-        cb = ((ibpMax * cbSector * sizeof(CHAR) + 1) & ~1) /* rgbp */
+-             + ((iibpHashMax * sizeof(CHAR) + 1) & ~1) /* rgibpHash */
+-             + ((ibpMax * sizeof(struct BPS) + 1) & ~1); /* mpibpbps */
+-        memory = (int *)LocalAlloc(LPTR, cb);
+-        }
+-
+-    if (memory == NULL)
+-        return FALSE;
+-
+-    rgbp = (CHAR (*)[cbSector])memory;
+-    memory = (int *)((unsigned)memory + (unsigned)(ibpMax)
+-             * cbSector);
+-    memory = (int *)(((unsigned) memory + 1) & ~1); /* word boundary */
+-    rgibpHash = (CHAR *)memory;
+-    memory = (int *)((unsigned)memory +
+-             (unsigned)(iibpHashMax * sizeof(CHAR)));
+-    memory = (int *)(((unsigned) memory + 1) & ~1); /* word boundary */
+-    mpibpbps = (struct BPS *)memory;
++    rgbp = (CHAR (*)[cbSector])calloc((size_t)ibpMax * cbSector, sizeof(CHAR));
++    rgibpHash = (CHAR *)calloc((size_t)iibpHashMax, sizeof(CHAR));
++    mpibpbps = (struct BPS *)calloc((size_t)ibpMax, sizeof(struct BPS));
++    if (!rgbp || !rgibpHash || !mpibpbps) return FALSE;
++    memory = (int *)rgbp;
+ 
+ /*
+     memory = (int *)((unsigned)memory +

@@ -1,0 +1,11 @@
+--- diaalert.c
++++ diaalert.c
+@@ -473,7 +473,7 @@
+ 
+     unsigned rgzaMargin[4];
+ #ifndef INEFFLOCKDOWN    
+-    extern BOOL far PASCAL DialogBadMargins(HWND, unsigned, WORD, LONG);
++    extern BOOL far PASCAL DialogBadMargins();
+     FARPROC lpDialogBadMargins;
+ 
+     if (!(lpDialogBadMargins = MakeProcInstance(DialogBadMargins, hMmwModInstance)))

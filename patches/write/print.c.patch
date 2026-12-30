@@ -1,0 +1,65 @@
+--- print.c
++++ print.c
+@@ -188,7 +188,7 @@
+             }
+ 
+ 	/* Immediately halt if the user requests. */
+-	if (!(*lpFPrContinue)(NULL, wNotSpooler))
++	if (!(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+ 	    {
+ 	    goto Abort;
+ 	    }
+@@ -207,7 +207,7 @@
+ 
+     /* If we are printing or repaginating without confirmation, then
+     immediately halt if the user requests. */
+-    if (!fConfirm && !(*lpFPrContinue)(NULL, wNotSpooler))
++    if (!fConfirm && !(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+ 	{
+ 	goto Abort;
+ 	}
+@@ -249,7 +249,7 @@
+                 }
+             }
+ 
+-            if (!(*lpFPrContinue)(NULL, wNotSpooler))
++            if (!(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+ 	        {
+                 bAbort=TRUE;
+ 	            break;
+@@ -318,7 +318,7 @@
+ 
+     /* If we are printing or repaginating without confirmation, then
+     immediately halt if the user requests. */
+-    if (!fConfirm && !(*lpFPrContinue)(NULL, wNotSpooler))
++    if (!fConfirm && !(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+ 	{
+ 	goto ErrorNoAbort;
+ 	}
+@@ -394,7 +394,7 @@
+ 
+     /* If we are printing or repaginating without confirmation, then
+     immediately halt if the user requests. */
+-    if (!fConfirm && !(*lpFPrContinue)(NULL, wNotSpooler))
++    if (!fConfirm && !(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+ 	{
+ 	goto Error;
+ 	}
+@@ -459,7 +459,7 @@
+                 {
+                 /* If we are printing or repaginating without confirmation, then
+                 immediately halt if the user requests. */
+-                if (!fConfirm && !(*lpFPrContinue)(NULL, wNotSpooler))
++                if (!fConfirm && !(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+                     {
+                     goto Error;
+                     }
+@@ -668,7 +668,7 @@
+                     RECT rcBand;
+ 
+                     /* Abort the print if the user so desires. */
+-                    if (!(*lpFPrContinue)(NULL, wNotSpooler))
++                    if (!(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+                         {
+                         goto Error;
+                         }

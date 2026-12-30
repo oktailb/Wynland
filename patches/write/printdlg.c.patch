@@ -1,0 +1,20 @@
+--- printdlg.c
++++ printdlg.c
+@@ -536,7 +536,7 @@
+     }
+ 
+     /* get sizeof devmode structure */
+-    nCount = (*lpfnDevMode)(NULL,
++    nCount = (*((int (*)())lpfnDevMode))(NULL,
+                             hDevice,
+                             (LPSTR)NULL,
+                             (LPSTR)(*hszPrinter),
+@@ -552,7 +552,7 @@
+         goto end;
+     }
+ 
+-    if ((*lpfnDevMode)( NULL,
++    if ((*((int (*)())lpfnDevMode))( NULL,
+                         hDevice,
+                         MAKELP(PD.hDevMode,0),
+                         (LPSTR)(*hszPrinter),

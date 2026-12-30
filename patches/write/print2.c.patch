@@ -1,0 +1,11 @@
+--- print2.c
++++ print2.c
+@@ -71,7 +71,7 @@
+         register struct PLD *ppld;
+ 
+         /* Check for user cancellation. */
+-        if (!(*lpFPrContinue)(NULL, wNotSpooler))
++        if (!(*((BOOL (*)(HDC, int))lpFPrContinue))(NULL, wNotSpooler))
+             {
+             return (FALSE);
+             }

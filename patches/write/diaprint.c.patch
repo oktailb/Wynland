@@ -1,0 +1,11 @@
+--- diaprint.c
++++ diaprint.c
+@@ -49,7 +49,7 @@
+ #ifdef INEFFLOCKDOWN    
+     extern FARPROC lpDialogPrint;
+ #else
+-    BOOL far PASCAL DialogPrint(HWND, unsigned, WORD, LONG);
++    BOOL far PASCAL DialogPrint();
+     FARPROC lpDialogPrint;
+     if (!(lpDialogPrint = MakeProcInstance(DialogPrint, hMmwModInstance)))
+         {

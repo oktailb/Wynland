@@ -1,0 +1,39 @@
+--- mw.h
++++ mw.h
+@@ -90,7 +90,7 @@
+ #ifdef SAND
+ typedef char CHAR;
+ #else /* not SAND */
+-typedef unsigned char CHAR;
++/* CHAR in windows.h */
+ #endif /* not SAND */
+ 
+ typedef CHAR *PCH;
+@@ -152,7 +152,7 @@
+ #define cwVal	(1)
+ 
+ #define CwFromCch(cch)		(((cch) + sizeof (int) - 1) / sizeof (int))
+-#define FNoHeap(h)		((int)(h) == hOverflow)
++#define FNoHeap(h)		((intptr_t)(h) == (intptr_t)hOverflow)
+ #define iabs(w) 		((w) < 0 ? (-(w)) : (w))
+ #define low(ch) 		((ch) & 0377)
+ #define walign(pb)		{if ((unsigned)(pb) & 1) \
+@@ -187,7 +187,17 @@
+ 
+ 
+ #ifndef OURHEAP
+-#define FreeH(h)		((FNoHeap(h) || ((int)h == 0)) ? NULL : LocalFree((HANDLE)h))
++extern void wyn_free_h(void *);
++extern int **HAllocate(unsigned);
++extern CHAR (**HszCreate())[];
++extern CHAR *PchFillPchId();
++extern CHAR *PchFromFc();
++extern CHAR *PchGetPn();
++extern CHAR *bltbyte();
++extern CHAR *bltbx();
++extern CHAR *blt();
++extern CHAR *bltbc();
++#define FreeH(h)		(wyn_free_h((void *)(uintptr_t)(h)), (HANDLE)0)
+ #endif
+ 
+ #ifdef DEBUG

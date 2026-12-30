@@ -1,0 +1,13 @@
+--- docdefs.h
++++ docdefs.h
+@@ -73,6 +73,10 @@
+ 	struct PGTB	**hpgtb;	/* Page table (for Jump Page) */
+ 	struct FFNTB	**hffntb;	/* font name table */
+ 
++	#ifndef WYN_TBD_DEF
++#define WYN_TBD_DEF
++struct TBD	{ unsigned dxa; unsigned char jc:3; unsigned char tlc:3; unsigned char opcode:2; CHAR chAlign; };
++#endif
+ 	struct TBD	(**hgtbd)[];	/* Table of tab stops */
+ 
+ #ifdef SAND

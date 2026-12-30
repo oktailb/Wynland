@@ -1,0 +1,20 @@
+--- trans3.c
++++ trans3.c
+@@ -1080,7 +1080,7 @@
+     return fpeNoErr;
+ 
+     /* Inform other instances of WRITE */
+-if ((hName = HszGlobalCreate( szFileCur )) != NULL)
++{ extern HANDLE HszGlobalCreate(); if ((hName = HszGlobalCreate( szFileCur )) != NULL)
+     {
+     if ((hNewName = HszGlobalCreate( szFileNew )) != NULL)
+     {
+@@ -1088,7 +1088,7 @@
+     GlobalFree( hNewName );
+     }
+     GlobalFree( hName );
+-    }
++    } }
+ 
+ if (fn != fnNil)
+     { /* Rename current FCB for file if there is one */

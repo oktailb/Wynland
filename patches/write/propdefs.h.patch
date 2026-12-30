@@ -1,0 +1,22 @@
+--- propdefs.h
++++ propdefs.h
+@@ -15,15 +15,10 @@
+ #define hpsDefault	20
+ #endif
+ 
+-struct TBD	/* Tab Descriptor */
+-	{
+-	unsigned	dxa;	    /* distance from left margin of tab stop */
+-	unsigned char	jc : 3;     /* justification code */
+-	unsigned char	tlc : 3;    /* leader dot code */
+-	unsigned char	opcode : 2; /* operation code for Format Tabs */
+-	CHAR		chAlign;    /* ASCII code of char to align on
+-				       if jcTab=3, or 0 to align on '.' */
+-	};
++#ifndef WYN_TBD_DEF
++#define WYN_TBD_DEF
++struct TBD	{ unsigned dxa; unsigned char jc:3; unsigned char tlc:3; unsigned char opcode:2; CHAR chAlign; };
++#endif
+ 
+ #define cchTBD		(sizeof (struct TBD))
+ #define cwTBD		(sizeof (struct TBD) / sizeof (int))

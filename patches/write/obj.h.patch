@@ -1,0 +1,13 @@
+--- obj.h
++++ obj.h
+@@ -226,8 +226,8 @@
+ extern int FAR PASCAL fnPasteSpecial(HWND hDlg, unsigned message, WORD wParam, LONG lParam);
+ extern int FAR PASCAL fnInsertNew(HWND hDlg, unsigned msg, WORD wParam, LONG lParam) ;
+ extern BOOL FAR PASCAL fnObjWait(HWND hDlg, unsigned msg, WORD wParam, LONG lParam);
+-extern   int far PASCAL fnProperties();
+-extern   int far PASCAL fnInvalidLink();
++extern   int far PASCAL fnProperties(HWND, unsigned, WORD, LONG);
++extern   int far PASCAL fnInvalidLink(HWND, unsigned, WORD, LONG);
+ extern   void fnObjDoVerbs(WORD wVerb);
+ extern   void fnObjProperties(void);
+ extern   void fnObjInsertNew(void);

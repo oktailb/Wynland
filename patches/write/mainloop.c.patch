@@ -1,0 +1,11 @@
+--- mainloop.c
++++ mainloop.c
+@@ -78,7 +78,7 @@
+ extern int		vfModeIsFootnote;   /*	true when szMode contains string "Footnote" */
+ /* used by ShowMode */
+ extern int		docMode;
+-static int		isedMode = iNil;
++int		isedMode = iNil;
+ static int		ipgdMode = iNil;
+ extern CHAR		szMode[];
+ extern HCURSOR		vhcIBeam;

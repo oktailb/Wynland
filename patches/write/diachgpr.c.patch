@@ -1,0 +1,47 @@
+--- diachgpr.c
++++ diachgpr.c
+@@ -238,7 +238,7 @@
+ 
+                 /* Parse the name of the printer out of the list entry. */
+                 pch = &szListEntry[0];
+-                FillStId(stBuf, IDSTROn, sizeof(stBuf));
++                FillStId(stBuf, IDSTROn, 128);
+                 for ( ; ; )
+                     {
+                     if ((pch = index(pch, ' ')) != 0 && FRgchSame(pch,
+@@ -379,7 +379,7 @@
+                         lpOld = NULL;
+             
+                     /* how much space do we need for the data? */
+-                    cb = (*lpfnDevMode)(hDlg, hDriver, (LPSTR)NULL, 
++                    cb = (*((int (*)())lpfnDevMode))(hDlg, hDriver, (LPSTR)NULL, 
+                             (LPSTR)szListEntry, (LPSTR)pchPort,
+                             (LPDEVMODE)NULL, (LPSTR)NULL, 0);
+ 
+@@ -388,7 +388,7 @@
+                     lpNew = (LPDEVMODE)LocalLock(hT);
+ 
+                     /* post the device mode dialog.  0 flag iff user hits OK button */
+-                    wId = (*lpfnDevMode)(hDlg, hDriver, (LPDEVMODE)lpNew,
++                    wId = (*((int (*)())lpfnDevMode))(hDlg, hDriver, (LPDEVMODE)lpNew,
+                             (LPSTR)szListEntry, (LPSTR)pchPort, 
+                             (LPDEVMODE)lpOld, (LPSTR)NULL, flag);
+                     if (wId == IDOK)
+@@ -426,7 +426,7 @@
+ #else /* ifdef EXTDEVMODESUPPORT */
+                     {
+ #endif /* else-def-EXTDEVMODESUPPORT */     
+-                    if (!(*lpfnDevMode)(hDlg, hDriver, (LPSTR)szListEntry,
++                    if (!(*((int (*)())lpfnDevMode))(hDlg, hDriver, (LPSTR)szListEntry,
+                          (LPSTR)pchPort))
+                         goto LUnloadAndAbort;
+                     }
+@@ -499,7 +499,7 @@
+     register CHAR *pch;
+ 
+     pch = bltbyte(szPrinter, szPrSetup, CchSz(szPrinter) - 1);
+-    FillStId(stBuf, IDSTROn, sizeof(stBuf));
++    FillStId(stBuf, IDSTROn, 128);
+     pch = bltbyte(&stBuf[1], pch, stBuf[0]);
+ 
+     /* If the port name is not "None", then raise the port name to all capitals.

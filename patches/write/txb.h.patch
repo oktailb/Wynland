@@ -1,0 +1,19 @@
+--- txb.h
++++ txb.h
+@@ -14,12 +14,10 @@
+     cp		- location in docBuffer
+     dcp		- amount of interest in docBuffer
+ ----------------------------------------------------------------------------*/
+-struct TXB
+-    {
+-    CHAR (**hszName)[];
+-    typeCP	cp;
+-    typeCP	dcp;
+-    };
++#ifndef WYN_TXB_DEF
++#define WYN_TXB_DEF
++struct TXB { CHAR (**hszName)[]; typeCP cp; typeCP dcp; };
++#endif
+ 
+ 
+ #define cbTxb (sizeof(struct TXB))

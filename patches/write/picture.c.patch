@@ -1,0 +1,11 @@
+--- picture.c
++++ picture.c
+@@ -533,7 +533,7 @@
+ DontDraw:
+ 
+         /* Clean up */
+-        if ( *(pLocalHeap+1) )
++        if (0)
+             MeltHp();
+ 
+         if (ilevel > 0)

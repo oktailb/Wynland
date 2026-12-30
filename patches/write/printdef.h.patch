@@ -1,0 +1,25 @@
+--- printdef.h
++++ printdef.h
+@@ -4,6 +4,7 @@
+ 
+ /* printdefs.h */
+ 
++struct PLD { typeCP cp; int ichCp; RECT rc; BOOL fParaFirst; };
+ #ifndef PAGEONLY        /* ifdef for page table declarations only */
+ 
+ #define wNotSpooler	12741	/* an infamous number */
+@@ -11,13 +12,7 @@
+ #define cchMaxProfileSz	256
+ #define cchMaxIDSTR     30
+ 
+-struct PLD
+-        { /* print line descriptor */
+-        typeCP cp;
+-        int ichCp;
+-        RECT rc;
+-        BOOL fParaFirst;
+-        };
++/* struct PLD moved above #ifndef PAGEONLY */
+ 
+ #define cwPLD           (sizeof(struct PLD) / sizeof(int))
+ #define cpldInit        25

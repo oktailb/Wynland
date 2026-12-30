@@ -1,0 +1,13 @@
+--- wwdefs.h
++++ wwdefs.h
+@@ -83,6 +83,10 @@
+         WINDOWPTR wwptr; /* Sand window handle */
+ #endif
+ /* heap pointer to array of edl's. */
++        #ifndef WYN_EDL_DEF
++#define WYN_EDL_DEF
++struct EDL { unsigned char dcpDepend:8; unsigned char ichCpMin:8; unsigned fValid:1; unsigned fSplat:1; unsigned fGraphics:1; unsigned fIchCpIncr:1; unsigned xpLeft:12; typeCP dcpMac; typeCP cpMin; int xpMac; int dyp; int yp; };
++#endif
+         struct EDL (**hdndl)[];
+         };
+ 

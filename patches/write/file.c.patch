@@ -1,0 +1,11 @@
+--- file.c
++++ file.c
+@@ -1408,7 +1408,7 @@
+ 
+     /* Succeeded in creating file */
+ 
+-    FNormSzFile( szFile, szFileT, dtyNormal );
++    lstrcpy( szFile, szFileT ); /* keep POSIX path intact */
+ 
+     if ( FNoHeap( hsz = HszCreate( (PCH)szFile )))
+         return FALSE;

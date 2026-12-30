@@ -1,0 +1,65 @@
+--- heapmain.c
++++ heapmain.c
+@@ -76,22 +76,16 @@
+         return((PFGR)hOverflow);
+         }
+ 
+-    hTemp = LocalAlloc(LHND, cb);
+-    if (hTemp != NULL)
+-        return((PFGR)hTemp);
+-    else if (FTryGrow(cb))
+-        {
+-        return((PFGR)LocalAlloc(LHND, cb));
++    {
++        PFGR p = (PFGR)malloc(sizeof(int *));
++        if (p) {
++            *p = (int *)calloc(cb ? cb : 1, 1);
++            if (*p) return p;
++            free(p);
+         }
+-    else
+-        {
+-#ifdef DEBUG
+-        ErrorWithMsg(IDPMTNoMemory, " heapMan#1");
+-#else
+         Error(IDPMTNoMemory);
+-#endif
+-        return((PFGR)hOverflow);
+-        }
++        return (PFGR)hOverflow;
++    }
+ }
+ 
+ FChngSizeH(pfgrChng, cwRequest, fShrink)
+@@ -106,26 +100,11 @@
+     Assert(*(pLocalHeap+1) == 0);   /* Check for frozen heap */
+     Assert(cwRequest >= 0);
+ 
+-    if ((
+-#ifdef DEBUG
+-    pfgrNew =
+-#endif
+-    (PFGR)LocalReAlloc( (HANDLE)pfgrChng, cb, LHND)) != NULL)
+-        {
+-        Assert( pfgrNew == pfgrChng );  /* Windows guarantees this for
+-                                           movable objects */
+-        return( TRUE );
+-        }
+-    else if (FTryGrow(cb))
+-        {
+-#ifdef DEBUG
+-        pfgrNew = 
+-#endif
+-        (PFGR)LocalReAlloc( (HANDLE)pfgrChng, cb, LHND);
+-        Assert( pfgrNew != (PFGR)NULL );
+-        Assert( pfgrNew == pfgrChng );
+-        return( TRUE );
+-        }
++    if (pfgrChng && (intptr_t)pfgrChng != -1) {
++        int *np = (int *)realloc(*pfgrChng, cb ? cb : 1);
++        if (np) { *pfgrChng = np; return TRUE; }
++    }
++    if (0) {}
+     else
+         {
+ #ifdef DEBUG

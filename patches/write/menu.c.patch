@@ -1,0 +1,38 @@
+--- menu.c
++++ menu.c
+@@ -141,7 +141,7 @@
+ extern HWND vhWnd;
+ typeCP CpMacText();
+ 
+-register int rgmfT[CMENUS]; /* Our workspace for menu greying */
++int rgmfT[CMENUS]; /* Our workspace for menu greying */
+ int imi;
+ int imiMin = 0;
+ int imiMax = 0;
+@@ -635,7 +635,7 @@
+                       as a signed integer, so we can just check for
+                       the value relative to 0 */
+ 
+-  (int)((prgtsv+itsvPosition)->wTsv) = (char)pchp->hpsPos;
++  (prgtsv+itsvPosition)->wTsv = (unsigned)(char)pchp->hpsPos;
+ }
+ 
+ NEAR GetPapVals (ppap,prgtsv)  /* load pap values into rgtsv */
+@@ -662,7 +662,7 @@
+ 
+   fcid.strFcid.doc = docCur;
+   fcid.strFcid.ftc = pchp->ftc + (pchp->ftcXtra << 6);
+-  (struct FFN **)((prgtsv+itsvFfn)->wTsv) = MpFcidHffn(&fcid);
++  (prgtsv+itsvFfn)->wTsv = (uintptr_t)MpFcidHffn(&fcid);
+ }
+ 
+ 
+@@ -1215,7 +1215,7 @@
+             extern WORD wWinVer;
+             CHAR sz[ cchMaxFile ];
+ LDefaultHelp:
+-            PchFillPchId( sz, IDSTRHELPF, sizeof(sz) );
++            { extern CHAR *PchFillPchId(); PchFillPchId( sz, IDSTRHELPF, sizeof(sz) ); }
+             switch(wParam)
+                 {
+                 case imiIndex:
