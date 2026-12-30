@@ -594,7 +594,7 @@ int MulDiv(int nNumber, int nNumerator, int nDenominator) {
     return (int)(((int64_t)nNumber * (int64_t)nNumerator) / (int64_t)nDenominator);
 }
 
-FARPROC GetProcAddress(HINSTANCE hModule, LPCSTR lpProcName) {
+__attribute__((weak)) FARPROC GetProcAddress(HINSTANCE hModule, LPCSTR lpProcName) {
     (void)hModule; (void)lpProcName;
     return NULL;
 }

@@ -1463,10 +1463,17 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             cairo_restore(cr);
         }
         if (g_top_window && g_top_window->fb) {
+            cairo_surface_t *old_fb = g_top_window->fb;
+            g_top_window->fb = cairo_get_target(cr);
             SendMessage(win->hwnd, WM_PAINT, 0, 0);
-        }
-        for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
-            if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
+            for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
+                if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
+            }
+            g_top_window->fb = old_fb;
+        } else {
+            for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
+                if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
+            }
         }
     }
 }
@@ -1489,8 +1496,11 @@ static void render_dialog_window(WynWindow *dlg) {
                           cairo_image_surface_get_stride(dlg->fb));
 }
 
+static int g_in_present = 0;
+
 void wyn_present_top_window(WynWindow *top) {
-    if (!top || !top->fb) return;
+    if (!top || !top->fb || g_in_present) return;
+    g_in_present = 1;
 
     int has_overlay = (top->hmenu && g_active_menu_idx >= 0) || (top->first_child != NULL);
     if (has_overlay) {
@@ -1512,6 +1522,7 @@ void wyn_present_top_window(WynWindow *top) {
         wyn_be_present((const uint32_t *)cairo_image_surface_get_data(comp),
                        w, h, cairo_image_surface_get_stride(comp));
         cairo_surface_destroy(comp);
+        g_in_present = 0;
         return;
     }
 
@@ -1525,6 +1536,7 @@ void wyn_present_top_window(WynWindow *top) {
                    cairo_image_surface_get_width(top->fb),
                    cairo_image_surface_get_height(top->fb),
                    cairo_image_surface_get_stride(top->fb));
+    g_in_present = 0;
 }
 
 void wyn_draw_window_tree(WynWindow *top) {
@@ -2453,6 +2465,13 @@ int GetWindowText(HWND hWnd, LPSTR lpString, int nMaxCount) {
 int GetWindowTextLength(HWND hWnd) {
     WynWindow *w = wyn_get_window(hWnd);
     return w ? (int)strlen(w->text) : 0;
+}
+
+int GetClassName(HWND hWnd, LPSTR lpClassName, int nMaxCount) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !w->wndclass || !lpClassName || nMaxCount <= 0) return 0;
+    int n = snprintf(lpClassName, (size_t)nMaxCount, "%s", w->wndclass->name);
+    return (n < 0) ? 0 : (n >= nMaxCount ? nMaxCount - 1 : n);
 }
 
 BOOL GetClientRect(HWND hWnd, LPRECT lpRect) {

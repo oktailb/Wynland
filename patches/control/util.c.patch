@@ -1,0 +1,11 @@
+--- util.c
++++ util.c
+@@ -147,7 +147,7 @@
+ // USER special cases WM_WININICHANGE and reallocs a copy low
+ // for seperate address space modes like EMS
+ 
+-void FAR PASCAL SendWinIniChange(int iSection)
++void FAR PASCAL SendWinIniChange(short iSection)
+ {
+     SendMessage((HWND)-1, WM_WININICHANGE, NULL, (LONG)(LPSTR)rgpszWinIni[iSection]);
+ 

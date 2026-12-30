@@ -1,0 +1,9 @@
+--- control.h
++++ control.h
+@@ -1,4 +1,6 @@
+ #include <windows.h>
++#define itoa ctrl_itoa
++#define SendWinIniChange ctrl_SendWinIniChange
+ #include <lzexpand.h>
+ #include "../lstrfns.h"
+ #include "cprc.h"

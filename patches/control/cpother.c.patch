@@ -1,0 +1,11 @@
+--- cpother.c
++++ cpother.c
+@@ -965,7 +965,7 @@
+         break;
+ 
+       case WM_VSCROLL:
+-        LOWORD(lParam) -= OTHER_BDRSCROLL - OTHER_BORDER;
++        lParam = MAKELONG(LOWORD(lParam) - (OTHER_BDRSCROLL - OTHER_BORDER), HIWORD(lParam));
+         if (wParam == SB_ENDSCROLL)
+           {
+             SendDlgItemMessage(hDlg, LOWORD(lParam), EM_SETSEL,

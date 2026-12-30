@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin control compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin control compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -474,6 +474,65 @@ $(WINFILE_BIN): $(WINFILE_OBJS) $(WINFILE_STUB_O) $(WINFILE_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 winfile: $(WINFILE_BIN)
+
+# --- Win3.1 Control Panel (original cpl/ + control/ from build/extracted/) ---
+CTRL_SHELL_SRC := $(EXTRACTED_DIR)/win31/core/shell/cpl
+CTRL_MAIN_SRC  := $(EXTRACTED_DIR)/win31/core/shell/control
+CTRL_WORK_DIR  := $(WORK_DIR)/control_app
+CTRL_SRCS      := cpl_shell lb cpl cparrow util utiltext cpdate cpkbd cpmouse cpother cpcolor cpcolor2 cpport cpnet cpintl cpicur cpidate cpinum cpitime
+CTRL_OBJS      := $(patsubst %,$(OBJ_DIR)/ctrl_%.o,$(CTRL_SRCS))
+CTRL_STUB_O    := $(OBJ_DIR)/ctrl_linux_stub.o
+CTRL_RES_C     := $(GEN_DIR)/control_res.c
+CTRL_RES_O     := $(OBJ_DIR)/ctrl_res.o
+CTRL_BIN       := $(BIN_DIR)/control
+
+$(CTRL_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/control/*.patch)
+	@rm -rf $(CTRL_WORK_DIR)
+	@mkdir -p $(CTRL_WORK_DIR)
+	@cp $(EXTRACTED_DIR)/win31/core/shell/lstrfns.h $(WORK_DIR)/
+	@cp $(CTRL_SHELL_SRC)/cpl.c $(CTRL_WORK_DIR)/cpl_shell.c
+	@cp $(CTRL_SHELL_SRC)/lb.c $(CTRL_SHELL_SRC)/lb.h $(CTRL_SHELL_SRC)/cpl_defs.h $(CTRL_SHELL_SRC)/dosdir.h $(CTRL_SHELL_SRC)/cpl.ico $(CTRL_WORK_DIR)/
+	@cp -r $(CTRL_MAIN_SRC)/* $(CTRL_WORK_DIR)/
+	@python3 -c "import glob, os; [((d:=open(p,'rb').read()), (b'\x1a' in d and open(p,'wb').write(d.replace(b'\x1a',b'')))) for p in glob.glob('$(CTRL_WORK_DIR)/*') if os.path.isfile(p) and not p.endswith('.ico')]"
+	@for p in patches/control/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CTRL_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@printf '\n#undef INITS\n#define INITS 0x400\n#define CONTROLABOUT 0x410\n#define MMCPL 1001\n#define MENU_SCHHELP 33\n#define MENU_INDHELP 40\n#define MENU_USEHELP 41\n#define MENU_ABOUT 50\n#define MENU_EXIT 51\n#define MENU_F1 52\nMMCPL ICON cpl.ico\nMMCPL ACCELERATORS PRELOAD MOVEABLE DISCARDABLE\nBEGIN\n    VK_F1, MENU_F1, VIRTKEY\nEND\nMMCPL MENU PRELOAD MOVEABLE DISCARDABLE\n{\n    POPUP "&Settings"\n    {\n        MENUITEM SEPARATOR\n        MENUITEM "E&xit", MENU_EXIT\n    }\n    POPUP "&Help"\n    BEGIN\n        MENUITEM "&Contents", MENU_INDHELP\n        MENUITEM "&Search for Help On...", MENU_SCHHELP\n        MENUITEM "&How to Use Help", MENU_USEHELP\n        MENUITEM SEPARATOR\n        MENUITEM "&About Control Panel...", MENU_ABOUT\n    END\n}\nSTRINGTABLE PRELOAD MOVEABLE DISCARDABLE\nBEGIN\n    0x400, "Control Panel"\n    0x401, "Loading "\n    0x402, "Not enough memory available for this task."\n    0x403, "Cannot find the Control Panel components."\n    0x410, "Control Panel"\nEND\n' >> $(CTRL_WORK_DIR)/messages/usa/control.rc
+	@touch $@
+
+$(CTRL_RES_C): $(CTRL_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CTRL_WORK_DIR)/messages/usa/control.rc \
+		-D SOUNDAPP \
+		-I include -I $(CTRL_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(CTRL_WORK_DIR) -o $@
+
+$(CTRL_RES_O): $(CTRL_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/ctrl_cpl_shell.o: $(CTRL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -DSOUNDAPP -DhSetup=cpl_hSetup -DCPHelp=cpl_CPHelp -DErrMemDlg=cpl_ErrMemDlg -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell/control -c $(CTRL_WORK_DIR)/cpl_shell.c -o $@
+
+$(filter-out $(OBJ_DIR)/ctrl_cpl_shell.o,$(CTRL_OBJS)): $(OBJ_DIR)/ctrl_%.o: $(CTRL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -DSOUNDAPP -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/core/shell/control -c $(CTRL_WORK_DIR)/$*.c -o $@
+
+$(CTRL_STUB_O): stubs/control_linux.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(CTRL_BIN): $(CTRL_OBJS) $(CTRL_STUB_O) $(CTRL_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+control: $(CTRL_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

@@ -1,0 +1,78 @@
+--- cpl.c
++++ cpl.c
+@@ -109,7 +109,7 @@
+ void NEAR PASCAL DoTheMouseThing(HWND hWnd);
+ 
+ 
+-LONG API CplApplet( HWND, unsigned int, LONG, LONG );
++LRESULT API CplApplet( HWND, UINT, LPARAM, LPARAM );
+ 
+ BOOL FAR PASCAL LibMain(HANDLE hInstance, WORD wHeapSize, LPSTR lpszCmdLine)
+ {
+@@ -290,11 +290,9 @@
+ 	/* Get the "Close" and "Continue" strings
+ 	 */
+ 	LoadString(hInst, INITS+9,  szTemp, sizeof(szTemp));
+-	pszClose = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszClose = strdup(szTemp);
+ 	LoadString(hInst, INITS+10,  szTemp, sizeof(szTemp));
+-	pszContinue = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszContinue = strdup(szTemp);
+ 
+ 	/* Get the Windows and the System dirs, plus the directory for
+ 	 * installing shared files, and the full system.ini, control.ini,
+@@ -302,12 +300,10 @@
+ 	 */
+ 	GetWindowsDirectory(szTemp, sizeof(szTemp));
+ 	BackslashTerm(szTemp);
+-	pszWinDir = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszWinDir = strdup(szTemp);
+ 	GetSystemDirectory(szTemp, sizeof(szTemp));
+ 	BackslashTerm(szTemp);
+-	pszSysDir = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszSysDir = strdup(szTemp);
+ 
+ 	wClass = sizeof(szClass);
+ 	wShare = sizeof(szSharedDir);
+@@ -315,11 +311,9 @@
+ 	      szSharedDir, &wShare);
+ 
+ 	wsprintf(szTemp, "%s%s", (LPSTR)pszWinDir, (LPSTR)szSYSTEMINI);
+-	pszSystemIniPath = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszSystemIniPath = strdup(szTemp);
+ 	wsprintf(szTemp, "%s%s", (LPSTR)pszWinDir, (LPSTR)"control.ini");
+-	pszCtlIni = (PSTR)HIWORD(AddStringToObject(0L, szTemp,
+-	      ASO_FIXED | ASO_EXACT));
++	pszCtlIni = strdup(szTemp);
+ 
+ 	if (OpenFile(szSETUPINF, &os, OF_EXIST) >= 0)
+ 		lstrcpy(szSetupInfPath, os.szPathName);
+@@ -345,7 +339,7 @@
+ }
+ 
+ 
+-LONG API CplApplet(HWND hWnd, WORD Msg, LONG lParam1, LONG lParam2)
++LRESULT API CplApplet(HWND hWnd, UINT Msg, LPARAM lParam1, LPARAM lParam2)
+ {
+     int i, count;
+     LPNEWCPLINFO lpCPlInfo;
+@@ -617,11 +611,13 @@
+ 
+ #ifdef SOUNDAPP
+         case CHILD_SOUND:
+-		lpproc = MakeProcInstance((FARPROC)SoundDlg, hInst);
++		{
++		FARPROC lpproc = MakeProcInstance((FARPROC)SoundDlg, hInst);
+ 		if (lpproc) {
+ 		        DialogBox(hInst, MAKEINTRESOURCE(DLG_SOUND),  hwnd, lpproc);
+ 			FreeProcInstance(lpproc);
+ 		}
++		}
+                 break;
+ 
+ #endif

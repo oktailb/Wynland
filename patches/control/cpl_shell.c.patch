@@ -1,0 +1,127 @@
+--- cpl_shell.c
++++ cpl_shell.c
+@@ -68,7 +68,8 @@
+ HWND       hCPlLB, hCPlTB;          // list box and text box handles
+ HFONT      hCPlFont;                // handle to MMCPl font for applet names
+ HBRUSH     hCPlBk;                  // handle to MMCPl background brush
+-PCPLMODULE CPlMods[CPL_MAXMODS];    // array of ptrs to CPLMODULE struct
++PCPLMODULE CPlMods[CPL_MAXMODS];
++static WORD CPlModIdx(PCPLMODULE p){int i;for(i=0;i<CPL_MAXMODS;i++)if(CPlMods[i]==p)return (WORD)i;return 0;}    // array of ptrs to CPLMODULE struct
+ HWND       hCPlWnd = 0;             // MMCPL main window handle
+ RECT       CPlRect;                 // last valid window x,y,w,h
+ int        numApps = 0;             // number of lData's in lCPlApps[]
+@@ -107,7 +108,7 @@
+ void NEAR PASCAL CPHelp(HWND hwnd, PSTR pszHelpFile, DWORD dwContext);
+ HWND NEAR PASCAL GetRealParent(HWND hwnd);
+ 
+-LONG FAR  PASCAL CPlWndProc      ( HWND, unsigned, WORD, LONG );
++LRESULT FAR PASCAL CPlWndProc    ( HWND, unsigned, WORD, LPARAM );
+ LONG FAR  PASCAL fnText          ( HWND, unsigned, WORD, LONG );
+ int  FAR  PASCAL MessageFilter(int nCode, WORD wParam, LPMSG lpMsg);
+ 
+@@ -129,7 +130,7 @@
+     }
+     while (*pstr++ = *szName++);
+                 
+-    return (int)GetTextExtent(hDC, szBuffer, lstrlen(szBuffer));
++    return (int)LOWORD(GetTextExtent(hDC, szBuffer, lstrlen(szBuffer)));
+ }
+ 
+ #if 1
+@@ -267,7 +268,7 @@
+                 numApps+MENU_SETTINGS, szBuffer );
+ 
+     numApps++;
+-    SendMessage( hCPlLB, LB_ADDSTRING, 0, MAKELONG( pCPlMod, iIndex ) );
++    SendMessage( hCPlLB, LB_ADDSTRING, 0, MAKELONG( CPlModIdx(pCPlMod), iIndex ) );
+ }
+ 
+ 
+@@ -287,13 +288,13 @@
+ 
+     	NewCPlInfo.dwSize = 0L;
+     	NewCPlInfo.dwFlags = 0L;
+-        (*pCPlMod->lpfnCPlApplet)(hCPlWnd, CPL_NEWINQUIRE, (LONG)i, (LONG)(LPCPLINFO)&NewCPlInfo);
++        (*pCPlMod->lpfnCPlApplet)(hCPlWnd, CPL_NEWINQUIRE, (LONG)i, (LPARAM)(uintptr_t)&NewCPlInfo);
+ 
+ 	if (NewCPlInfo.dwSize == sizeof(NEWCPLINFO)) {
+             SetAppItems(pCPlMod, NULL, &NewCPlInfo, pCPlApp, i);
+ 	} else {
+ 	    // old method
+-	    (*pCPlMod->lpfnCPlApplet)(hCPlWnd, CPL_INQUIRE, (LONG)i, (LONG)(LPCPLINFO)&CPlInfo);
++	    (*pCPlMod->lpfnCPlApplet)(hCPlWnd, CPL_INQUIRE, (LONG)i, (LPARAM)(uintptr_t)&CPlInfo);
+             SetAppItems(pCPlMod, &CPlInfo, NULL, pCPlApp, i);
+ 	}
+     }
+@@ -332,7 +333,7 @@
+         lData = SendMessage( hCPlLB, LB_GETITEMDATA, i, 0L );
+ 
+         iApplet = (int)HIWORD( lData );
+-        pCPlMod = (PCPLMODULE)LOWORD( lData );
++        pCPlMod = CPlMods[LOWORD( lData )];
+         pCPlApp = pCPlMod ? &pCPlMod->pCPlApps[iApplet] : NULL;
+ 
+         if (pCPlApp && NameCmp(szName, pCPlApp->pszName))
+@@ -774,7 +775,7 @@
+         hCur = SetCursor( LoadCursor( NULL, IDC_WAIT ) );
+ 
+     iApplet = (int)HIWORD( lData );
+-    pCPlMod = (PCPLMODULE)LOWORD( lData );
++    pCPlMod = CPlMods[LOWORD( lData )];
+     pCPlApp = pCPlMod ? &pCPlMod->pCPlApps[iApplet] : NULL;
+ 
+     if (pCPlApp)
+@@ -982,7 +983,7 @@
+         //
+         if ( (lItemData = SendMessage( hCPlLB, LB_GETITEMDATA, i, 0L )) != LB_ERR )
+         {
+-            pCPlApp = ((PCPLMODULE)LOWORD(lItemData))->pCPlApps + HIWORD(lItemData);
++            pCPlApp = CPlMods[LOWORD(lItemData)]->pCPlApps + HIWORD(lItemData);
+             pstr = pCPlApp->pszName;
+ 
+ 	    // look for accelerator part "&x"
+@@ -1014,7 +1015,7 @@
+ 
+ /* Main Window Procedure for MMCPl.*/
+ 
+-LONG FAR PASCAL CPlWndProc(HWND hWnd, unsigned iMessage, WORD wParam, LONG lParam )
++LRESULT FAR PASCAL CPlWndProc(HWND hWnd, unsigned iMessage, WORD wParam, LPARAM lParam )
+ {
+     LPDRAWITEMSTRUCT    drwI;
+     LPMEASUREITEMSTRUCT measI;
+@@ -1197,7 +1198,7 @@
+                 //
+                 if ( (lItemData = SendMessage( hCPlLB, LB_GETITEMDATA, i, 0L )) != LB_ERR )
+                 {
+-                    pCPlApp = ((PCPLMODULE)LOWORD(lItemData))->pCPlApps + HIWORD(lItemData);
++                    pCPlApp = CPlMods[LOWORD(lItemData)]->pCPlApps + HIWORD(lItemData);
+                     if ( (*(pCPlApp->pszName) | 0x20) == wParam )
+                     {
+                         // 
+@@ -1262,7 +1263,7 @@
+             drwI = (LPDRAWITEMSTRUCT)lParam;
+ 
+             if ( ((int)drwI->itemID >= 0)                       &&
+-                 (pCPlMod = (PCPLMODULE)LOWORD(drwI->itemData)) &&
++                 (pCPlMod = CPlMods[LOWORD(drwI->itemData)]) &&
+                  (pCPlApp = pCPlMod->pCPlApps + HIWORD(drwI->itemData)) )
+             {
+                 // Draw the icon if we must
+@@ -1649,7 +1650,7 @@
+ 
+         if (IsWindowEnabled(hCPlWnd)) {
+             if (*szCmdLine)
+-                SendMessage(hCPlWnd, WM_CPL_LAUNCH, 0, (LONG)(LPSTR)szCmdLine);
++                SendMessage(hCPlWnd, WM_CPL_LAUNCH, 0, (LPARAM)(uintptr_t)szCmdLine);
+ 
+ 	    return TRUE;
+         }
+@@ -1738,7 +1739,7 @@
+     // bring up any app on the cmd line
+     //
+     if (*szCmdLine)
+-        PostMessage(hCPlWnd, WM_CPL_LAUNCH, hCPlWnd, (LONG)(LPSTR)szCmdLine);
++        PostMessage(hCPlWnd, WM_CPL_LAUNCH, hCPlWnd, (LPARAM)(uintptr_t)szCmdLine);
+ 
+     while (GetMessage(&rMsg,NULL, 0, 0)) {
+             

@@ -1,0 +1,80 @@
+--- lb.c
++++ lb.c
+@@ -25,12 +25,12 @@
+ #define PUBLIC  FAR PASCAL
+ #define PRIVATE NEAR PASCAL
+ 
+-#define LBH(hwnd)        (HANDLE)(GetWindowWord(hwnd,GWW_HANDLE))
++#define LBH(hwnd)        (HANDLE)(GetWindowLong(hwnd,GWW_HANDLE))
+ #define LBP(hwnd)        ((PLB)LBH(hwnd))
+ 
+ typedef LONG (FAR PASCAL *LPWNDPROC)();
+ 
+-LONG EXPORT lbWndProc(HWND,WORD,WORD,LONG);
++LRESULT EXPORT lbWndProc(HWND,WORD,WORD,LPARAM);
+ 
+ #define SCROLLWIDTH (GetSystemMetrics(SM_CXVSCROLL) - GetSystemMetrics(SM_CXBORDER))
+ 
+@@ -68,7 +68,7 @@
+     return TRUE;
+ }
+ 
+-LONG PRIVATE lbNotifyParent(PLB plb, WORD msg, WORD wParam, LONG lParam)
++LRESULT PRIVATE lbNotifyParent(PLB plb, WORD msg, WORD wParam, LPARAM lParam)
+ {
+     if(plb->hwndOwner)
+         return SendMessage(plb->hwndOwner,msg,wParam,lParam);
+@@ -94,7 +94,7 @@
+     di.hwndItem = plb->hwnd;
+     di.itemData = plb->lData[i];
+ 
+-    lbNotifyParent(plb,WM_DELETEITEM,0,(LONG)(LPSTR)&di);
++    lbNotifyParent(plb,WM_DELETEITEM,0,(LPARAM)(uintptr_t)&di);
+ 
+     plb->nItems--;
+ 
+@@ -171,7 +171,7 @@
+         if (plb->flb & LB_FOCUS)
+             di.itemState |= ODS_FOCUS;
+ 
+-        lbNotifyParent(plb,WM_DRAWITEM,0,(LONG)(LPSTR)&di);
++        lbNotifyParent(plb,WM_DRAWITEM,0,(LPARAM)(uintptr_t)&di);
+     }
+ 
+     if (fGetDC)
+@@ -280,7 +280,7 @@
+     if (!h)
+         return FALSE;
+ 
+-    SetWindowWord(hwnd,GWW_HANDLE,h);
++    SetWindowLong(hwnd,GWW_HANDLE,(LONG)h);
+     plb = LBP(hwnd);
+ 
+     mi.CtlType     = ODT_LISTBOX;
+@@ -300,7 +300,7 @@
+     //plb->flb       = 0;
+     //plb->iCurSel   = 0;
+ 
+-    lbNotifyParent(plb,WM_MEASUREITEM,0,(LONG)(LPSTR)&mi);
++    lbNotifyParent(plb,WM_MEASUREITEM,0,(LPARAM)(uintptr_t)&mi);
+ 
+     plb->dx = mi.itemWidth;
+     plb->dy = mi.itemHeight;
+@@ -326,7 +326,7 @@
+ |       TRUE if successful, FALSE if not                                     |
+ |                                                                            |
+ \*--------------------------------------------------------------------------*/
+-LONG EXPORT lbWndProc(HWND hwnd, WORD msg, WORD wParam, LONG lParam)
++LRESULT EXPORT lbWndProc(HWND hwnd, WORD msg, WORD wParam, LPARAM lParam)
+ {
+     PAINTSTRUCT ps;
+     HANDLE	h;
+@@ -385,7 +385,7 @@
+             if (h = LBH(hwnd))
+ 	    {
+                 SendMessage(hwnd,LB_RESETCONTENT,0,0l);
+-		SetWindowWord(hwnd,GWW_HANDLE,0);
++		SetWindowLong(hwnd,GWW_HANDLE,0);
+ 		LocalFree(h);
+ 	    }
+ 	    break;

@@ -748,10 +748,15 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CB_DELETESTRING    0x0404
 #define CB_FINDSTRING      0x040C
 #define CB_LIMITTEXT       0x0401
+#define CB_DIR             0x0405
+#define CB_SELECTSTRING    0x040D
 #define CB_SHOWDROPDOWN    0x040F
 #define CBN_SELCHANGE      1
 #define CBN_SETFOCUS       3
 #define CBN_EDITCHANGE     5
+#define CBN_ERRSPACE       (-1)
+#define SM_CYVSCROLL       20
+#define SM_CYVTHUMB        9
 #define DLGC_WANTALLKEYS   0x0004
 #define DLGC_HASSETSEL     0x0008
 #define RGN_DIFF           4
@@ -1402,6 +1407,7 @@ BOOL    ReleaseCapture(void);
 BOOL    SetWindowText(HWND hWnd, LPCSTR lpString);
 int     GetWindowText(HWND hWnd, LPSTR lpString, int nMaxCount);
 int     GetWindowTextLength(HWND hWnd);
+int     GetClassName(HWND hWnd, LPSTR lpClassName, int nMaxCount);
 
 BOOL    GetClientRect(HWND hWnd, LPRECT lpRect);
 BOOL    GetWindowRect(HWND hWnd, LPRECT lpRect);
