@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 #include <ctype.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -632,4 +633,415 @@ BOOL WINAPI mciGetErrorString(DWORD wError, LPSTR lpstrBuffer, UINT uLength) {
     }
     snprintf(lpstrBuffer, (size_t)uLength, "%s", msg);
     return TRUE;
+}
+
+/* ---- MMIO (RIFF/WAVE file I/O) for original sonic/soundrec ---- */
+typedef struct WynMmio {
+    int   in_use;
+    int   fd;
+    char *mem_buf;
+    long  mem_pos;
+    long  mem_len;
+    int   is_mem;
+} WynMmio;
+
+static WynMmio g_mmio[16];
+
+static WynMmio *mmio_get(HMMIO h) {
+    int idx = (int)h - 1;
+    if (idx < 0 || idx >= 16 || !g_mmio[idx].in_use) return NULL;
+    return &g_mmio[idx];
+}
+
+static long mmio_cur_pos(WynMmio *m) {
+    if (m->is_mem) return m->mem_pos;
+    return (long)lseek(m->fd, 0, SEEK_CUR);
+}
+
+static long mmio_do_seek(WynMmio *m, long off, int origin) {
+    if (m->is_mem) {
+        long np = (origin == SEEK_CUR) ? m->mem_pos + off
+                : (origin == SEEK_END) ? m->mem_len + off : off;
+        if (np < 0) np = 0;
+        if (np > m->mem_len) np = m->mem_len;
+        m->mem_pos = np;
+        return np;
+    }
+    return (long)lseek(m->fd, (off_t)off, origin);
+}
+
+HMMIO WINAPI mmioOpen(LPSTR szFileName, LPMMIOINFO lpmmioinfo, DWORD dwOpenFlags) {
+    int slot = -1;
+    for (int i = 0; i < 16; ++i) {
+        if (!g_mmio[i].in_use) { slot = i; break; }
+    }
+    if (slot < 0) return 0;
+    WynMmio *m = &g_mmio[slot];
+    memset(m, 0, sizeof(*m));
+    m->fd = -1;
+
+    if (lpmmioinfo && lpmmioinfo->fccIOProc == FOURCC_MEM) {
+        m->is_mem = 1;
+        m->mem_buf = lpmmioinfo->pchBuffer;
+        m->mem_len = lpmmioinfo->cchBuffer;
+        m->mem_pos = 0;
+        m->in_use = 1;
+        return (HMMIO)(slot + 1);
+    }
+
+    if (!szFileName || !szFileName[0]) {
+        if (lpmmioinfo) lpmmioinfo->wErrorRet = MMIOERR_FILENOTFOUND;
+        return 0;
+    }
+
+    if (dwOpenFlags & MMIO_EXIST) {
+        return (access(szFileName, F_OK) == 0) ? (HMMIO)1 : 0;
+    }
+
+    int flags = O_RDONLY;
+    if (dwOpenFlags & MMIO_WRITE) flags = O_WRONLY;
+    else if (dwOpenFlags & MMIO_READWRITE) flags = O_RDWR;
+    if (dwOpenFlags & MMIO_CREATE) {
+        flags |= O_CREAT | O_TRUNC;
+        if ((flags & O_ACCMODE) == O_RDONLY) flags = (flags & ~O_ACCMODE) | O_RDWR;
+    }
+    int fd = open(szFileName, flags, 0644);
+    if (fd < 0) {
+        if (lpmmioinfo) lpmmioinfo->wErrorRet = MMIOERR_CANNOTOPEN;
+        return 0;
+    }
+    m->fd = fd;
+    m->in_use = 1;
+    return (HMMIO)(slot + 1);
+}
+
+UINT WINAPI mmioClose(HMMIO hmmio, UINT uFlags) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m) return MMIOERR_CANNOTOPEN;
+    if (!m->is_mem && !(uFlags & MMIO_FHOPEN) && m->fd >= 0) {
+        close(m->fd);
+    }
+    m->in_use = 0;
+    return 0;
+}
+
+LONG WINAPI mmioRead(HMMIO hmmio, char *pch, LONG cch) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !pch || cch < 0) return -1;
+    if (m->is_mem) {
+        long avail = m->mem_len - m->mem_pos;
+        if (avail < 0) avail = 0;
+        long take = (cch < avail) ? cch : avail;
+        if (take > 0 && m->mem_buf) memcpy(pch, m->mem_buf + m->mem_pos, (size_t)take);
+        m->mem_pos += take;
+        return (LONG)take;
+    }
+    ssize_t n = read(m->fd, pch, (size_t)cch);
+    return (n < 0) ? -1 : (LONG)n;
+}
+
+LONG WINAPI mmioWrite(HMMIO hmmio, const char *pch, LONG cch) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !pch || cch < 0) return -1;
+    if (m->is_mem) {
+        long avail = m->mem_len - m->mem_pos;
+        if (avail < 0) avail = 0;
+        long put = (cch < avail) ? cch : avail;
+        if (put > 0 && m->mem_buf) memcpy(m->mem_buf + m->mem_pos, pch, (size_t)put);
+        m->mem_pos += put;
+        return (LONG)put;
+    }
+    ssize_t n = write(m->fd, pch, (size_t)cch);
+    return (n < 0) ? -1 : (LONG)n;
+}
+
+LONG WINAPI mmioSeek(HMMIO hmmio, LONG lOffset, int iOrigin) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m) return -1;
+    return (LONG)mmio_do_seek(m, lOffset, iOrigin);
+}
+
+UINT WINAPI mmioGetInfo(HMMIO hmmio, LPMMIOINFO lpmmioinfo, UINT uFlags) {
+    (void)uFlags;
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !lpmmioinfo) return MMIOERR_CANNOTOPEN;
+    memset(lpmmioinfo, 0, sizeof(*lpmmioinfo));
+    lpmmioinfo->hmmio = hmmio;
+    lpmmioinfo->pchBuffer = m->mem_buf;
+    lpmmioinfo->cchBuffer = m->mem_len;
+    lpmmioinfo->pchNext = m->mem_buf ? m->mem_buf + m->mem_pos : NULL;
+    lpmmioinfo->pchEndRead = m->mem_buf ? m->mem_buf + m->mem_len : NULL;
+    lpmmioinfo->pchEndWrite = m->mem_buf ? m->mem_buf + m->mem_len : NULL;
+    lpmmioinfo->lDiskOffset = (LONG)mmio_cur_pos(m);
+    return 0;
+}
+
+UINT WINAPI mmioDescend(HMMIO hmmio, LPMMCKINFO lpck, const MMCKINFO *lpckParent, UINT uFlags) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !lpck) return MMIOERR_CANNOTOPEN;
+    FOURCC want_id = lpck->ckid;
+    FOURCC want_fcc = lpck->fccType;
+    long limit = 0;
+    if (lpckParent) {
+        limit = (long)lpckParent->dwDataOffset + (long)lpckParent->cksize;
+    }
+    for (;;) {
+        long pos = mmio_cur_pos(m);
+        if (lpckParent && pos + 8 > limit) return MMIOERR_CHUNKNOTFOUND;
+        uint8_t hdr[8];
+        if (mmioRead(hmmio, (char *)hdr, 8) != 8) return MMIOERR_CHUNKNOTFOUND;
+        FOURCC id = (FOURCC)hdr[0] | ((FOURCC)hdr[1] << 8) | ((FOURCC)hdr[2] << 16) | ((FOURCC)hdr[3] << 24);
+        DWORD sz = (DWORD)hdr[4] | ((DWORD)hdr[5] << 8) | ((DWORD)hdr[6] << 16) | ((DWORD)hdr[7] << 24);
+        lpck->ckid = id;
+        lpck->cksize = sz;
+        lpck->dwDataOffset = (DWORD)(pos + 8);
+        lpck->fccType = 0;
+        lpck->dwFlags = 0;
+        if (id == FOURCC_RIFF || id == FOURCC_LIST) {
+            uint8_t ft[4];
+            if (mmioRead(hmmio, (char *)ft, 4) != 4) return MMIOERR_CHUNKNOTFOUND;
+            lpck->fccType = (FOURCC)ft[0] | ((FOURCC)ft[1] << 8) | ((FOURCC)ft[2] << 16) | ((FOURCC)ft[3] << 24);
+        }
+        int match = 1;
+        if (uFlags & MMIO_FINDRIFF) match = (id == FOURCC_RIFF && (!want_fcc || lpck->fccType == want_fcc));
+        else if (uFlags & MMIO_FINDLIST) match = (id == FOURCC_LIST && (!want_fcc || lpck->fccType == want_fcc));
+        else if (uFlags & MMIO_FINDCHUNK) match = (id == want_id);
+        if (match) return 0;
+        long skip = (long)lpck->dwDataOffset + (long)((sz + 1U) & ~1U);
+        mmio_do_seek(m, skip, SEEK_SET);
+    }
+}
+
+UINT WINAPI mmioAscend(HMMIO hmmio, LPMMCKINFO lpck, UINT uFlags) {
+    (void)uFlags;
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !lpck) return MMIOERR_CANNOTOPEN;
+    if (lpck->dwFlags & MMIO_DIRTY) {
+        long cur = mmio_cur_pos(m);
+        long sz = cur - (long)lpck->dwDataOffset;
+        if (sz < 0) sz = 0;
+        lpck->cksize = (DWORD)sz;
+        if (sz & 1) {
+            char z = 0;
+            (void)mmioWrite(hmmio, &z, 1);
+            cur++;
+        }
+        mmio_do_seek(m, (long)lpck->dwDataOffset - 4, SEEK_SET);
+        uint8_t b[4] = {
+            (uint8_t)(lpck->cksize & 0xFFU),
+            (uint8_t)((lpck->cksize >> 8) & 0xFFU),
+            (uint8_t)((lpck->cksize >> 16) & 0xFFU),
+            (uint8_t)((lpck->cksize >> 24) & 0xFFU),
+        };
+        (void)mmioWrite(hmmio, (const char *)b, 4);
+        mmio_do_seek(m, cur, SEEK_SET);
+        lpck->dwFlags &= ~MMIO_DIRTY;
+        return 0;
+    }
+    long target = (long)lpck->dwDataOffset + (long)((lpck->cksize + 1U) & ~1U);
+    mmio_do_seek(m, target, SEEK_SET);
+    return 0;
+}
+
+UINT WINAPI mmioCreateChunk(HMMIO hmmio, LPMMCKINFO lpck, UINT uFlags) {
+    WynMmio *m = mmio_get(hmmio);
+    if (!m || !lpck) return MMIOERR_CANNOTOPEN;
+    FOURCC id = lpck->ckid;
+    if (uFlags & MMIO_CREATERIFF) id = FOURCC_RIFF;
+    else if (uFlags & MMIO_CREATELIST) id = FOURCC_LIST;
+    long pos = mmio_cur_pos(m);
+    uint8_t hdr[8] = {
+        (uint8_t)(id & 0xFFU), (uint8_t)((id >> 8) & 0xFFU),
+        (uint8_t)((id >> 16) & 0xFFU), (uint8_t)((id >> 24) & 0xFFU),
+        (uint8_t)(lpck->cksize & 0xFFU), (uint8_t)((lpck->cksize >> 8) & 0xFFU),
+        (uint8_t)((lpck->cksize >> 16) & 0xFFU), (uint8_t)((lpck->cksize >> 24) & 0xFFU),
+    };
+    if (mmioWrite(hmmio, (const char *)hdr, 8) != 8) return MMIOERR_CANNOTWRITE;
+    lpck->ckid = id;
+    lpck->dwDataOffset = (DWORD)(pos + 8);
+    lpck->dwFlags = MMIO_DIRTY;
+    if (id == FOURCC_RIFF || id == FOURCC_LIST) {
+        uint8_t ft[4] = {
+            (uint8_t)(lpck->fccType & 0xFFU), (uint8_t)((lpck->fccType >> 8) & 0xFFU),
+            (uint8_t)((lpck->fccType >> 16) & 0xFFU), (uint8_t)((lpck->fccType >> 24) & 0xFFU),
+        };
+        if (mmioWrite(hmmio, (const char *)ft, 4) != 4) return MMIOERR_CANNOTWRITE;
+    }
+    return 0;
+}
+
+/* ---- Waveform playback/recording (waveOut* / waveIn*) backed by SDL3 ---- */
+typedef struct WynWaveDev {
+    int              in_use;
+    int              is_in;
+    SDL_AudioSpec    spec;
+    SDL_AudioStream *stream;
+    HWND             cb_hwnd;
+    DWORD            bytes_done;
+} WynWaveDev;
+
+static WynWaveDev g_wout, g_win;
+
+static int pcm_to_sdl_spec(const WAVEFORMAT *lpFormat, SDL_AudioSpec *spec) {
+    if (!lpFormat || lpFormat->wFormatTag != WAVE_FORMAT_PCM) return 0;
+    const PCMWAVEFORMAT *pcm = (const PCMWAVEFORMAT *)lpFormat;
+    if (pcm->wf.nChannels < 1 || pcm->wf.nChannels > 2 || pcm->wf.nSamplesPerSec == 0) return 0;
+    spec->freq = (int)pcm->wf.nSamplesPerSec;
+    spec->channels = (int)pcm->wf.nChannels;
+    if (pcm->wBitsPerSample == 8) spec->format = SDL_AUDIO_U8;
+    else if (pcm->wBitsPerSample == 16) spec->format = SDL_AUDIO_S16LE;
+    else return 0;
+    return 1;
+}
+
+UINT WINAPI waveOutOpen(HWAVEOUT *lphWaveOut, UINT uDeviceID,
+                        const WAVEFORMAT *lpFormat, DWORD dwCallback,
+                        DWORD dwInstance, DWORD dwFlags) {
+    (void)uDeviceID; (void)dwInstance;
+    SDL_AudioSpec spec;
+    if (!pcm_to_sdl_spec(lpFormat, &spec)) return WAVERR_BADFORMAT;
+    if (dwFlags & WAVE_FORMAT_QUERY) return 0;
+    if (!ensure_audio()) return MMSYSERR_NODRIVER;
+    memset(&g_wout, 0, sizeof(g_wout));
+    g_wout.spec = spec;
+    g_wout.in_use = 1;
+    if ((dwFlags & CALLBACK_TYPEMASK) == CALLBACK_WINDOW) g_wout.cb_hwnd = (HWND)dwCallback;
+    g_wout.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    if (g_wout.stream) SDL_ResumeAudioStreamDevice(g_wout.stream);
+    if (lphWaveOut) *lphWaveOut = (HWAVEOUT)1;
+    if (g_wout.cb_hwnd) PostMessage(g_wout.cb_hwnd, MM_WOM_OPEN, 1, 0);
+    return 0;
+}
+
+UINT WINAPI waveOutClose(HWAVEOUT hWaveOut) {
+    (void)hWaveOut;
+    HWND cb = g_wout.cb_hwnd;
+    if (g_wout.stream) { SDL_DestroyAudioStream(g_wout.stream); g_wout.stream = NULL; }
+    g_wout.in_use = 0;
+    if (cb) PostMessage(cb, MM_WOM_CLOSE, 1, 0);
+    return 0;
+}
+
+UINT WINAPI waveOutPrepareHeader(HWAVEOUT hWaveOut, LPWAVEHDR lpWaveOutHdr, UINT uSize) {
+    (void)hWaveOut; (void)uSize;
+    if (!lpWaveOutHdr) return MMSYSERR_INVALPARAM;
+    lpWaveOutHdr->dwFlags |= WHDR_PREPARED;
+    return 0;
+}
+
+UINT WINAPI waveOutUnprepareHeader(HWAVEOUT hWaveOut, LPWAVEHDR lpWaveOutHdr, UINT uSize) {
+    (void)hWaveOut; (void)uSize;
+    if (!lpWaveOutHdr) return MMSYSERR_INVALPARAM;
+    lpWaveOutHdr->dwFlags &= ~WHDR_PREPARED;
+    return 0;
+}
+
+UINT WINAPI waveOutWrite(HWAVEOUT hWaveOut, LPWAVEHDR lpWaveOutHdr, UINT uSize) {
+    (void)hWaveOut; (void)uSize;
+    if (!lpWaveOutHdr || !g_wout.in_use) return MMSYSERR_INVALHANDLE;
+    if (g_wout.stream && lpWaveOutHdr->lpData && lpWaveOutHdr->dwBufferLength > 0) {
+        (void)SDL_PutAudioStreamData(g_wout.stream, lpWaveOutHdr->lpData, (int)lpWaveOutHdr->dwBufferLength);
+        (void)SDL_FlushAudioStream(g_wout.stream);
+        g_wout.bytes_done += lpWaveOutHdr->dwBufferLength;
+    }
+    lpWaveOutHdr->dwFlags |= WHDR_DONE;
+    if (g_wout.cb_hwnd) PostMessage(g_wout.cb_hwnd, MM_WOM_DONE, 1, (LPARAM)(uintptr_t)lpWaveOutHdr);
+    return 0;
+}
+
+UINT WINAPI waveOutReset(HWAVEOUT hWaveOut) {
+    (void)hWaveOut;
+    if (g_wout.stream) SDL_ClearAudioStream(g_wout.stream);
+    g_wout.bytes_done = 0;
+    return 0;
+}
+
+UINT WINAPI waveOutGetPosition(HWAVEOUT hWaveOut, LPMMTIME lpInfo, UINT uSize) {
+    (void)hWaveOut; (void)uSize;
+    if (!lpInfo) return MMSYSERR_INVALPARAM;
+    int fsz = SDL_AUDIO_FRAMESIZE(g_wout.spec);
+    if (fsz <= 0) fsz = 1;
+    if (lpInfo->wType == TIME_BYTES) lpInfo->u.cb = g_wout.bytes_done;
+    else if (lpInfo->wType == TIME_SAMPLES) lpInfo->u.sample = g_wout.bytes_done / (DWORD)fsz;
+    else {
+        lpInfo->wType = TIME_BYTES;
+        lpInfo->u.cb = g_wout.bytes_done;
+    }
+    return 0;
+}
+
+UINT WINAPI waveInOpen(HWAVEIN *lphWaveIn, UINT uDeviceID,
+                       const WAVEFORMAT *lpFormat, DWORD dwCallback,
+                       DWORD dwInstance, DWORD dwFlags) {
+    (void)uDeviceID; (void)dwInstance;
+    SDL_AudioSpec spec;
+    if (!pcm_to_sdl_spec(lpFormat, &spec)) return WAVERR_BADFORMAT;
+    if (dwFlags & WAVE_FORMAT_QUERY) return 0;
+    if (!ensure_audio()) return MMSYSERR_NODRIVER;
+    memset(&g_win, 0, sizeof(g_win));
+    g_win.is_in = 1;
+    g_win.spec = spec;
+    g_win.in_use = 1;
+    if ((dwFlags & CALLBACK_TYPEMASK) == CALLBACK_WINDOW) g_win.cb_hwnd = (HWND)dwCallback;
+    g_win.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
+    if (lphWaveIn) *lphWaveIn = (HWAVEIN)2;
+    if (g_win.cb_hwnd) PostMessage(g_win.cb_hwnd, MM_WIM_OPEN, 2, 0);
+    return 0;
+}
+
+UINT WINAPI waveInClose(HWAVEIN hWaveIn) {
+    (void)hWaveIn;
+    HWND cb = g_win.cb_hwnd;
+    if (g_win.stream) { SDL_DestroyAudioStream(g_win.stream); g_win.stream = NULL; }
+    g_win.in_use = 0;
+    if (cb) PostMessage(cb, MM_WIM_CLOSE, 2, 0);
+    return 0;
+}
+
+UINT WINAPI waveInPrepareHeader(HWAVEIN hWaveIn, LPWAVEHDR lpWaveInHdr, UINT uSize) {
+    (void)hWaveIn; (void)uSize;
+    if (!lpWaveInHdr) return MMSYSERR_INVALPARAM;
+    lpWaveInHdr->dwFlags |= WHDR_PREPARED;
+    return 0;
+}
+
+UINT WINAPI waveInUnprepareHeader(HWAVEIN hWaveIn, LPWAVEHDR lpWaveInHdr, UINT uSize) {
+    (void)hWaveIn; (void)uSize;
+    if (!lpWaveInHdr) return MMSYSERR_INVALPARAM;
+    lpWaveInHdr->dwFlags &= ~WHDR_PREPARED;
+    return 0;
+}
+
+UINT WINAPI waveInAddBuffer(HWAVEIN hWaveIn, LPWAVEHDR lpWaveInHdr, UINT uSize) {
+    (void)hWaveIn; (void)uSize;
+    if (!lpWaveInHdr || !g_win.in_use) return MMSYSERR_INVALHANDLE;
+    lpWaveInHdr->dwBytesRecorded = 0;
+    if (g_win.stream && lpWaveInHdr->lpData && lpWaveInHdr->dwBufferLength > 0) {
+        int got = SDL_GetAudioStreamData(g_win.stream, lpWaveInHdr->lpData, (int)lpWaveInHdr->dwBufferLength);
+        if (got > 0) {
+            lpWaveInHdr->dwBytesRecorded = (DWORD)got;
+            g_win.bytes_done += (DWORD)got;
+        }
+    }
+    return 0;
+}
+
+UINT WINAPI waveInStart(HWAVEIN hWaveIn) {
+    (void)hWaveIn;
+    if (g_win.stream) SDL_ResumeAudioStreamDevice(g_win.stream);
+    return 0;
+}
+
+UINT WINAPI waveInReset(HWAVEIN hWaveIn) {
+    (void)hWaveIn;
+    if (g_win.stream) SDL_PauseAudioStreamDevice(g_win.stream);
+    return 0;
+}
+
+UINT WINAPI waveInGetPosition(HWAVEIN hWaveIn, LPMMTIME lpInfo, UINT uSize) {
+    (void)hWaveIn; (void)uSize;
+    if (!lpInfo) return MMSYSERR_INVALPARAM;
+    lpInfo->wType = TIME_BYTES;
+    lpInfo->u.cb = g_win.bytes_done;
+    return 0;
 }

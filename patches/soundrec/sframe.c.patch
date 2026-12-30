@@ -1,0 +1,18 @@
+--- sframe.c
++++ sframe.c
+@@ -55,12 +55,12 @@
+  *
+  * Window procedure for "tb_sframe" window class.
+  */
+-LONG FAR PASCAL _export
++LRESULT FAR PASCAL _export
+ SFrameWndProc(hwnd, wMsg, wParam, lParam)
+ HWND		hwnd;
+-unsigned	wMsg;
++UINT		wMsg;
+ WORD		wParam;
+-long		lParam;
++LPARAM		lParam;
+ {
+ 	PAINTSTRUCT	ps;
+ 	HDC		hdc;

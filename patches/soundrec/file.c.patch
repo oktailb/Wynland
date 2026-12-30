@@ -1,0 +1,11 @@
+--- file.c
++++ file.c
+@@ -241,7 +241,7 @@
+ 
+         /* switch to the new file name */
+ 	lstrcpy(gachFileName, aszFile);
+-	AnsiUpper(gachFileName);
++	if (!strchr(gachFileName, '/')) AnsiUpper(gachFileName);
+ 
+ 	/* show hourglass cursor */
+ 	hcurPrev = SetCursor(LoadCursor(NULL, IDC_WAIT));

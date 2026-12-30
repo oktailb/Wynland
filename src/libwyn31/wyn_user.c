@@ -4167,9 +4167,19 @@ HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
     w->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
     if (dr->menu_name && dr->menu_name[0]) {
         HMENU hm = LoadMenu(hInstance, dr->menu_name);
-        if (hm) SetMenu(hdlg, hm);
+        if (hm) {
+            SetMenu(hdlg, hm);
+            int mh = wyn_menu_bar_height(w);
+            if (mh > 0) {
+                w->h += mh;
+                update_client_metrics(w);
+                wyn_be_resize_window(w->w, w->h);
+            }
+        }
     }
 
+    int prev_dlg_guard = s_in_render_dlg;
+    s_in_render_dlg = 1;
     for (size_t i = 0; i < dr->item_count; ++i) {
         const WynDialogItemDef *it = &dr->items[i];
         int ix = (it->x * bx) / 4;
@@ -4179,6 +4189,7 @@ HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
         CreateWindow(it->class_name, it->text, it->style,
                      ix, iy, iw, ih, hdlg, (HMENU)(uintptr_t)it->id, hInstance, NULL);
     }
+    s_in_render_dlg = prev_dlg_guard;
     if (w->dlg_proc) {
         w->dlg_proc(hdlg, WM_INITDIALOG, 0, dwInitParam);
     }

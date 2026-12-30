@@ -1,0 +1,64 @@
+--- edit.c
++++ edit.c
+@@ -235,12 +235,12 @@
+ 			    
+ 		/* Output a sample */
+ 		if (fEightOut)
+-			*((BYTE huge *) pchDst)++ = (BYTE) iTemp;
++			*pchDst++ = (BYTE) iTemp;
+ 		else
+ 			*piDst++ = iTemp;
+ 		if (fStereoOut) {
+ 			if (fEightOut)
+-				*((BYTE huge *) pchDst)++ = (BYTE) iTemp2;
++				*pchDst++ = (BYTE) iTemp2;
+ 			else
+ 				*piDst++ = iTemp2;			    
+ 		}
+@@ -483,13 +483,13 @@
+ 		if (fEightOut)
+ 		{
+ 			while (lSamplesDst-- > 0)
+-				*((BYTE huge *) pchDst)++ = 128;
++				*pchDst++ = 128;
+ 		}
+ 		else
+ 		{
+ 			piDst = (int huge *) pchDst;
+ 			while (lSamplesDst-- > 0)
+-				*((int huge *) piDst)++ = 0;
++				*piDst++ = 0;
+ 		}
+ 		glWaveSamplesValid += lSamplesToAdd;
+ 	}
+@@ -923,7 +923,7 @@
+ 			iPrevSample = *((BYTE huge *) (pchSrc - 1));
+ 			while (lSamplesSrc-- > 0)
+ 			{
+-				iSample = *--((BYTE huge *) pchSrc);
++				iSample = *--pchSrc;
+ 				*--pchDst = (BYTE)((iSample + iPrevSample)/2);
+ 				*--pchDst = (BYTE) iSample;
+ 				iPrevSample = iSample;
+@@ -935,8 +935,8 @@
+ 			iPrevSample2 = *((BYTE huge *) (pchSrc - 1));
+ 			while (lSamplesSrc-- > 0)
+ 			{
+-				iSample2 = *--((BYTE huge *) pchSrc);
+-				iSample = *--((BYTE huge *) pchSrc);
++				iSample2 = *--pchSrc;
++				iSample = *--pchSrc;
+ 				*--pchDst = (BYTE)((iSample2 + iPrevSample2)
+ 									/ 2);
+ 				*--pchDst = (BYTE)((iSample + iPrevSample) 
+@@ -1295,8 +1295,8 @@
+ 				    
+ 		while (lSamples-- > 0)
+ 		{
+-			iAmpSrc = (int) *--((BYTE huge *) pchSrc) - 128;
+-			iAmpDst = (int) *--((BYTE huge *) pchDst) - 128;
++			iAmpSrc = (int) *--pchSrc - 128;
++			iAmpDst = (int) *--pchDst - 128;
+ 			iSample = iAmpDst + (iAmpSrc * ECHO_VOLUME) / 100 
+ 									+ 128;
+ 			*((BYTE huge *) pchDst) = (BYTE)

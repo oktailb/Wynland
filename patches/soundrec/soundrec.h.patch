@@ -1,0 +1,55 @@
+--- soundrec.h
++++ soundrec.h
+@@ -254,7 +254,7 @@
+ void FAR PASCAL Reverse(void);
+ 
+ /* prototypes from "wave.c" */
+-BOOL FAR PASCAL AllocWaveBuffer(long lBytes, BOOL fErrorBox);
++BOOL FAR PASCAL AllocWaveBuffer(LONG lBytes, BOOL fErrorBox);
+ BOOL FAR PASCAL NewWave(WORD fmt);
+ BOOL FAR PASCAL DestroyWave(void);
+ BOOL FAR PASCAL PlayWave(void);
+@@ -270,17 +270,17 @@
+ BOOL PASCAL GetIntlSpecs(void);
+ 
+ /* prototype from "wavedisp.c" */
+-LONG FAR PASCAL _export WaveDisplayWndProc(HWND hwnd, WORD wMsg,
+-	WORD wParam, LONG lParam);
++LRESULT FAR PASCAL _export WaveDisplayWndProc(HWND hwnd, WORD wMsg,
++	WORD wParam, LPARAM lParam);
+ 
+ /* prototype from "nftext.c" */
+-LONG FAR PASCAL _export NFTextWndProc(HWND hwnd, WORD wMsg,
+-	WORD wParam, LONG lParam);
++LRESULT FAR PASCAL _export NFTextWndProc(HWND hwnd, WORD wMsg,
++	WORD wParam, LPARAM lParam);
+ 
+ /* prototype from "sframe.c" */
+ void FAR PASCAL DrawShadowFrame(HDC hdc, LPRECT prc);
+-LONG FAR PASCAL _export SFrameWndProc(HWND hwnd, WORD wMsg,
+-	WORD wParam, LONG lParam);
++LRESULT FAR PASCAL _export SFrameWndProc(HWND hwnd, UINT wMsg,
++	WORD wParam, LPARAM lParam);
+ 
+ /* prototype from "math.asm" */
+ DWORD FAR PASCAL muldiv32(DWORD, DWORD, DWORD);
+@@ -299,12 +299,13 @@
+         #define DPF4 if (__iDebugLevel >= 4) dprintf
+ 	#define CPF
+ #else
+-	#define DPF	; / ## /
+-	#define DPF1	; / ## /
+-	#define DPF2	; / ## /
+-	#define DPF3	; / ## /
+-	#define DPF4	; / ## /
++	static inline void _wyn_dpf(const char *f, ...) { (void)f; }
++	#define DPF  if (0) _wyn_dpf
++	#define DPF1 if (0) _wyn_dpf
++	#define DPF2 if (0) _wyn_dpf
++	#define DPF3 if (0) _wyn_dpf
++	#define DPF4 if (0) _wyn_dpf
+ 
+-	#define CPF	  / ## /
++	#define CPF
+ #endif
+     

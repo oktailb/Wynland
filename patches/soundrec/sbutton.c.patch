@@ -1,0 +1,46 @@
+--- sbutton.c
++++ sbutton.c
+@@ -26,7 +26,7 @@
+ //
+ // Window proc for buttons, THIS FUNCTION MUST BE EXPORTED
+ //
+-LONG FAR PASCAL _export fnButton(HWND, unsigned, WORD, LONG);
++LRESULT FAR PASCAL _export fnButton(HWND, UINT, WORD, LPARAM);
+ 
+ /*
+ 	Defines
+@@ -178,7 +178,7 @@
+ 		cls.hbrBackground  = (HBRUSH)COLOR_WINDOW+1;
+ 		cls.hInstance      = hInst;
+ 		cls.style          = CS_HREDRAW | CS_VREDRAW;
+-                (FARPROC)cls.lpfnWndProc = (FARPROC)fnButton;
++                cls.lpfnWndProc = (WNDPROC)fnButton;
+ 		cls.cbClsExtra     = 0;
+                 cls.cbWndExtra     = 4 * sizeof(WORD);
+ 
+@@ -516,7 +516,7 @@
+ 			}
+ 		}
+ 		else {
+-			GrayString(hdc,NULL,NULL,(LONG)(LPSTR)sz,len,
++			GrayString(hdc,NULL,NULL,(LPARAM)(uintptr_t)sz,len,
+ 							rc.left,rc.top,0,0);
+ 		}
+ 	}
+@@ -533,13 +533,13 @@
+ 		Standard window proc
+ */
+ 
+-LONG
++LRESULT
+ FAR PASCAL _export
+ fnButton(
+ HWND hwnd,
+-unsigned message,
++UINT message,
+ WORD wParam,
+-LONG lParam)
++LPARAM lParam)
+ 
+ {
+ 	HANDLE      hbm;

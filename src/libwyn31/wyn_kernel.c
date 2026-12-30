@@ -699,12 +699,39 @@ int lstrcmpi(LPCSTR lpStr1, LPCSTR lpStr2) {
     return strcasecmp(lpStr1 ? lpStr1 : "", lpStr2 ? lpStr2 : "");
 }
 
+static void win16_fmt_to_c(const char *src, char *dst, size_t dst_sz) {
+    size_t j = 0;
+    if (!src || dst_sz == 0) return;
+    for (size_t i = 0; src[i] && j + 1 < dst_sz; ++i) {
+        if (src[i] == '%' && src[i + 1] == 'l' && src[i + 2] == 's') {
+            dst[j++] = '%';
+            dst[j++] = 's';
+            i += 2;
+        } else if (src[i] == '%' && src[i + 1] == 'l' && src[i + 2] == 'c') {
+            dst[j++] = '%';
+            dst[j++] = 'c';
+            i += 2;
+        } else {
+            dst[j++] = src[i];
+        }
+    }
+    dst[j] = '\0';
+}
+
 int wsprintf(LPSTR lpOut, LPCSTR lpFmt, ...) {
+    char fmt[1024];
+    win16_fmt_to_c(lpFmt, fmt, sizeof(fmt));
     va_list ap;
     va_start(ap, lpFmt);
-    int n = vsprintf(lpOut, lpFmt, ap);
+    int n = vsprintf(lpOut, fmt, ap);
     va_end(ap);
     return n;
+}
+
+int wvsprintf(LPSTR lpOut, LPCSTR lpFmt, va_list ap) {
+    char fmt[1024];
+    win16_fmt_to_c(lpFmt, fmt, sizeof(fmt));
+    return vsprintf(lpOut, fmt, ap);
 }
 
 /* ---- Sound & Help stubs ---- */

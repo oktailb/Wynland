@@ -33,9 +33,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer soundrec compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer soundrec compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -1110,6 +1110,58 @@ $(MPLAYER_BIN): $(MPLAYER_OBJS) $(MPLAYER_STUB_O) $(MPLAYER_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 mplayer: $(MPLAYER_BIN)
+
+# --- Win3.1 Sound Recorder (original sonic/soundrec sources from build/extracted/) ---
+SOUNDREC_SRC_DIR  := $(EXTRACTED_DIR)/sonic/soundrec
+SOUNDREC_WORK_DIR := $(WORK_DIR)/soundrec
+SOUNDREC_SRCS     := edit.c errorbox.c file.c init.c nftext.c sbutton.c server.c sframe.c soundrec.c wave.c wavedisp.c
+SOUNDREC_OBJS     := $(patsubst %.c,$(OBJ_DIR)/soundrec_%.o,$(SOUNDREC_SRCS))
+SOUNDREC_STUB_O   := $(OBJ_DIR)/soundrec_posix_stub.o
+SOUNDREC_RES_C    := $(GEN_DIR)/soundrec_res.c
+SOUNDREC_RES_O    := $(OBJ_DIR)/soundrec_res.o
+SOUNDREC_BIN      := $(BIN_DIR)/soundrec
+
+$(SOUNDREC_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/soundrec/*.patch)
+	@rm -rf $(SOUNDREC_WORK_DIR)
+	@mkdir -p $(SOUNDREC_WORK_DIR)
+	@cp -r $(SOUNDREC_SRC_DIR)/* $(SOUNDREC_WORK_DIR)/
+	@for p in patches/soundrec/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(SOUNDREC_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(SOUNDREC_RES_C): $(SOUNDREC_WORK_DIR)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SOUNDREC_WORK_DIR)/messages/usa/soundrec.rc \
+		-I include -I $(SOUNDREC_WORK_DIR) -I $(EXTRACTED_DIR)/sonic/inc \
+		-I $(EXTRACTED_DIR)/win31/core/inc -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-A $(SOUNDREC_WORK_DIR) -o $@
+
+$(SOUNDREC_RES_O): $(SOUNDREC_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(SOUNDREC_OBJS): $(OBJ_DIR)/soundrec_%.o: $(SOUNDREC_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) \
+		-DHFILE_ERROR='((HFILE)-1)' -DHWND_BROADCAST='((HWND)0xFFFF)' \
+		-DDLGC_DEFPUSHBUTTON=0x0010 -DDLGC_UNDEFPUSHBUTTON=0x0020 -DDLGC_BUTTON=0x2000 \
+		-I$(SOUNDREC_WORK_DIR) -I$(EXTRACTED_DIR)/sonic/inc \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-c $(SOUNDREC_WORK_DIR)/$*.c -o $@
+
+$(SOUNDREC_STUB_O): stubs/soundrec_posix.c include/windows.h include/ole.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(SOUNDREC_BIN): $(SOUNDREC_OBJS) $(SOUNDREC_STUB_O) $(SOUNDREC_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+soundrec: $(SOUNDREC_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

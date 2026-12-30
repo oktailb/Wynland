@@ -1,0 +1,13 @@
+--- nftext.c
++++ nftext.c
+@@ -66,8 +66,8 @@
+ 		   &rc, ach, iLen, NULL);
+ }
+ 
+-LONG FAR PASCAL _export
+-NFTextWndProc(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam)
++LRESULT FAR PASCAL _export
++NFTextWndProc(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	PAINTSTRUCT	ps;
+ 	HDC		hdc;

@@ -1,0 +1,13 @@
+--- wavedisp.c
++++ wavedisp.c
+@@ -201,8 +201,8 @@
+  *
+  * This is the window procedure for the "WaveDisplay" control.
+  */
+-LONG FAR PASCAL _export
+-WaveDisplayWndProc(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam)
++LRESULT FAR PASCAL _export
++WaveDisplayWndProc(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+ 	PAINTSTRUCT	ps;
+ 	RECT		rc;

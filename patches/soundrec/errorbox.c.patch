@@ -1,0 +1,16 @@
+--- errorbox.c
++++ errorbox.c
+@@ -1,3 +1,4 @@
++#include <stdarg.h>
+ /*******************************************************************
+  *
+  *	ERRORBOX.C
+@@ -80,7 +81,7 @@
+     
+     if (!LoadString(hInst, idErrorStr, szFmt, STRING_SIZE))
+ 	    goto ExitError;
+-    wvsprintf(sz, szFmt, (LPSTR)(((WORD FAR *)&idErrorStr) + 1));
++    { va_list _ap; va_start(_ap, idErrorStr); wvsprintf(sz, szFmt, _ap); va_end(_ap); }
+ 
+     if (!LoadString(hInst, idAppName, szFmt, STRING_SIZE))
+             goto ExitError;
