@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -369,13 +369,14 @@ SS_CTRL_INC := $(WORK_DIR)/control
 
 $(SS_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/scrnsave/*.patch)
 	@rm -rf $(SS_WORK_DIR)
-	@mkdir -p $(SS_WORK_DIR)/common $(SS_WORK_DIR)/stars $(SS_WORK_DIR)/flywin $(SS_WORK_DIR)/mystify $(SS_WORK_DIR)/marquee $(SS_CTRL_INC)
+	@mkdir -p $(SS_WORK_DIR)/common $(SS_WORK_DIR)/stars $(SS_WORK_DIR)/flywin $(SS_WORK_DIR)/mystify $(SS_WORK_DIR)/marquee $(SS_WORK_DIR)/default $(SS_CTRL_INC)
 	@cp -r $(SS_COMMON_SRC)/* $(SS_WORK_DIR)/common/
 	@cp $(SS_COMMON_SRC)/messages/usa/* $(SS_WORK_DIR)/common/
 	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/stars/* $(SS_WORK_DIR)/stars/
 	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/flywin/* $(SS_WORK_DIR)/flywin/
 	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/mystify/* $(SS_WORK_DIR)/mystify/
 	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/marquee/* $(SS_WORK_DIR)/marquee/
+	@cp -r $(EXTRACTED_DIR)/win31/core/shell/scrnsave/default/* $(SS_WORK_DIR)/default/
 	@cp $(EXTRACTED_DIR)/win31/core/shell/control/cphelp.h $(SS_CTRL_INC)/
 	@for p in patches/scrnsave/*.patch; do \
 		if [ -f "$$p" ] && [ -s "$$p" ]; then \
@@ -409,6 +410,12 @@ $(GEN_DIR)/marquee_res.c: $(SS_WORK_DIR)/.patched tools/win16rc.py
 		-I include -I $(SS_WORK_DIR)/marquee -I $(SS_WORK_DIR)/marquee/messages/usa \
 		-I $(SS_WORK_DIR)/common -I $(EXTRACTED_DIR)/win31/core/inc -A $(SS_WORK_DIR)/marquee -o $@
 
+$(GEN_DIR)/default_res.c: $(SS_WORK_DIR)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SS_WORK_DIR)/default/messages/usa/scrnsave.rc \
+		-I include -I $(SS_WORK_DIR)/default -I $(SS_WORK_DIR)/default/messages/usa \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(SS_WORK_DIR)/default -o $@
+
 SS_CFLAGS := $(WIN16_CFLAGS) -I$(SS_WORK_DIR)/common -I$(EXTRACTED_DIR)/win31/core/inc
 
 $(OBJ_DIR)/ss_common_%.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
@@ -431,6 +438,10 @@ $(OBJ_DIR)/ss_marquee.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_c
 	@mkdir -p $(OBJ_DIR)
 	$(CC) $(SS_CFLAGS) -I$(EXTRACTED_DIR)/win31/sdk/commdlg -I$(SS_WORK_DIR)/marquee -I$(SS_WORK_DIR)/marquee/messages/usa -c $(SS_WORK_DIR)/marquee/marquee.c -o $@
 
+$(OBJ_DIR)/ss_default.o: $(SS_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(SS_CFLAGS) -I$(SS_WORK_DIR)/default -I$(SS_WORK_DIR)/default/messages/usa -c $(SS_WORK_DIR)/default/scrnsave.c -o $@
+
 $(OBJ_DIR)/ss_%_res.o: $(GEN_DIR)/%_res.c
 	@mkdir -p $(OBJ_DIR)
 	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
@@ -451,10 +462,15 @@ $(BIN_DIR)/ssmarquee: $(OBJ_DIR)/ss_marquee.o $(OBJ_DIR)/ss_common_skeleton.o $(
 	@mkdir -p $(BIN_DIR)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
+$(BIN_DIR)/ssdefault: $(OBJ_DIR)/ss_default.o $(OBJ_DIR)/ss_default_res.o $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
 ssstars: $(BIN_DIR)/ssstars
 ssflywin: $(BIN_DIR)/ssflywin
 ssmystify: $(BIN_DIR)/ssmystify
 ssmarquee: $(BIN_DIR)/ssmarquee
+ssdefault: $(BIN_DIR)/ssdefault
 
 # --- Win3.1 File Manager (original source + POSIX backend) ---
 WINFILE_SRC_DIR  := $(EXTRACTED_DIR)/win31/core/shell/winfile
