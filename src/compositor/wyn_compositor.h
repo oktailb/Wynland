@@ -126,6 +126,7 @@ typedef struct WynOutput {
     struct wl_listener      request_state;
     struct wl_listener      destroy;
     struct wl_event_source *retry_timer;
+    int                     retry_pending;
 } WynOutput;
 
 typedef struct WynKeyboard {

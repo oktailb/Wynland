@@ -703,7 +703,9 @@ static void maybe_dump_output(struct wlr_output *out, struct wlr_buffer *buf) {
 
 static int handle_output_retry(void *data) {
     WynOutput *wo = data;
-    if (wo && wo->wlr_output && wo->wlr_output->enabled) {
+    if (!wo) return 0;
+    wo->retry_pending = 0;
+    if (wo->wlr_output && wo->wlr_output->enabled) {
         wlr_output_schedule_frame(wo->wlr_output);
     }
     return 0;
@@ -712,7 +714,7 @@ static int handle_output_retry(void *data) {
 static void handle_output_frame(struct wl_listener *listener, void *data) {
     (void)data;
     WynOutput *wo = wl_container_of(listener, wo, frame);
-    if (!wo->wlr_output->enabled) return;
+    if (!wo->wlr_output->enabled || wo->retry_pending) return;
 
     bool committed = false;
     if (!wlr_scene_output_needs_frame(wo->scene_output)) {
@@ -736,9 +738,10 @@ static void handle_output_frame(struct wl_listener *listener, void *data) {
         clock_gettime(CLOCK_MONOTONIC, &now);
         wlr_scene_output_send_frame_done(wo->scene_output, &now);
     } else if (wo->retry_timer) {
-        /* Back off briefly when the swapchain is temporarily full (e.g. nested Wayland)
-         * instead of sending frame_done and triggering another immediate commit. */
-        wl_event_source_timer_update(wo->retry_timer, 16);
+        /* Back off when the swapchain is temporarily full (e.g. nested Wayland)
+         * and ignore further frame events until the timer fires. */
+        wo->retry_pending = 1;
+        wl_event_source_timer_update(wo->retry_timer, 33);
     }
 }
 
