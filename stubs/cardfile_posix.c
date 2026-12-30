@@ -85,9 +85,8 @@ int DosCall(void) {
 BOOL AnyPopup(void) { return FALSE; }
 BOOL HiliteMenuItem(HWND h, HMENU m, UINT i, UINT f) { (void)h;(void)m;(void)i;(void)f; return TRUE; }
 DWORD GetWinFlags(void) { return 0x0010 | 0x0020 | 0x0001; } /* WF_PMODE | WF_ENHANCED */
-extern HRGN CreateRectRgn(int l, int t, int r, int b);
 HMENU CreatePopupMenu(void) { return 0; }
-HRGN CreateRectRgnIndirect(const RECT *rc) { return rc ? CreateRectRgn(rc->left, rc->top, rc->right, rc->bottom) : 0; }
+/* CreateRectRgn, CreateRectRgnIndirect are provided by libwyn31 (wyn_gdi.c). */
 void ShowScrollBar(HWND h, int bar, BOOL show) { (void)h;(void)bar;(void)show; }
 UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {
     (void)d;

@@ -21,6 +21,7 @@ typedef enum WynObjType {
     WYN_OBJ_CURSOR,
     WYN_OBJ_MENU,
     WYN_OBJ_ACCEL,
+    WYN_OBJ_RGN,
 } WynObjType;
 
 /* Handle table (IDs 1..65534). */
@@ -61,6 +62,10 @@ typedef struct WynBrushObj {
     cairo_pattern_t *pattern;
     int              is_stock;
 } WynBrushObj;
+
+typedef struct WynRegionObj {
+    cairo_region_t  *rgn;
+} WynRegionObj;
 
 typedef struct WynFontObj {
     char family[64];
@@ -109,6 +114,7 @@ typedef struct WynDCObj {
     int              cur_y;
     HWND             hwnd;
     int              client_only;
+    cairo_region_t  *clip_rgn;
     struct WynDCObj *next_win_dc;
 } WynDCObj;
 

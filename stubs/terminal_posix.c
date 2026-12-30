@@ -42,9 +42,7 @@ int AccessResource(HINSTANCE hi, HRSRC hr) { (void)hi;(void)hr; return -1; }
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
 UINT GetCaretBlinkTime(void) { return 530; }
 int GetClipBox(HDC hdc, LPRECT rc) { (void)hdc; if (rc) SetRect(rc, 0, 0, 1280, 720); return 1; }
-extern HRGN CreateRectRgn(int l, int t, int r, int b);
-HRGN CreateRectRgnIndirect(const RECT *rc) { return rc ? CreateRectRgn(rc->left, rc->top, rc->right, rc->bottom) : 0; }
-int SelectClipRgn(HDC hdc, HRGN rgn) { (void)hdc;(void)rgn; return 1; }
+/* CreateRectRgn, CreateRectRgnIndirect, SelectClipRgn are provided by libwyn31 (wyn_gdi.c). */
 /* DlgDirList, DlgDirSelect, EnumFonts are provided by libwyn31. */
 void GetKeyboardState(BYTE *ks) { if (ks) memset(ks, 0, 256); }
 void SetKeyboardState(const BYTE *ks) { (void)ks; }

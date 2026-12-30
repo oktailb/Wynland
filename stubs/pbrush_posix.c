@@ -122,7 +122,7 @@ BOOL DPtoLP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TR
 BOOL LPtoDP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TRUE; }
 int EnumObjects(HDC hdc, int type, FARPROC cb, LPARAM lp) { (void)hdc;(void)type;(void)cb;(void)lp; return 0; }
 /* EqualRect is provided by libwyn31. */
-int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) { (void)hdc;(void)l;(void)t;(void)r;(void)b; return 1; }
+/* ExcludeClipRect is provided by libwyn31 (wyn_gdi.c). */
 void FastWindowFrame(HDC hdc, const RECT *rc, int x, int y, DWORD rop) { (void)hdc;(void)rc;(void)x;(void)y;(void)rop; }
 DWORD GetBrushOrg(HDC hdc) { (void)hdc; return 0; }
 BOOL GetCharABCWidths(HDC hdc, UINT first, UINT last, LPABC abc) {
@@ -165,7 +165,7 @@ DWORD GetWinFlags(void) { return 0x0010 | 0x0020 | 0x0001; }
 void GlobalNotify(FARPROC p) { (void)p; }
 LPVOID LockSegment(UINT s) { (void)s; return NULL; }
 void UnlockSegment(UINT s) { (void)s; }
-int SelectClipRgn(HDC hdc, HRGN rgn) { (void)hdc;(void)rgn; return 1; }
+/* SelectClipRgn is provided by libwyn31 (wyn_gdi.c). */
 LONG SetBitmapBits(HBITMAP hbm, DWORD cb, const void *bits) { (void)hbm;(void)cb;(void)bits; return 0; }
 DWORD SetBitmapDimension(HBITMAP hbm, int w, int h) { (void)hbm; return MAKELONG(w, h); }
 int SetPolyFillMode(HDC hdc, int mode) { (void)hdc; return mode; }

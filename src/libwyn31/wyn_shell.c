@@ -661,9 +661,7 @@ BOOL UnionRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2) {
     return TRUE;
 }
 
-HANDLE CreateRectRgn(int x1, int y1, int x2, int y2) { (void)x1; (void)y1; (void)x2; (void)y2; return 1; }
-void SetRectRgn(HANDLE hrgn, int x1, int y1, int x2, int y2) { (void)hrgn; (void)x1; (void)y1; (void)x2; (void)y2; }
-int  CombineRgn(HANDLE dst, HANDLE s1, HANDLE s2, int mode) { (void)dst; (void)s1; (void)s2; (void)mode; return 2; }
+/* CreateRectRgn, SetRectRgn, CombineRgn are provided by libwyn31 (wyn_gdi.c). */
 void InvalidateRgn(HWND hwnd, HANDLE hrgn, BOOL bErase) { (void)hrgn; InvalidateRect(hwnd, NULL, bErase); }
 
 void CreateCaret(HWND hwnd, HBITMAP hbmp, int w, int h) { (void)hwnd; (void)hbmp; (void)w; (void)h; }

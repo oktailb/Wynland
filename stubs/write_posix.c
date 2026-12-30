@@ -111,7 +111,7 @@ UINT LocalCompact(UINT minfree) { (void)minfree; return 65535; }
 UINT LocalFreeze(UINT d) { (void)d; return 0; }
 UINT LocalMelt(UINT d) { (void)d; return 0; }
 /* OutputDebugString is provided by libwyn31 (wyn_kernel.c). */
-int SelectClipRgn(HDC h, HRGN r) { (void)h;(void)r; return 1; }
+/* SelectClipRgn is provided by libwyn31 (wyn_gdi.c). */
 DWORD SetBitmapDimension(HBITMAP h, int w, int hgt) { (void)h; return MAKELONG(w, hgt); }
 int SetStretchBltMode(HDC h, int m) { (void)h; return m; }
 int SetTextJustification(HDC h, int be, int bc) { (void)h;(void)be;(void)bc; return 1; }

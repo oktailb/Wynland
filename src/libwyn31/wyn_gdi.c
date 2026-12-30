@@ -525,6 +525,33 @@ static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int
     return dc;
 }
 
+static void apply_dc_clip(WynDCObj *dc) {
+    if (!dc || !dc->cr) return;
+    cairo_identity_matrix(dc->cr);
+    cairo_reset_clip(dc->cr);
+    if (dc->hwnd) {
+        cairo_rectangle(dc->cr, (double)dc->origin_x, (double)dc->origin_y,
+                        (double)(dc->width > 0 ? dc->width : 0),
+                        (double)(dc->height > 0 ? dc->height : 0));
+        cairo_clip(dc->cr);
+        cairo_translate(dc->cr, (double)dc->origin_x, (double)dc->origin_y);
+    }
+    if (dc->clip_rgn) {
+        int n = cairo_region_num_rectangles(dc->clip_rgn);
+        if (n == 0) {
+            cairo_rectangle(dc->cr, 0, 0, 0, 0);
+            cairo_clip(dc->cr);
+        } else {
+            for (int i = 0; i < n; ++i) {
+                cairo_rectangle_int_t r;
+                cairo_region_get_rectangle(dc->clip_rgn, i, &r);
+                cairo_rectangle(dc->cr, (double)r.x, (double)r.y, (double)r.width, (double)r.height);
+            }
+            cairo_clip(dc->cr);
+        }
+    }
+}
+
 void wyn_gdi_sync_window_dcs(void) {
     for (WynDCObj *dc = g_win_dcs; dc; dc = dc->next_win_dc) {
         WynWindow *win = wyn_get_window(dc->hwnd);
@@ -546,9 +573,7 @@ void wyn_gdi_sync_window_dcs(void) {
         dc->width = w;
         dc->height = h;
         dc->cr = cairo_create(dc->surface);
-        cairo_rectangle(dc->cr, (double)ox, (double)oy, (double)(w > 0 ? w : 0), (double)(h > 0 ? h : 0));
-        cairo_clip(dc->cr);
-        cairo_translate(dc->cr, (double)ox, (double)oy);
+        apply_dc_clip(dc);
         cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
         apply_font(dc->cr, dc->selected_font);
     }
@@ -597,6 +622,10 @@ BOOL DeleteDC(HDC hdc) {
             if (*pp == dc) { *pp = dc->next_win_dc; break; }
             pp = &(*pp)->next_win_dc;
         }
+    }
+    if (dc->clip_rgn) {
+        cairo_region_destroy(dc->clip_rgn);
+        dc->clip_rgn = NULL;
     }
     cairo_destroy(dc->cr);
     if (dc->owns_surface && dc->surface) {
@@ -779,11 +808,115 @@ HGDIOBJ SelectObject(HDC hdc, HGDIOBJ hgdiobj) {
         dc->width = b->width;
         dc->height = b->height;
         dc->cr = cairo_create(dc->surface);
+        apply_dc_clip(dc);
         cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
         apply_font(dc->cr, dc->selected_font);
         return old;
     }
     return 0;
+}
+
+/* ---- Regions & Clipping (backed by cairo_region_t) ---- */
+static cairo_rectangle_int_t norm_rect(int x1, int y1, int x2, int y2) {
+    if (x2 < x1) { int t = x1; x1 = x2; x2 = t; }
+    if (y2 < y1) { int t = y1; y1 = y2; y2 = t; }
+    cairo_rectangle_int_t r = { x1, y1, x2 - x1, y2 - y1 };
+    return r;
+}
+
+static int rgn_complexity(const cairo_region_t *rgn) {
+    if (!rgn || cairo_region_is_empty(rgn)) return 1; /* NULLREGION */
+    return cairo_region_num_rectangles(rgn) == 1 ? 2 : 3; /* SIMPLEREGION / COMPLEXREGION */
+}
+
+HRGN CreateRectRgn(int x1, int y1, int x2, int y2) {
+    WynRegionObj *ro = calloc(1, sizeof(*ro));
+    if (!ro) return 0;
+    cairo_rectangle_int_t r = norm_rect(x1, y1, x2, y2);
+    ro->rgn = (r.width > 0 && r.height > 0) ? cairo_region_create_rectangle(&r) : cairo_region_create();
+    return wyn_handle_alloc(WYN_OBJ_RGN, ro);
+}
+
+HRGN CreateRectRgnIndirect(const RECT *lprc) {
+    if (!lprc) return 0;
+    return CreateRectRgn(lprc->left, lprc->top, lprc->right, lprc->bottom);
+}
+
+void SetRectRgn(HRGN hrgn, int x1, int y1, int x2, int y2) {
+    WynRegionObj *ro = wyn_handle_get(hrgn, WYN_OBJ_RGN);
+    if (!ro) return;
+    if (ro->rgn) cairo_region_destroy(ro->rgn);
+    cairo_rectangle_int_t r = norm_rect(x1, y1, x2, y2);
+    ro->rgn = (r.width > 0 && r.height > 0) ? cairo_region_create_rectangle(&r) : cairo_region_create();
+}
+
+int CombineRgn(HRGN dst, HRGN s1, HRGN s2, int mode) {
+    WynRegionObj *rd = wyn_handle_get(dst, WYN_OBJ_RGN);
+    WynRegionObj *r1 = wyn_handle_get(s1, WYN_OBJ_RGN);
+    WynRegionObj *r2 = wyn_handle_get(s2, WYN_OBJ_RGN);
+    if (!rd || !r1 || !r1->rgn) return 0;
+    cairo_region_t *res = cairo_region_copy(r1->rgn);
+    if (mode != 5 /* RGN_COPY */) {
+        if (!r2 || !r2->rgn) { cairo_region_destroy(res); return 0; }
+        if (mode == 1 /* RGN_AND */)       cairo_region_intersect(res, r2->rgn);
+        else if (mode == 2 /* RGN_OR */)   cairo_region_union(res, r2->rgn);
+        else if (mode == 3 /* RGN_XOR */)  cairo_region_xor(res, r2->rgn);
+        else if (mode == 4 /* RGN_DIFF */) cairo_region_subtract(res, r2->rgn);
+    }
+    if (rd->rgn) cairo_region_destroy(rd->rgn);
+    rd->rgn = res;
+    return rgn_complexity(res);
+}
+
+BOOL PtInRegion(HRGN hrgn, int x, int y) {
+    WynRegionObj *ro = wyn_handle_get(hrgn, WYN_OBJ_RGN);
+    if (!ro || !ro->rgn) return FALSE;
+    return cairo_region_contains_point(ro->rgn, x, y) ? TRUE : FALSE;
+}
+
+int SelectClipRgn(HDC hdc, HRGN hrgn) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    if (dc->clip_rgn) {
+        cairo_region_destroy(dc->clip_rgn);
+        dc->clip_rgn = NULL;
+    }
+    if (hrgn) {
+        WynRegionObj *ro = wyn_handle_get(hrgn, WYN_OBJ_RGN);
+        if (!ro || !ro->rgn) return 0;
+        dc->clip_rgn = cairo_region_copy(ro->rgn);
+    }
+    apply_dc_clip(dc);
+    return dc->clip_rgn ? rgn_complexity(dc->clip_rgn) : 2;
+}
+
+int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    if (!dc->clip_rgn) {
+        cairo_rectangle_int_t full = { 0, 0, dc->width > 0 ? dc->width : 0, dc->height > 0 ? dc->height : 0 };
+        dc->clip_rgn = (full.width > 0 && full.height > 0) ? cairo_region_create_rectangle(&full) : cairo_region_create();
+    }
+    cairo_rectangle_int_t exc = norm_rect(l, t, r, b);
+    if (exc.width > 0 && exc.height > 0) {
+        cairo_region_subtract_rectangle(dc->clip_rgn, &exc);
+    }
+    apply_dc_clip(dc);
+    return rgn_complexity(dc->clip_rgn);
+}
+
+BOOL FillRgn(HDC hdc, HRGN hrgn, HBRUSH hbr) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    WynRegionObj *ro = wyn_handle_get(hrgn, WYN_OBJ_RGN);
+    if (!dc || !ro || !ro->rgn) return FALSE;
+    int n = cairo_region_num_rectangles(ro->rgn);
+    for (int i = 0; i < n; ++i) {
+        cairo_rectangle_int_t r;
+        cairo_region_get_rectangle(ro->rgn, i, &r);
+        RECT rc = { r.x, r.y, r.x + r.width, r.y + r.height };
+        FillRect(hdc, &rc, hbr);
+    }
+    return TRUE;
 }
 
 BOOL DeleteObject(HGDIOBJ hObject) {
@@ -815,6 +948,14 @@ BOOL DeleteObject(HGDIOBJ hObject) {
         WynFontObj *f = wyn_handle_get(hObject, WYN_OBJ_FONT);
         if (!f || f->is_stock) return TRUE;
         free(f);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
+    if (t == WYN_OBJ_RGN) {
+        WynRegionObj *ro = wyn_handle_get(hObject, WYN_OBJ_RGN);
+        if (!ro) return TRUE;
+        if (ro->rgn) cairo_region_destroy(ro->rgn);
+        free(ro);
         wyn_handle_free(hObject);
         return TRUE;
     }

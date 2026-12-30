@@ -305,11 +305,7 @@ LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, 
 
 /* EqualRect, ChildWindowFromPoint, ClipCursor are provided by libwyn31. */
 /* CreateBitmap, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
-HRGN CreateRectRgnIndirect(const RECT *rc) { (void)rc; return 0; }
-int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) { (void)hdc; (void)l; (void)t; (void)r; (void)b; return 1; }
-BOOL FillRgn(HDC hdc, HRGN rgn, HBRUSH br) { (void)hdc; (void)rgn; (void)br; return TRUE; }
-BOOL PtInRegion(HRGN rgn, int x, int y) { (void)rgn; (void)x; (void)y; return FALSE; }
-int SelectClipRgn(HDC hdc, HRGN rgn) { (void)hdc; (void)rgn; return 1; }
+/* Region APIs (CreateRectRgnIndirect, ExcludeClipRect, FillRgn, PtInRegion, SelectClipRgn) are provided by libwyn31. */
 BOOL IsMinimized(HWND hWnd) { return IsIconic(hWnd); }
 void SetCaretBlinkTime(UINT ms) { (void)ms; }
 void SetDoubleClickTime(UINT ms) { (void)ms; }
