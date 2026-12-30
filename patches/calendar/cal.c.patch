@@ -1,0 +1,22 @@
+--- cal.c
++++ cal.c
+@@ -385,8 +385,7 @@
+ 		       them relative to the origin of the notes
+ 		       edit control.
+ 		    */
+-		    ((POINT *)&lParam) -> x -= vxcoWnd2C;
+-		    ((POINT *)&lParam) -> y -= vycoWnd2C;
++		    lParam = MAKELONG((WORD)((short)LOWORD(lParam) - vxcoWnd2C), (WORD)((short)HIWORD(lParam) - vycoWnd2C));
+ 		    PostMessage (vhwnd2C, message, wParam, lParam);
+ 		    break;
+ 		    }
+@@ -477,8 +476,7 @@
+ 			    them relative to the origin of the QD
+ 			    edit control.
+ 			 */
+-			 ((POINT *)&lParam) -> x -= vxcoQdFirst;
+-			 ((POINT *)&lParam) -> y -= YcoFromLn (vlnCur);
++			 lParam = MAKELONG((WORD)((short)LOWORD(lParam) - vxcoQdFirst), (WORD)((short)HIWORD(lParam) - YcoFromLn (vlnCur)));
+ 			 PostMessage (vhwnd3, message, wParam, lParam);
+ 			 }
+ 		    else
