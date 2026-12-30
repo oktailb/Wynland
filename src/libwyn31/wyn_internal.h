@@ -152,6 +152,7 @@ typedef struct WynWindow {
     int               dlg_done;
     int               dlg_result;
     DLGPROC           dlg_proc;
+    WNDPROC           proc_override;     /* per-window GWL_WNDPROC subclass */
     int               checked;           /* for buttons/checkboxes/radios */
     int               pressed;           /* for button visuals */
     WynListBoxItem   *lb_items;

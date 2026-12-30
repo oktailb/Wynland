@@ -91,6 +91,8 @@ int GetSystemMetrics(int nIndex) {
         case SM_CXSCREEN:     return sw;
         case SM_CYSCREEN:     return sh;
         case SM_CXVSCROLL:    return 16;
+        case SM_CYVSCROLL:    return 16;
+        case SM_CXHSCROLL:    return 16;
         case SM_CYHSCROLL:    return 16;
         case SM_CYCAPTION:    return 0; /* Host WM draws caption in standalone mode */
         case SM_CXBORDER:     return 1;
@@ -1150,6 +1152,94 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             cairo_text_extents_t te;
             cairo_text_extents(cr, clean, &te);
             wyn_draw_text_with_mnemonic(cr, win->text, x + (w - (int)te.x_advance) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
+        }
+        cairo_restore(cr);
+    } else if (strcasecmp(cls, "scrollbar") == 0) {
+        int is_vert = (win->style & SBS_VERT) != 0;
+        cairo_save(cr);
+        cairo_set_line_width(cr, 1.0);
+        if (!is_vert) {
+            int ay = y + (h > 16 ? (h - 16) / 2 : 0);
+            int ah = h < 16 ? h : 16;
+            if (w >= 32) {
+                if (w > 32) {
+                    cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+                    cairo_rectangle(cr, x, ay, w, ah);
+                    cairo_fill(cr);
+                    cairo_set_source_rgb(cr, 0, 0, 0);
+                    cairo_rectangle(cr, x + 0.5, ay + 0.5, w - 1, ah - 1);
+                    cairo_stroke(cr);
+                    if (win->sb_hmax > win->sb_hmin && w > 48) {
+                        int track = w - 32;
+                        int range = win->sb_hmax - win->sb_hmin;
+                        int trav = track - 16;
+                        if (trav < 0) trav = 0;
+                        int tx = x + 16 + (range > 0 ? (win->sb_hpos - win->sb_hmin) * trav / range : 0);
+                        cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                        cairo_rectangle(cr, tx + 1, ay + 1, 14, 14);
+                        cairo_fill(cr);
+                        cairo_set_source_rgb(cr, 0, 0, 0);
+                        cairo_rectangle(cr, tx + 0.5, ay + 0.5, 15, 15);
+                        cairo_stroke(cr);
+                        wyn_draw_bevel(cr, tx + 1, ay + 1, 14, 14, 1, 1);
+                    }
+                }
+                mdi_draw_sb_arrow(cr, x, ay, 2);
+                mdi_draw_sb_arrow(cr, x + w - 16, ay, 3);
+            } else {
+                /* Compact horizontal arrow pair (e.g. Calendar day stepper < 32px wide). */
+                int bw = w / 2;
+                for (int side = 0; side < 2; ++side) {
+                    int bx = x + (side ? bw : 0);
+                    int bwi = side ? (w - bw) : bw;
+                    int midy = ay + ah / 2;
+                    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                    cairo_rectangle(cr, bx, ay, bwi, ah);
+                    cairo_fill(cr);
+                    cairo_set_source_rgb(cr, 0, 0, 0);
+                    cairo_rectangle(cr, bx + 0.5, ay + 0.5, bwi - 1, ah - 1);
+                    cairo_stroke(cr);
+                    wyn_draw_bevel(cr, bx + 1, ay + 1, bwi - 2, ah - 2, 1, 1);
+                    cairo_set_source_rgb(cr, 0, 0, 0);
+                    if (side == 0) {
+                        cairo_move_to(cr, bx + bwi / 2 - 2, midy);
+                        cairo_line_to(cr, bx + bwi / 2 + 2, midy - 4);
+                        cairo_line_to(cr, bx + bwi / 2 + 2, midy + 4);
+                    } else {
+                        cairo_move_to(cr, bx + bwi / 2 + 2, midy);
+                        cairo_line_to(cr, bx + bwi / 2 - 2, midy - 4);
+                        cairo_line_to(cr, bx + bwi / 2 - 2, midy + 4);
+                    }
+                    cairo_close_path(cr);
+                    cairo_fill(cr);
+                }
+            }
+        } else {
+            int ax = x + (w > 16 ? (w - 16) / 2 : 0);
+            if (h > 32) {
+                cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+                cairo_rectangle(cr, ax, y, 16, h);
+                cairo_fill(cr);
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_rectangle(cr, ax + 0.5, y + 0.5, 15, h - 1);
+                cairo_stroke(cr);
+                if (win->sb_vmax > win->sb_vmin && h > 48) {
+                    int track = h - 32;
+                    int range = win->sb_vmax - win->sb_vmin;
+                    int trav = track - 16;
+                    if (trav < 0) trav = 0;
+                    int ty = y + 16 + (range > 0 ? (win->sb_vpos - win->sb_vmin) * trav / range : 0);
+                    cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                    cairo_rectangle(cr, ax + 1, ty + 1, 14, 14);
+                    cairo_fill(cr);
+                    cairo_set_source_rgb(cr, 0, 0, 0);
+                    cairo_rectangle(cr, ax + 0.5, ty + 0.5, 15, 15);
+                    cairo_stroke(cr);
+                    wyn_draw_bevel(cr, ax + 1, ty + 1, 14, 14, 1, 1);
+                }
+            }
+            mdi_draw_sb_arrow(cr, ax, y, 0);
+            mdi_draw_sb_arrow(cr, ax, y + (h > 16 ? h - 16 : 0), 1);
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "combobox") == 0) {
@@ -2372,7 +2462,9 @@ LONG GetWindowLong(HWND hWnd, int nIndex) {
     if (!w) return 0;
     if (nIndex == GWL_STYLE) return (LONG)w->style;
     if (nIndex == GWL_EXSTYLE) return (LONG)w->ex_style;
-    if (nIndex == GWL_WNDPROC) return (LONG)(uintptr_t)(w->wndclass ? w->wndclass->proc : NULL);
+    if (nIndex == GWL_WNDPROC) {
+        return (LONG)(uintptr_t)(w->proc_override ? w->proc_override : (w->wndclass ? w->wndclass->proc : NULL));
+    }
     if (nIndex >= 0 && nIndex < 32) return w->extra[nIndex / 2];
     return 0;
 }
@@ -2382,6 +2474,10 @@ LONG SetWindowLong(HWND hWnd, int nIndex, LONG dwNewLong) {
     if (!w) return 0;
     if (nIndex == GWL_STYLE) { LONG old = (LONG)w->style; w->style = (DWORD)dwNewLong; return old; }
     if (nIndex == GWL_EXSTYLE) { LONG old = (LONG)w->ex_style; w->ex_style = (DWORD)dwNewLong; return old; }
+    if (nIndex == GWL_WNDPROC) {
+        /* 32-bit LONG cannot hold a 64-bit WNDPROC on LP64; use WynSetWindowProc(). */
+        return 0;
+    }
     if (nIndex >= 0 && nIndex < 32) { LONG old = w->extra[nIndex / 2]; w->extra[nIndex / 2] = dwNewLong; return old; }
     return 0;
 }
@@ -3106,6 +3202,22 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                             }
                         } else if (strcasecmp(tcls, "edit") == 0) {
                             g_focus_hwnd = target->hwnd;
+                        } else if (strcasecmp(tcls, "scrollbar") == 0) {
+                            if (ev->type == WYN_BE_MOUSE_DOWN && target->parent) {
+                                int is_vert = (target->style & SBS_VERT) != 0;
+                                UINT sm = is_vert ? WM_VSCROLL : WM_HSCROLL;
+                                int coord = is_vert ? ty : tx;
+                                int span = is_vert ? target->h : target->w;
+                                int pos = is_vert ? target->sb_vpos : target->sb_hpos;
+                                UINT code = (coord < span / 2) ? SB_LINEUP : SB_LINEDOWN;
+                                if (span > 48) {
+                                    if (coord < 16) code = SB_LINEUP;
+                                    else if (coord >= span - 16) code = SB_LINEDOWN;
+                                    else code = (coord < span / 2) ? SB_PAGEUP : SB_PAGEDOWN;
+                                }
+                                SendMessage(target->parent, sm, code, MAKELONG((WORD)pos, target->hwnd));
+                                SendMessage(target->parent, sm, SB_ENDSCROLL, MAKELONG((WORD)pos, target->hwnd));
+                            }
                         } else if (strcasecmp(tcls, "button") == 0) {
                             DWORD bs = target->style & 0x0FL;
                             if (bs == BS_AUTOCHECKBOX) target->checked = !target->checked;
@@ -3123,6 +3235,25 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                 if (strcasecmp(cname, "edit") == 0) {
                     g_focus_hwnd = c->hwnd;
                     wyn_present_top_window(top);
+                    return;
+                }
+                if (strcasecmp(cname, "scrollbar") == 0) {
+                    if (ev->type == WYN_BE_MOUSE_DOWN && c->parent) {
+                        int is_vert = (c->style & SBS_VERT) != 0;
+                        UINT sm = is_vert ? WM_VSCROLL : WM_HSCROLL;
+                        int coord = is_vert ? (cy - c->y) : (cx - c->x);
+                        int span = is_vert ? c->h : c->w;
+                        int pos = is_vert ? c->sb_vpos : c->sb_hpos;
+                        UINT code = (coord < span / 2) ? SB_LINEUP : SB_LINEDOWN;
+                        if (span > 48) {
+                            if (coord < 16) code = SB_LINEUP;
+                            else if (coord >= span - 16) code = SB_LINEDOWN;
+                            else code = (coord < span / 2) ? SB_PAGEUP : SB_PAGEDOWN;
+                        }
+                        SendMessage(c->parent, sm, code, MAKELONG((WORD)pos, c->hwnd));
+                        SendMessage(c->parent, sm, SB_ENDSCROLL, MAKELONG((WORD)pos, c->hwnd));
+                        wyn_present_top_window(top);
+                    }
                     return;
                 }
                 if (strcasecmp(cname, "combobox") == 0) {
@@ -3246,8 +3377,9 @@ LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
     if (win->is_dialog && win->dlg_proc) {
         return win->dlg_proc(hWnd, Msg, wParam, lParam);
     }
-    if (!win->wndclass || !win->wndclass->proc) return 0;
-    return win->wndclass->proc(hWnd, Msg, wParam, lParam);
+    WNDPROC p = win->proc_override ? win->proc_override : (win->wndclass ? win->wndclass->proc : NULL);
+    if (!p) return 0;
+    return p(hWnd, Msg, wParam, lParam);
 }
 
 BOOL PostMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
@@ -3314,6 +3446,14 @@ LRESULT DefDlgProc(HWND hDlg, UINT Msg, WPARAM wParam, LPARAM lParam) {
 LRESULT CallWindowProc(FARPROC lpPrevWndFunc, HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
     if (!lpPrevWndFunc) return 0;
     return ((WNDPROC)(void *)lpPrevWndFunc)(hWnd, Msg, wParam, lParam);
+}
+
+WNDPROC WynSetWindowProc(HWND hWnd, WNDPROC lpNewProc) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return NULL;
+    WNDPROC old = w->proc_override ? w->proc_override : (w->wndclass ? w->wndclass->proc : NULL);
+    w->proc_override = lpNewProc;
+    return old;
 }
 
 HDC GetWindowDC(HWND hWnd) {
@@ -4114,6 +4254,7 @@ BOOL ChangeMenu(HMENU hMenu, UINT cmd, LPCSTR lpszNewItem, UINT cmdInsert, UINT 
 int GetScrollPos(HWND hWnd, int nBar) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
+    if (nBar == SB_CTL) nBar = (w->style & SBS_VERT) ? SB_VERT : SB_HORZ;
     return (nBar == SB_HORZ) ? w->sb_hpos : (nBar == SB_VERT) ? w->sb_vpos : 0;
 }
 
@@ -4124,6 +4265,7 @@ BOOL GetScrollRange(HWND hWnd, int nBar, LPINT lpMin, LPINT lpMax) {
         if (lpMax) *lpMax = 0;
         return FALSE;
     }
+    if (nBar == SB_CTL) nBar = (w->style & SBS_VERT) ? SB_VERT : SB_HORZ;
     if (nBar == SB_HORZ) {
         if (lpMin) *lpMin = w->sb_hmin;
         if (lpMax) *lpMax = w->sb_hmax;
@@ -4140,6 +4282,7 @@ BOOL GetScrollRange(HWND hWnd, int nBar, LPINT lpMin, LPINT lpMax) {
 int SetScrollPos(HWND hWnd, int nBar, int nPos, BOOL bRedraw) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return 0;
+    if (nBar == SB_CTL) nBar = (w->style & SBS_VERT) ? SB_VERT : SB_HORZ;
     int old = 0;
     if (nBar == SB_HORZ) {
         old = w->sb_hpos;
@@ -4159,6 +4302,7 @@ int SetScrollPos(HWND hWnd, int nBar, int nPos, BOOL bRedraw) {
 void SetScrollRange(HWND hWnd, int nBar, int nMin, int nMax, BOOL bRedraw) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return;
+    if (nBar == SB_CTL) nBar = (w->style & SBS_VERT) ? SB_VERT : SB_HORZ;
     if (nMax < nMin) nMax = nMin;
     WynWindow *par = w->parent ? wyn_get_window(w->parent) : NULL;
     int is_mdi = par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0;

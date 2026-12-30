@@ -1421,6 +1421,8 @@ BOOL    SetWindowPos(HWND hWnd, HWND hWndInsertAfter, int X, int Y, int cx, int 
 HWND    GetWindow(HWND hWnd, UINT uCmd);
 LONG    GetWindowLong(HWND hWnd, int nIndex);
 LONG    SetWindowLong(HWND hWnd, int nIndex, LONG dwNewLong);
+WNDPROC WynSetWindowProc(HWND hWnd, WNDPROC lpNewProc);
+LRESULT CallWindowProc(FARPROC lpPrevWndFunc, HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam);
 WORD    GetWindowWord(HWND hWnd, int nIndex);
 WORD    SetWindowWord(HWND hWnd, int nIndex, WORD wNewWord);
 HTASK   GetWindowTask(HWND hWnd);

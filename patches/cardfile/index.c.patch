@@ -1,0 +1,15 @@
+--- index.c
++++ index.c
+@@ -363,10 +363,8 @@
+             SendMessage(hEditWnd, WM_SETFONT, hFont, (LONG) FALSE);
+             SendMessage(hEditWnd, EM_LIMITTEXT, CARDTEXTSIZE, 0L);
+ 
+-            /* sub class the edit window to support object drawing */
+-            lpEditWndProc = (FARPROC)GetWindowLong(hEditWnd, GWL_WNDPROC);
+-            SetWindowLong(hEditWnd, GWL_WNDPROC,
+-                (LONG)MakeProcInstance((FARPROC)EditWndProc, hIndexInstance));
++            /* sub class the edit window to support object drawing (LP64-safe) */
++            lpEditWndProc = (FARPROC)WynSetWindowProc(hEditWnd, (WNDPROC)EditWndProc);
+             break;
+ 
+         case WM_HSCROLL:
