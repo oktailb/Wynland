@@ -106,6 +106,7 @@ HINSTANCE ShellExecute(HWND hwnd, LPCSTR lpOperation, LPCSTR lpFile,
 
 BOOL ExitWindows(DWORD dwReserved, UINT Code) {
     (void)dwReserved; (void)Code;
+    wyn_remote_quit();
     PostQuitMessage(0);
     return TRUE;
 }

@@ -213,5 +213,6 @@ int              wyn_remote_exists(HWND hwnd);
 int              wyn_remote_get_title(HWND hwnd, char *buf, int max_count);
 void             wyn_remote_focus(HWND hwnd);
 void             wyn_remote_close(HWND hwnd);
+void             wyn_remote_quit(void);
 
 #endif /* WYN_INTERNAL_H */

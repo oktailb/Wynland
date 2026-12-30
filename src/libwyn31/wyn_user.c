@@ -2163,8 +2163,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
     WynWindow *top = g_top_window;
 
     if (ev->type == WYN_BE_QUIT) {
-        SendMessage(top->hwnd, WM_DESTROY, 0, 0);
-        PostQuitMessage(0);
+        SendMessage(top->hwnd, WM_CLOSE, 0, 0);
         return;
     }
     if (ev->type == WYN_BE_EXPOSE) {

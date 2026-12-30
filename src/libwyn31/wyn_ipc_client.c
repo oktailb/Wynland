@@ -142,3 +142,7 @@ void wyn_remote_close(HWND hwnd) {
     snprintf(cmd, sizeof(cmd), "CLOSE %u", id);
     wyn_ipc_send_cmd(cmd, NULL, 0);
 }
+
+void wyn_remote_quit(void) {
+    wyn_ipc_send_cmd("QUIT", NULL, 0);
+}
