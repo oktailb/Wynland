@@ -1,0 +1,26 @@
+--- ptools.c
++++ ptools.c
+@@ -443,16 +443,21 @@
+    LPSTR lpDot, lpTmp;
+    int     ctr;
+ 
+-   while (lpStr > s && *lpStr != '\\')
++   while (lpStr > s && *lpStr != '\\' && *lpStr != '/')
+        lpStr = AnsiPrev(s, lpStr);
+ 
+-   if (*lpStr == '\\') 
++   if (*lpStr == '\\' || *lpStr == '/') 
+        lpStr = AnsiNext(lpStr);
+ 
+    ctr = 0;
+    for (lpDot = lpStr; *lpDot && *lpDot != '.'; lpDot = AnsiNext(lpDot))
+        ++ctr;
+ 
++   if (strchr(s, '/')) {
++       if (!*lpDot) lstrcpy(lpDot, lpszDefExtension);
++       return;
++   }
++
+    if (ctr > 8)
+    {
+        for (ctr = 0, lpTmp = lpStr; ctr < 8; ++ctr)

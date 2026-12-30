@@ -27,7 +27,49 @@
  {
     switch(message) {
     case WM_SHOWWINDOW:
-@@ -1282,7 +1282,7 @@
+@@ -247,8 +247,11 @@
+ 
+    /* For a more comprehensive file load message. */
+    lstrcpy(sz, filePath);
+-   if (*sz)
+-         lstrcat(sz, "\\");
++   if (*sz) {
++       char last = sz[lstrlen(sz) - 1];
++       if (last != '\\' && last != '/')
++           lstrcat(sz, strchr(sz, '/') ? "/" : "\\");
++   }
+    lstrcat(sz, fileName);
+    lpFilePathName = (LPSTR)sz;
+ 
+@@ -328,8 +331,11 @@
+ 
+       /* Register the document */
+       lstrcpy(sz, filePath);
+-      if (*sz)
+-           lstrcat(sz, "\\");
++      if (*sz) {
++          char last = sz[lstrlen(sz) - 1];
++          if (last != '\\' && last != '/')
++              lstrcat(sz, strchr(sz, '/') ? "/" : "\\");
++      }
+       lstrcat(sz, fileName);
+       lpFilePathName = (LPSTR)sz;
+ 
+@@ -579,8 +585,11 @@
+               char sz[FILENAMElen + PATHlen];
+ 
+               lstrcpy(sz, filePath);
+-              if (*sz)
+-                  lstrcat(sz, "\\");
++              if (*sz) {
++                  char last = sz[lstrlen(sz) - 1];
++                  if (last != '\\' && last != '/')
++                      lstrcat(sz, strchr(sz, '/') ? "/" : "\\");
++              }
+               lstrcat(sz, fileName);
+ 
+               if (vfIsLink)
+@@ -1282,7 +1291,7 @@
  }
  
  

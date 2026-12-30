@@ -12,3 +12,13 @@
  
      /* Go load strings */
      if (!InitStrings(hInstance))
+@@ -258,7 +255,8 @@
+     SetTitle(szUntitled);
+ 
+     /* Convert input filenames to upper case. */
+-    AnsiUpper(lpszCmdLine);
++    if (!strchr(lpszCmdLine, '/'))
++        AnsiUpper(lpszCmdLine);
+ 
+     /* check for /.SETUP option first.
+        if /.SETUP absent, check for SHELL options /P

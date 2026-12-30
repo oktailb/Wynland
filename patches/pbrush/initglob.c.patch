@@ -1,0 +1,36 @@
+--- initglob.c
++++ initglob.c
+@@ -526,12 +526,12 @@
+         MakeValidFilename(szPath, ".BMP");
+         /* search backwards for path seperator of beginning of string */
+         for (lpStr = szPath + lstrlen(szPath);
+-             lpStr > szPath && *lpStr != '\\';
++             lpStr > szPath && *lpStr != '\\' && *lpStr != '/';
+              lpStr = AnsiPrev(szPath, lpStr)) 
+              /* do nothing */ ;
+ 
+         /* if we are sitting on path character move forward */
+-        if (*lpStr == '\\')
++        if (*lpStr == '\\' || *lpStr == '/')
+             lpStr = AnsiNext(lpStr);
+ 
+         /* save the filename */
+@@ -540,10 +540,14 @@
+         /* save the path */
+         pathPtr = filePath;
+         lpStr = AnsiPrev(szPath, lpStr);
+-        c = *lpStr;
+-        *lpStr = '\0';
+-        lstrcpy(pathPtr, szPath);
+-        *lpStr = c;     /* restore command line, don't mess it up */
++        if (lpStr == szPath && *lpStr == '/') {
++            lstrcpy(pathPtr, "/");
++        } else {
++            c = *lpStr;
++            *lpStr = '\0';
++            lstrcpy(pathPtr, szPath);
++            *lpStr = c;     /* restore command line, don't mess it up */
++        }
+         /* if there was no path get the current path */
+         if(!(*pathPtr))
+             getcwd(pathPtr,PATHlen);
