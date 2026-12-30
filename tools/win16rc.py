@@ -58,6 +58,7 @@ WIN_STYLE_FALLBACKS = {
     "SS_BLACKFRAME": 0x0007,
     "SS_GRAYFRAME": 0x0008,
     "SS_WHITEFRAME": 0x0009,
+    "SS_USERITEM": 0x000A,
     "SS_SIMPLE": 0x000B,
     "SS_NOPREFIX": 0x0080,
     "BS_PUSHBUTTON": 0x0000,
@@ -131,6 +132,13 @@ WIN_STYLE_FALLBACKS = {
     "CBS_DISABLENOSCROLL": 0x0800,
     "SBS_HORZ": 0x0000,
     "SBS_VERT": 0x0001,
+    "SBS_TOPALIGN": 0x0002,
+    "SBS_LEFTALIGN": 0x0002,
+    "SBS_BOTTOMALIGN": 0x0004,
+    "SBS_RIGHTALIGN": 0x0004,
+    "SBS_SIZEBOXTOPLEFTALIGN": 0x0002,
+    "SBS_SIZEBOXBOTTOMRIGHTALIGN": 0x0004,
+    "SBS_SIZEBOX": 0x0008,
     "VK_BACK": 0x08,
     "VK_TAB": 0x09,
     "VK_RETURN": 0x0D,
@@ -617,9 +625,14 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
             continue
         kw = toks[0][1].upper()
         parts = split_top_level_commas(toks[1:])
-        # Tolerate Win16 RC syntax omitting comma between text string and control ID.
+        # Tolerate Win16 RC syntax omitting comma between text string and control ID
+        # (and between control ID and X coordinate, e.g. `RTEXT "Short" -1 73,26,50,9`).
         if parts and len(parts[0]) >= 2 and parts[0][0][0] == "string":
             parts = [[parts[0][0]], parts[0][1:]] + parts[1:]
+        if len(parts) >= 2 and len(parts[1]) == 3 and parts[1][0] == ("punct", "-") and parts[1][1][0] == "num" and parts[1][2][0] == "num":
+            parts = [parts[0], parts[1][:2], parts[1][2:]] + parts[2:]
+        elif len(parts) >= 2 and len(parts[1]) == 2 and parts[1][0][0] == "num" and parts[1][1][0] == "num":
+            parts = [parts[0], parts[1][:1], parts[1][1:]] + parts[2:]
         WS_CHILD = 0x40000000
         WS_VISIBLE = 0x10000000
         WS_TABSTOP = 0x00010000
