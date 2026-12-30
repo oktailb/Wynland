@@ -1,0 +1,16 @@
+--- notepad.c
++++ notepad.c
+@@ -562,11 +562,11 @@
+ }
+ 
+ /* Notepad window class procedure */
+-long FAR NPWndProc(
++LRESULT FAR NPWndProc(
+     HWND    hwnd,
+     unsigned message,
+     WORD    wParam,
+-    LONG    lParam)
++    LPARAM  lParam)
+ {
+     RECT rc;
+     LPFINDREPLACE lpfr;

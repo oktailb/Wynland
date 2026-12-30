@@ -1,0 +1,16 @@
+--- notepad.h
++++ notepad.h
+@@ -311,11 +311,11 @@
+ LPSTR PASCAL far PFileInPath(
+     LPSTR sz);
+ 
+-long FAR NPWndProc(
++LRESULT FAR NPWndProc(
+ 	HWND	hwnd,
+ 	unsigned message,
+ 	WORD	wParam,
+-	LONG	lParam);
++	LPARAM	lParam);
+ 
+ void FAR SetTitle(
+ 	char    *sz);

@@ -1,5 +1,19 @@
 --- index.c
 +++ index.c
+@@ -96,11 +96,11 @@
+ /*
+  * Window Proc for the main window (Index)
+  */
+-long IndexWndProc(
++LRESULT IndexWndProc(
+     HWND hwnd,
+     unsigned message,
+     WORD wParam,
+-    LONG lParam)
++    LPARAM lParam)
+ {
+     PAINTSTRUCT ps;
+     int i;
 @@ -363,10 +363,8 @@
              SendMessage(hEditWnd, WM_SETFONT, hFont, (LONG) FALSE);
              SendMessage(hEditWnd, EM_LIMITTEXT, CARDTEXTSIZE, 0L);

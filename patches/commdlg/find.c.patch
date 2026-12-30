@@ -88,6 +88,24 @@
  
  {
      LPFINDREPLACE lpfr; 	 /* ptr. to struct. passed to FindText ()  */
+@@ -390,7 +380,7 @@
+ 		     * the FINDREPLACE struct.
+ 		     */
+ 		    UpdateTextAndFlags (hDlg, lpfr, FR_FINDNEXT, TRUE);
+-		    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (DWORD)lpfr);
++		    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (LPARAM)(uintptr_t)lpfr);
+                     break;
+ 
+ 		case IDCANCEL:
+@@ -402,7 +392,7 @@
+ 		    /* invoke help application */
+                     if (msgHELP && lpfr->hwndOwner)
+ 		        SendMessage(lpfr->hwndOwner, msgHELP, hDlg,
+-                                                     (LPARAM)(DWORD)lpfr);
++                                                     (LPARAM)(uintptr_t)lpfr);
+ 		    break;
+ 
+                 case edt1:
 @@ -448,7 +438,7 @@
  HWND hDlg,
  unsigned wMsg,
@@ -97,3 +115,39 @@
  
  {
      LPFINDREPLACE lpfr; 	 /* ptr. to struct. passed to FindText ()  */
+@@ -524,7 +514,7 @@
+ 
+ 		case IDOK:     /* Find Next */
+ 		    UpdateTextAndFlags (hDlg, lpfr, FR_FINDNEXT, FALSE);
+-		    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (DWORD)lpfr);
++		    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (LPARAM)(uintptr_t)lpfr);
+                     break;
+ 
+ 		case psh1:     /* Replace text */
+@@ -532,7 +522,7 @@
+ 		    UpdateTextAndFlags (hDlg, lpfr,
+                           (wParam == psh1) ? FR_REPLACE : FR_REPLACEALL, FALSE);
+ 
+-		    if (SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (DWORD)lpfr) == TRUE)
++		    if (SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (LPARAM)(uintptr_t)lpfr) == TRUE)
+ 
+ 			/* change the <Cancel> button to <Close> if fn. returns TRUE */
+ 			/* IDCANCEL instead of psh1.   17 Jan 1991  clarkc           */
+@@ -543,7 +533,7 @@
+ 		    /* invoke help application */
+                     if (msgHELP && lpfr->hwndOwner)
+ 		        SendMessage(lpfr->hwndOwner, msgHELP, hDlg,
+-                                                     (LPARAM)(DWORD)lpfr);
++                                                     (LPARAM)(uintptr_t)lpfr);
+ 		    break;
+ 
+ 		case IDCANCEL: /* cancel dialog */
+@@ -595,7 +585,7 @@
+ 
+     /* indicate to caller that the dialog is being destroyed */
+     lpfr -> Flags |= FR_DIALOGTERM;
+-    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (DWORD)lpfr);
++    SendMessage (lpfr -> hwndOwner, wFRMessage, 0, (LPARAM)(uintptr_t)lpfr);
+     RemoveProp(hDlg, FINDPROP);
+     DestroyWindow(hDlg);
+ }

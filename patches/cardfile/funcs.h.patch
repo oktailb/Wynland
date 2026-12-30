@@ -1,0 +1,16 @@
+--- funcs.h
++++ funcs.h
+@@ -138,11 +138,11 @@
+     LONG lParam);
+ 
+ /* index.c */
+-long IndexWndProc(
++LRESULT IndexWndProc(
+     HWND hwnd,
+     unsigned message,
+     WORD wParam,
+-    LONG lParam);
++    LPARAM lParam);
+ 
+ long CardWndProc(
+     HWND hwnd,
