@@ -1626,6 +1626,7 @@ BOOL    KillTimer(HWND hWnd, UINT nIDEvent);
 int     GetSystemMetrics(int nIndex);
 DWORD   GetSysColor(int nIndex);
 BOOL    SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaRgbValues);
+UINT    GetWindowsDirectory(LPSTR lpBuffer, UINT uSize);
 
 HMENU   LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName);
 BOOL    SetMenu(HWND hWnd, HMENU hMenu);

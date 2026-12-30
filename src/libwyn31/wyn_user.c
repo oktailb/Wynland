@@ -9,6 +9,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "wyn_internal.h"
@@ -94,7 +95,17 @@ static const char *const k_sys_color_names[21] = {
     "ButtonHilight",
 };
 
-static void load_sys_colors_from_ini(void) {
+static time_t g_last_win_ini_mtime = 0;
+static time_t g_last_win_ini_check = 0;
+
+static void get_win_ini_path(char *out, size_t out_sz) {
+    char dir[512] = {0};
+    GetWindowsDirectory(dir, (UINT)sizeof(dir));
+    snprintf(out, out_sz, "%s/win.ini", dir[0] ? dir : "/tmp/wynland");
+}
+
+static int load_sys_colors_from_ini(void) {
+    int changed = 0;
     char buf[64];
     for (int i = 0; i < 21; ++i) {
         buf[0] = '\0';
@@ -107,9 +118,18 @@ static void load_sys_colors_from_ini(void) {
             if (g > 255) g = 255;
             if (b < 0) b = 0;
             if (b > 255) b = 255;
-            g_sys_colors[i] = RGB(r, g, b);
+            COLORREF c = RGB(r, g, b);
+            if (g_sys_colors[i] != c) {
+                g_sys_colors[i] = c;
+                changed = 1;
+            }
         }
     }
+    char path[512];
+    get_win_ini_path(path, sizeof(path));
+    struct stat st;
+    if (stat(path, &st) == 0) g_last_win_ini_mtime = st.st_mtime;
+    return changed;
 }
 
 static void set_syscol(cairo_t *cr, int idx) {
@@ -1947,6 +1967,33 @@ static void render_dialog_window(WynWindow *dlg) {
     s_in_render_dlg = 0;
 }
 
+static void maybe_reload_sys_colors(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (g_last_win_ini_check && ts.tv_sec == g_last_win_ini_check) return;
+    g_last_win_ini_check = ts.tv_sec;
+    char path[512];
+    get_win_ini_path(path, sizeof(path));
+    struct stat st;
+    if (stat(path, &st) != 0) return;
+    if (st.st_mtime == g_last_win_ini_mtime) return;
+    if (load_sys_colors_from_ini()) {
+        if (g_top_window && g_top_window->visible) {
+            queue_push(g_top_window->hwnd, WM_SYSCOLORCHANGE, 0, 0);
+            InvalidateRect(g_top_window->hwnd, NULL, TRUE);
+            wyn_present_top_window(g_top_window);
+        }
+        for (int i = 0; i < 8; ++i) {
+            if (g_modeless_dlgs[i] && !g_modeless_dlgs[i]->dlg_done && !s_in_render_dlg) {
+                if (g_modeless_dlgs[i]->dlg_proc) {
+                    g_modeless_dlgs[i]->dlg_proc(g_modeless_dlgs[i]->hwnd, WM_SYSCOLORCHANGE, 0, 0);
+                }
+                render_dialog_window(g_modeless_dlgs[i]);
+            }
+        }
+    }
+}
+
 BOOL SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaRgbValues) {
     if (cElements <= 0 || !lpaElements || !lpaRgbValues) return FALSE;
     char ipc_cmd[1024];
@@ -2162,7 +2209,10 @@ static void edit_insert_chars(WynWindow *win, const char *s, size_t n) {
 
 static int ofn_match_patterns(const char *patterns, const char *name);
 static int ofn_strcasecmp_ptr(const void *a, const void *b);
-static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec);
+static int wyn_dir_fill(HWND hList, UINT attr, const char *spec, UINT add_msg);
+static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec) {
+    return wyn_dir_fill(hList, attr, spec, LB_ADDSTRING);
+}
 
 static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     WynWindow *win = wyn_get_window(hwnd);
@@ -2399,7 +2449,11 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (idx < 0 || idx >= win->lb_count) return CB_ERR;
             return (LRESULT)win->lb_items[idx].data;
         }
-        if (msg == CB_LIMITTEXT || msg == CB_SHOWDROPDOWN || msg == CB_DIR) return 0;
+        if (msg == CB_DIR) {
+            const char *spec = lp ? (const char *)(uintptr_t)lp : "*.*";
+            return wyn_dir_fill(hwnd, (UINT)wp, spec, CB_ADDSTRING);
+        }
+        if (msg == CB_LIMITTEXT || msg == CB_SHOWDROPDOWN) return 0;
     }
 
     if (strcasecmp(cls, "listbox") == 0) {
@@ -3947,6 +4001,7 @@ BOOL PeekMessage(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax,
         translate_backend_event(&ev);
     }
     pump_timers();
+    maybe_reload_sys_colors();
     if (queue_pop(lpMsg, (wRemoveMsg & PM_REMOVE) != 0)) {
         return TRUE;
     }
@@ -4004,6 +4059,25 @@ LRESULT DispatchMessage(const MSG *lpMsg) {
 }
 
 LRESULT SendMessage(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam) {
+    if (hWnd == 0xFFFFU /* HWND_BROADCAST */) {
+        if (Msg == WM_WININICHANGE) {
+            const char *sec = lParam ? (const char *)(uintptr_t)lParam : "";
+            if (strcasecmp(sec, "Desktop") == 0 && wyn_ipc_available()) {
+                char rep[32];
+                wyn_ipc_send_cmd("DESKTOP", rep, sizeof(rep));
+            } else if (strcasecmp(sec, "colors") == 0) {
+                load_sys_colors_from_ini();
+                if (wyn_ipc_available()) {
+                    char rep[32];
+                    wyn_ipc_send_cmd("COLORS", rep, sizeof(rep));
+                }
+            }
+        }
+        if (g_top_window && g_top_window->visible) {
+            SendMessage(g_top_window->hwnd, Msg, wParam, lParam);
+        }
+        return 1;
+    }
     WynWindow *win = wyn_get_window(hWnd);
     if (!win) return 0;
     if (win->is_dialog && win->dlg_proc) {
@@ -5454,8 +5528,8 @@ static int ofn_strcasecmp_ptr(const void *a, const void *b) {
 }
 
 /* GetOpenFileName / GetSaveFileName / GetFileTitle are provided by compiled sdk/commdlg/fileopen.c. */
-static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec) {
-    if (!hList) return LB_ERR;
+static int wyn_dir_fill(HWND hList, UINT attr, const char *spec, UINT add_msg) {
+    if (!hList) return (add_msg == CB_ADDSTRING) ? CB_ERR : LB_ERR;
     const char *pat = (spec && spec[0]) ? spec : "*.*";
     char dir_buf[PATH_MAX];
     const char *dir = ".";
@@ -5479,37 +5553,51 @@ static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec) {
     int excl = (attr & 0x8000U) != 0;        /* DDL_EXCLUSIVE */
     int want_files = !(excl && want_dirs);
 
-    DIR *dp = opendir(dir);
-    if (!dp) return LB_ERR;
     char *dirs[256];
     char *files[512];
     int nd = 0, nf = 0;
-    struct dirent *de;
-    while ((de = readdir(dp)) != NULL) {
-        if (strcmp(de->d_name, ".") == 0) continue;
-        char full[PATH_MAX];
-        if (strcmp(dir, "/") == 0) snprintf(full, sizeof(full), "/%s", de->d_name);
-        else snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
-        struct stat st;
-        if (stat(full, &st) != 0) continue;
-        if (S_ISDIR(st.st_mode)) {
-            if (want_dirs && nd < 256) dirs[nd++] = strdup(de->d_name);
-        } else if (want_files && S_ISREG(st.st_mode)) {
-            if (ofn_match_patterns(pat, de->d_name) && nf < 512) files[nf++] = strdup(de->d_name);
+
+    const char *scan_dirs[4] = { dir, NULL, NULL, NULL };
+    int nscan = 1;
+    if (add_msg == CB_ADDSTRING && strcasecmp(pat, "*.BMP") == 0) {
+        char windir[512] = {0};
+        GetWindowsDirectory(windir, (UINT)sizeof(windir));
+        if (windir[0] && strcasecmp(dir, windir) == 0) {
+            scan_dirs[nscan++] = "build/extracted/win31/apps/wallpape";
+            scan_dirs[nscan++] = "/usr/share/wynland/wallpapers";
         }
     }
-    closedir(dp);
+
+    for (int s = 0; s < nscan; ++s) {
+        DIR *dp = opendir(scan_dirs[s]);
+        if (!dp) continue;
+        struct dirent *de;
+        while ((de = readdir(dp)) != NULL) {
+            if (strcmp(de->d_name, ".") == 0) continue;
+            char full[PATH_MAX];
+            if (strcmp(scan_dirs[s], "/") == 0) snprintf(full, sizeof(full), "/%s", de->d_name);
+            else snprintf(full, sizeof(full), "%s/%s", scan_dirs[s], de->d_name);
+            struct stat st;
+            if (stat(full, &st) != 0) continue;
+            if (S_ISDIR(st.st_mode)) {
+                if (want_dirs && nd < 256) dirs[nd++] = strdup(de->d_name);
+            } else if (want_files && S_ISREG(st.st_mode)) {
+                if (ofn_match_patterns(pat, de->d_name) && nf < 512) files[nf++] = strdup(de->d_name);
+            }
+        }
+        closedir(dp);
+    }
     if (nd > 1) qsort(dirs, (size_t)nd, sizeof(char *), ofn_strcasecmp_ptr);
     if (nf > 1) qsort(files, (size_t)nf, sizeof(char *), ofn_strcasecmp_ptr);
-    int last_idx = LB_ERR;
+    int last_idx = (add_msg == CB_ADDSTRING) ? CB_ERR : LB_ERR;
     for (int i = 0; i < nf; ++i) {
-        last_idx = (int)SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)files[i]);
+        last_idx = (int)SendMessage(hList, add_msg, 0, (LPARAM)(uintptr_t)files[i]);
         free(files[i]);
     }
     for (int i = 0; i < nd; ++i) {
         char lbl[NAME_MAX + 4];
         snprintf(lbl, sizeof(lbl), "[%s]", dirs[i]);
-        last_idx = (int)SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)lbl);
+        last_idx = (int)SendMessage(hList, add_msg, 0, (LPARAM)(uintptr_t)lbl);
         free(dirs[i]);
     }
     return last_idx;

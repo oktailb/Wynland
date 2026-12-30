@@ -307,10 +307,24 @@ LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, 
 /* CreateBitmap, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
 /* Region APIs (CreateRectRgnIndirect, ExcludeClipRect, FillRgn, PtInRegion, SelectClipRgn) are provided by libwyn31. */
 BOOL IsMinimized(HWND hWnd) { return IsIconic(hWnd); }
-void SetCaretBlinkTime(UINT ms) { (void)ms; }
-void SetDoubleClickTime(UINT ms) { (void)ms; }
+void SetCaretBlinkTime(UINT ms) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
+    WriteProfileString("windows", "CursorBlinkRate", buf);
+}
+void SetDoubleClickTime(UINT ms) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%u", (unsigned)ms);
+    WriteProfileString("windows", "DoubleClickSpeed", buf);
+}
 /* SetSysColors is provided by libwyn31 (wyn_user.c). */
-BOOL SwapMouseButton(BOOL fSwap) { (void)fSwap; return FALSE; }
+BOOL SwapMouseButton(BOOL fSwap) {
+    static BOOL s_swapped = FALSE;
+    BOOL prev = s_swapped;
+    s_swapped = fSwap ? TRUE : FALSE;
+    WriteProfileString("windows", "SwapMouseButtons", s_swapped ? "1" : "0");
+    return prev;
+}
 LONG EscapeCommFunction(int id, int func) { (void)id; (void)func; return 0; }
 BOOL SetCurrentDirectory(LPCSTR p) { return p ? (chdir(p) == 0) : FALSE; }
 DWORD VerFindFile(DWORD flags, LPSTR fn, LPSTR wd, LPSTR ad, LPSTR cd, PUINT cl, LPSTR dd, PUINT dl) {
@@ -320,7 +334,41 @@ DWORD VerFindFile(DWORD flags, LPSTR fn, LPSTR wd, LPSTR ad, LPSTR cd, PUINT cl,
     return 0;
 }
 void MySetDefID(HWND hDlg, int id) { (void)hDlg; (void)id; }
-int MyOpenSystemFile(LPSTR name, LPOFSTRUCT of, WORD mode) { (void)name; (void)of; (void)mode; return -1; }
+int MyOpenSystemFile(LPSTR name, LPOFSTRUCT of, WORD mode) {
+    if (!name || !name[0]) return -1;
+    char windir[512] = {0};
+    GetWindowsDirectory(windir, (UINT)sizeof(windir));
+    const char *dirs[4] = {
+        windir[0] ? windir : NULL,
+        "build/extracted/win31/apps/wallpape",
+        "/usr/share/wynland/wallpapers",
+        NULL
+    };
+    char cand[1024];
+    for (int i = 0; i < 3; ++i) {
+        if (!dirs[i]) continue;
+        snprintf(cand, sizeof(cand), "%s/%s", dirs[i], name);
+        if (access(cand, R_OK) == 0) {
+            if (of) {
+                memset(of, 0, sizeof(*of));
+                of->cBytes = sizeof(*of);
+                snprintf(of->szPathName, sizeof(of->szPathName), "%s", name);
+            }
+            if (mode == OF_EXIST) return 0;
+            return OpenFile(cand, of, mode);
+        }
+    }
+    if (access(name, R_OK) == 0) {
+        if (of) {
+            memset(of, 0, sizeof(*of));
+            of->cBytes = sizeof(*of);
+            snprintf(of->szPathName, sizeof(of->szPathName), "%s", name);
+        }
+        if (mode == OF_EXIST) return 0;
+        return OpenFile(name, of, mode);
+    }
+    return -1;
+}
 int GetDiskAndFile(LPSTR path, LPSTR buf) { (void)path; if (buf) buf[0] = '\0'; return 0; }
 int InstallFiles(HWND hWnd, void *list, int n) { (void)hWnd; (void)list; (void)n; return 0; }
 BOOL ReadSetupInf(LPCSTR path) { (void)path; return TRUE; }

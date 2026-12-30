@@ -485,9 +485,20 @@ BOOL ExitWindows(DWORD dwReserved, UINT Code) {
 /* ---- Directories & system info ---- */
 UINT GetWindowsDirectory(LPSTR lpBuffer, UINT uSize) {
     if (!lpBuffer || uSize == 0) return 0;
+    const char *xdg = getenv("XDG_CONFIG_HOME");
     const char *home = getenv("HOME");
     char dir[512];
-    snprintf(dir, sizeof(dir), "%s/.config/wynland", home ? home : "/tmp");
+    if (xdg && xdg[0]) {
+        mkdir(xdg, 0755);
+        snprintf(dir, sizeof(dir), "%s/wynland", xdg);
+    } else if (home && home[0]) {
+        char cfg[384];
+        snprintf(cfg, sizeof(cfg), "%s/.config", home);
+        mkdir(cfg, 0755);
+        snprintf(dir, sizeof(dir), "%s/wynland", cfg);
+    } else {
+        snprintf(dir, sizeof(dir), "/tmp/wynland");
+    }
     mkdir(dir, 0755);
     int n = snprintf(lpBuffer, (size_t)uSize, "%s", dir);
     return (n < 0) ? 0 : (UINT)n;
@@ -516,54 +527,118 @@ HINSTANCE FindExecutable(LPCSTR lpFile, LPCSTR lpDir, LPSTR lpResult) {
     return 33;
 }
 BOOL SystemParametersInfo(UINT uiAction, UINT uiParam, void *pvParam, UINT fWinIni) {
+    static int s_loaded = 0;
     static int s_beep = 1, s_grid = 0, s_border = 3, s_fast = 1, s_kbd_speed = 31, s_kbd_delay = 1;
     static int s_mouse[3] = { 6, 10, 1 };
     static int s_ss_timeout = 300, s_ss_active = 0;
     static int s_wrap = 1, s_hsp = 75, s_vsp = 75;
-    (void)fWinIni;
+    if (!s_loaded) {
+        s_loaded = 1;
+        s_beep = (int)GetProfileInt("windows", "Beep", 1);
+        s_grid = (int)GetProfileInt("Desktop", "GridGranularity", 0);
+        s_border = (int)GetProfileInt("windows", "BorderWidth", 3);
+        s_fast = (int)GetProfileInt("windows", "CoolSwitch", 1);
+        s_kbd_speed = (int)GetProfileInt("windows", "KeyboardSpeed", 31);
+        s_kbd_delay = (int)GetProfileInt("windows", "KeyboardDelay", 1);
+        s_ss_timeout = (int)GetProfileInt("windows", "ScreenSaveTimeOut", 300);
+        s_ss_active = (int)GetProfileInt("windows", "ScreenSaveActive", 0);
+        s_wrap = (int)GetProfileInt("Desktop", "IconTitleWrap", 1);
+        s_hsp = (int)GetProfileInt("Desktop", "IconSpacing", 75);
+        s_vsp = (int)GetProfileInt("Desktop", "IconVerticalSpacing", 75);
+    }
+    char num[32];
     switch (uiAction) {
         case SPI_GETBORDER: if (pvParam) *(int *)pvParam = s_border; return TRUE;
-        case SPI_SETBORDER: s_border = (int)uiParam; return TRUE;
+        case SPI_SETBORDER:
+            s_border = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_border); WriteProfileString("windows", "BorderWidth", num); }
+            return TRUE;
         case SPI_GETICONTITLEWRAP: if (pvParam) *(int *)pvParam = s_wrap; return TRUE;
-        case SPI_SETICONTITLEWRAP: s_wrap = (int)uiParam; return TRUE;
+        case SPI_SETICONTITLEWRAP:
+            s_wrap = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_wrap); WriteProfileString("Desktop", "IconTitleWrap", num); }
+            return TRUE;
         case SPI_ICONHORIZONTALSPACING:
             if (pvParam) *(int *)pvParam = s_hsp;
-            else if (uiParam > 0) s_hsp = (int)uiParam;
+            else if (uiParam > 0) {
+                s_hsp = (int)uiParam;
+                if (fWinIni) { snprintf(num, sizeof(num), "%d", s_hsp); WriteProfileString("Desktop", "IconSpacing", num); }
+            }
             return TRUE;
         case SPI_ICONVERTICALSPACING:
             if (pvParam) *(int *)pvParam = s_vsp;
-            else if (uiParam > 0) s_vsp = (int)uiParam;
+            else if (uiParam > 0) {
+                s_vsp = (int)uiParam;
+                if (fWinIni) { snprintf(num, sizeof(num), "%d", s_vsp); WriteProfileString("Desktop", "IconVerticalSpacing", num); }
+            }
             return TRUE;
         case SPI_GETBEEP: if (pvParam) *(int *)pvParam = s_beep; return TRUE;
-        case SPI_SETBEEP: s_beep = (int)uiParam; return TRUE;
+        case SPI_SETBEEP:
+            s_beep = (int)uiParam;
+            if (fWinIni) { WriteProfileString("windows", "Beep", s_beep ? "yes" : "no"); }
+            return TRUE;
         case SPI_GETGRIDGRANULARITY: if (pvParam) *(int *)pvParam = s_grid; return TRUE;
-        case SPI_SETGRIDGRANULARITY: s_grid = (int)uiParam; return TRUE;
+        case SPI_SETGRIDGRANULARITY:
+            s_grid = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_grid); WriteProfileString("Desktop", "GridGranularity", num); }
+            return TRUE;
         case SPI_GETFASTTASKSWITCH: if (pvParam) *(int *)pvParam = s_fast; return TRUE;
-        case SPI_SETFASTTASKSWITCH: s_fast = (int)uiParam; return TRUE;
+        case SPI_SETFASTTASKSWITCH:
+            s_fast = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_fast); WriteProfileString("windows", "CoolSwitch", num); }
+            return TRUE;
         case SPI_GETKEYBOARDSPEED: if (pvParam) *(int *)pvParam = s_kbd_speed; return TRUE;
-        case SPI_SETKEYBOARDSPEED: s_kbd_speed = (int)uiParam; return TRUE;
+        case SPI_SETKEYBOARDSPEED:
+            s_kbd_speed = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_kbd_speed); WriteProfileString("windows", "KeyboardSpeed", num); }
+            return TRUE;
         case SPI_GETKEYBOARDDELAY: if (pvParam) *(int *)pvParam = s_kbd_delay; return TRUE;
-        case SPI_SETKEYBOARDDELAY: s_kbd_delay = (int)uiParam; return TRUE;
+        case SPI_SETKEYBOARDDELAY:
+            s_kbd_delay = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_kbd_delay); WriteProfileString("windows", "KeyboardDelay", num); }
+            return TRUE;
         case SPI_GETMOUSE:
             if (pvParam) memcpy(pvParam, s_mouse, sizeof(s_mouse));
             return TRUE;
         case SPI_SETMOUSE:
-            if (pvParam) memcpy(s_mouse, pvParam, sizeof(s_mouse));
+            if (pvParam) {
+                memcpy(s_mouse, pvParam, sizeof(s_mouse));
+                if (fWinIni) {
+                    snprintf(num, sizeof(num), "%d", s_mouse[0]); WriteProfileString("windows", "MouseThreshold1", num);
+                    snprintf(num, sizeof(num), "%d", s_mouse[1]); WriteProfileString("windows", "MouseThreshold2", num);
+                    snprintf(num, sizeof(num), "%d", s_mouse[2]); WriteProfileString("windows", "MouseSpeed", num);
+                }
+            }
             return TRUE;
         case SPI_GETSCREENSAVETIMEOUT: if (pvParam) *(int *)pvParam = s_ss_timeout; return TRUE;
-        case SPI_SETSCREENSAVETIMEOUT: s_ss_timeout = (int)uiParam; return TRUE;
+        case SPI_SETSCREENSAVETIMEOUT:
+            s_ss_timeout = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_ss_timeout); WriteProfileString("windows", "ScreenSaveTimeOut", num); }
+            return TRUE;
         case SPI_GETSCREENSAVEACTIVE: if (pvParam) *(int *)pvParam = s_ss_active; return TRUE;
-        case SPI_SETSCREENSAVEACTIVE: s_ss_active = (int)uiParam; return TRUE;
+        case SPI_SETSCREENSAVEACTIVE:
+            s_ss_active = (int)uiParam;
+            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_ss_active); WriteProfileString("windows", "ScreenSaveActive", num); }
+            return TRUE;
+        case SPI_SETDESKPATTERN: {
+            char pat[128] = {0};
+            if (pvParam && ((const char *)pvParam)[0]) {
+                snprintf(pat, sizeof(pat), "%s", (const char *)pvParam);
+                WriteProfileString("Desktop", "Pattern", pat);
+            } else {
+                GetProfileString("Desktop", "Pattern", "", pat, (int)sizeof(pat));
+            }
+            if (wyn_ipc_available()) {
+                char cmd[256], rep[64];
+                snprintf(cmd, sizeof(cmd), "PATTERN %s", pat[0] ? pat : "none");
+                wyn_ipc_send_cmd(cmd, rep, sizeof(rep));
+            }
+            return TRUE;
+        }
         case SPI_SETDESKWALLPAPER: {
             const char *wp = pvParam ? (const char *)pvParam : "";
-            char ini[512];
-            const char *home = getenv("HOME");
-            int tile = 1;
-            if (home) {
-                snprintf(ini, sizeof(ini), "%s/.config/wynland/win.ini", home);
-                tile = GetPrivateProfileInt("Desktop", "TileWallpaper", 1, ini);
-                WritePrivateProfileString("Desktop", "Wallpaper", wp, ini);
-            }
+            int tile = (int)GetProfileInt("Desktop", "TileWallpaper", 1);
+            WriteProfileString("Desktop", "Wallpaper", wp);
             if (wyn_ipc_available()) {
                 char cmd[1024], rep[64];
                 snprintf(cmd, sizeof(cmd), "WALLPAPER %s %s", wp[0] ? wp : "(none)", tile ? "tile" : "center");
