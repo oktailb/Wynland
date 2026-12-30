@@ -5,7 +5,31 @@
  /****************************************************************************
  
      PROGRAM: CharMap
-@@ -945,7 +946,7 @@
+@@ -745,16 +746,19 @@
+ 
+         case WM_MOUSEMOVE:
+             if (sycm.fMouseDn) {
+-                ClientToScreen(hWnd, (LPPOINT)&lParam);
+-                if (WindowFromPoint(MAKEPOINT(lParam)) == hWnd) {
++                POINT pt;
++                pt.x = (short)LOWORD(lParam);
++                pt.y = (short)HIWORD(lParam);
++                ClientToScreen(hWnd, &pt);
++                if (WindowFromPoint(pt) == hWnd) {
+                     // We're in the grid, display magnified character.
+                     if (!sycm.fCursorOff) {
+                         sycm.fCursorOff = TRUE;
+                         ShowCursor(FALSE);
+                     }
+-                    ScreenToClient(hWnd, (LPPOINT)&lParam);
++                    ScreenToClient(hWnd, &pt);
+                     MoveSymbolSel(&sycm,
+-                                  (UCHAR)ChFromSymLParam(&sycm, lParam));
++                                  (UCHAR)ChFromSymLParam(&sycm, MAKELONG(pt.x, pt.y)));
+                 } else {
+                     // Left grid, leave magnified character and restore cursor.
+                     if (sycm.fCursorOff) {
+@@ -945,7 +949,7 @@
          LogFont.lfCharSet = DEFAULT_CHARSET;
          // Get the facename from the combo box.
          SendDlgItemMessage(hwndDlg, ID_FONT, CB_GETLBTEXT, iCombo,
@@ -14,7 +38,7 @@
  
          // Create the font.
          psycm->hFont = CreateFontIndirect(&LogFont);
-@@ -1378,18 +1379,18 @@
+@@ -1378,18 +1382,18 @@
  
      // Check for duplicates.
      iPos = (int)SendDlgItemMessage((HWND)LOWORD(lpData), ID_FONT, CB_FINDSTRING, -1,
@@ -36,7 +60,7 @@
  	if (lstrcmpi(szFace, lpLogFont->lfFaceName))
  	    goto NotInListYet;
  
-@@ -1865,7 +1866,7 @@
+@@ -1865,7 +1869,7 @@
          rgbText = SetTextColor(hDC, GetSysColor(COLOR_WINDOWTEXT));
      }
  
@@ -45,7 +69,7 @@
      ExtTextOut(hDC, lpdis->rcItem.left + DX_BITMAP, lpdis->rcItem.top, ETO_OPAQUE | ETO_CLIPPED, &lpdis->rcItem, szFace, lstrlen(szFace), NULL);
  
      hdcMem = CreateCompatibleDC(hDC);
-@@ -2026,7 +2027,7 @@
+@@ -2026,7 +2030,7 @@
      SendDlgItemMessage(hWndDlg, ID_FONT, CB_GETLBTEXT,
                         (WORD)SendDlgItemMessage(hWndDlg, ID_FONT, CB_GETCURSEL,
                                                  0, 0L),
@@ -54,7 +78,7 @@
  
      WriteProfileString("MSCharMap", "Font", (LPSTR)szFaceName);
  }
-@@ -2052,13 +2053,13 @@
+@@ -2052,13 +2056,13 @@
      if ((GetProfileString("MSCharMap", "Font", NULL, (LPSTR)szFaceName,
                            sizeof(szFaceName)) == 0) ||
          ((iIndex = (int)SendDlgItemMessage(hWndDlg, ID_FONT, CB_SELECTSTRING, -1,

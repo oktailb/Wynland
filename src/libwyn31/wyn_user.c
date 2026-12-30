@@ -2614,8 +2614,9 @@ HDC GetDC(HWND hWnd) {
 }
 
 int ReleaseDC(HWND hWnd, HDC hDC) {
+    (void)hWnd;
     int ok = DeleteDC(hDC) ? 1 : 0;
-    if (g_top_window && g_top_window->visible && hWnd == g_top_window->hwnd && !g_modal_dialog) {
+    if (g_top_window && g_top_window->visible && !g_modal_dialog) {
         wyn_present_top_window(g_top_window);
     }
     return ok;
@@ -2903,11 +2904,12 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         wyn_be_set_cursor(cmode);
     }
 
-    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && ev->button == 1 && top->first_child && g_active_menu_idx < 0) {
+    if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && ev->button == 1 && top->first_child && g_active_menu_idx < 0 && g_capture_hwnd == 0) {
         for (WynWindow *c = top->first_child; c; c = c->next_sibling) {
             if (!c->visible) continue;
-            if (cx >= c->x && cx < c->x + c->w && cy >= c->y && cy < c->y + c->h) {
-                const char *cname = c->wndclass ? c->wndclass->name : "";
+            const char *cname = c->wndclass ? c->wndclass->name : "";
+            int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22) ? 20 : c->h;
+            if (cx >= c->x && cx < c->x + c->w && cy >= c->y && cy < c->y + hit_h) {
                 if (strcasecmp(cname, "button") == 0) {
                     DWORD bs = c->style & 0x0FL;
                     if (bs == BS_AUTOCHECKBOX) c->checked = !c->checked;
@@ -3123,6 +3125,17 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     wyn_present_top_window(top);
                     return;
                 }
+                if (strcasecmp(cname, "combobox") == 0) {
+                    if (c->lb_count > 0 && ev->type == WYN_BE_MOUSE_DOWN) {
+                        c->lb_sel = (c->lb_sel + 1) % c->lb_count;
+                        if (c->lb_items[c->lb_sel].text) {
+                            snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);
+                        }
+                        SendMessage(top->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
+                        wyn_present_top_window(top);
+                    }
+                    return;
+                }
                 if (strcasecmp(cname, "listbox") == 0) {
                     int row = (cy - c->y - 2) / 16 + c->lb_top;
                     if (row >= 0 && row < c->lb_count) {
@@ -3133,11 +3146,27 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         return;
                     }
                 }
+                if (strcasecmp(cname, "static") != 0 && c->wndclass && c->wndclass->proc) {
+                    UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK : WM_LBUTTONDOWN;
+                    queue_push(c->hwnd, msg, mods | MK_LBUTTON, MAKELONG(cx - c->x, cy - c->y));
+                    return;
+                }
             }
         }
     }
 
     HWND mouse_dst = g_capture_hwnd ? g_capture_hwnd : top->hwnd;
+    int mox = cx, moy = cy;
+    if (mouse_dst != top->hwnd) {
+        WynWindow *mw = wyn_get_window(mouse_dst);
+        if (mw) {
+            int tx = 0, ty = 0, dx = 0, dy = 0;
+            win_screen_origin(top, &tx, &ty);
+            win_screen_origin(mw, &dx, &dy);
+            mox = (tx + top->client_x + cx) - (dx + mw->client_x);
+            moy = (ty + top->client_y + cy) - (dy + mw->client_y);
+        }
+    }
     if (ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) {
         UINT msg = (ev->type == WYN_BE_MOUSE_DBLCLK) ? WM_LBUTTONDBLCLK
                  : (ev->button == 3) ? WM_RBUTTONDOWN
@@ -3145,13 +3174,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         if (ev->button == 1) mods |= MK_LBUTTON;
         if (ev->button == 3) mods |= MK_RBUTTON;
         if (ev->button == 2) mods |= MK_MBUTTON;
-        queue_push(mouse_dst, msg, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, msg, mods, MAKELONG(mox, moy));
     } else if (ev->type == WYN_BE_MOUSE_UP) {
         UINT msg = (ev->button == 3) ? WM_RBUTTONUP
                  : (ev->button == 2) ? WM_MBUTTONUP : WM_LBUTTONUP;
-        queue_push(mouse_dst, msg, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, msg, mods, MAKELONG(mox, moy));
     } else if (ev->type == WYN_BE_MOUSE_MOVE) {
-        queue_push(mouse_dst, WM_MOUSEMOVE, mods, MAKELONG(cx, cy));
+        queue_push(mouse_dst, WM_MOUSEMOVE, mods, MAKELONG(mox, moy));
     }
 }
 
@@ -3318,9 +3347,30 @@ HWND GetNextDlgTabItem(HWND hDlg, HWND hCtl, BOOL bPrevious) {
     return hCtl;
 }
 
+static HWND hit_test_descendant(WynWindow *parent, int sx, int sy) {
+    HWND best = 0;
+    for (WynWindow *c = parent->first_child; c; c = c->next_sibling) {
+        if (!c->visible) continue;
+        int ox = 0, oy = 0;
+        win_screen_origin(c, &ox, &oy);
+        int hit_h = (c->wndclass && strcasecmp(c->wndclass->name, "combobox") == 0 && c->h > 22) ? 20 : c->h;
+        if (sx >= ox && sx < ox + c->w && sy >= oy && sy < oy + hit_h) {
+            HWND sub = hit_test_descendant(c, sx, sy);
+            best = sub ? sub : c->hwnd;
+        }
+    }
+    return best;
+}
+
 HWND WindowFromPoint(POINT pt) {
-    (void)pt;
-    return g_top_window ? g_top_window->hwnd : 0;
+    if (!g_top_window || !g_top_window->visible) return 0;
+    int ox = 0, oy = 0;
+    win_screen_origin(g_top_window, &ox, &oy);
+    if (pt.x < ox || pt.x >= ox + g_top_window->w || pt.y < oy || pt.y >= oy + g_top_window->h) {
+        return 0;
+    }
+    HWND child = hit_test_descendant(g_top_window, pt.x, pt.y);
+    return child ? child : g_top_window->hwnd;
 }
 
 SHORT VkKeyScan(CHAR ch) {
@@ -3563,10 +3613,11 @@ static int run_modal_dialog(WynWindow *dlg) {
             int coy = dlg->client_y;
             for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
                 if (!c->visible) continue;
+                const char *cname = c->wndclass ? c->wndclass->name : "";
+                int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22) ? 20 : c->h;
                 int cx = cox + c->x;
                 int cy = coy + c->y;
-                if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + c->h) {
-                    const char *cname = c->wndclass ? c->wndclass->name : "";
+                if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + hit_h) {
                     if (strcasecmp(cname, "edit") == 0) {
                         g_focus_hwnd = c->hwnd;
                     } else if (strcasecmp(cname, "button") == 0) {
