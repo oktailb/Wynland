@@ -1,0 +1,399 @@
+--- prnsetup.c
++++ prnsetup.c
+@@ -55,6 +55,7 @@
+ extern VOID FAR PASCAL RepeatMove(LPSTR, LPSTR, WORD);
+ extern VOID FAR PASCAL HourGlass(BOOL);
+ extern HANDLE hinsCur;
++extern FARPROC wyn_ps_getproc(HANDLE, LPCSTR);
+ 
+ FARPROC  qfnPrintDlg       = NULL;
+ FARPROC  qfnPrintSetupDlg  = NULL;
+@@ -91,11 +92,11 @@
+ static WORD     dyItem = 0;
+ static BOOL     bLoadLibFailed = FALSE;
+ 
+-WORD (FAR PASCAL *glpfnPrintHook)(HWND, unsigned, WORD, LONG) = 0;
++UINT (FAR PASCAL *glpfnPrintHook)(HWND, UINT, WPARAM, LPARAM) = 0;
+ 
+ /*----Functions-------------------------------------------------------------*/
+-BOOL FAR PASCAL PrintDlgProc(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL PrintSetupDlgProc(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL PrintDlgProc(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL PrintSetupDlgProc(HWND, WORD, WORD, LPARAM);
+ BOOL InitSetupDependentElements(HWND, LPPRINTDLG);
+ VOID InitPQCombo(HANDLE, LPPRINTDLG, short);
+ VOID Pre3DriverDisable(HANDLE, BOOL);
+@@ -109,13 +110,13 @@
+ BOOL CleanPrinterCombo(HWND, LPPRINTDLG, BOOL);
+ HANDLE LoadPrnDriver(LPSTR);
+ HANDLE GetDefPrnDevNames(VOID);
+-BOOL AnotherPrinter(HWND, WORD, LPSTR, WORD, LPSTR, WORD, LPSTR, WORD);
++short AnotherPrinter(HWND, WORD, LPSTR, WORD, LPSTR, WORD, LPSTR, WORD);
+ LPFNADVSETUP GetASDAddr(HANDLE);
+ BOOL AdvancedSetup(HANDLE, PMYPRNDLG, WORD);
+ FARPROC GetExtDevModeAddr(HANDLE);
+ HANDLE GetDevMode(HANDLE, HANDLE, HANDLE, LPDEVNAMES, BOOL);
+ VOID ReturnDCIC(LPPRINTDLG, LPDEVNAMES, LPDEVMODE);
+-LONG  FAR PASCAL EditIntegerOnly(HWND, unsigned, WORD, LONG);
++LRESULT FAR PASCAL EditIntegerOnly(HWND, unsigned, WORD, LPARAM);
+ 
+ #define chPeriod         '.'
+ #define MAX_DEV_SECT     512
+@@ -125,8 +126,8 @@
+ 
+ #define HPDRVNUM      0x3850
+ 
+-LONG FAR PASCAL
+-EditIntegerOnly(HWND hWnd, unsigned msg, WORD wP, LONG lP)
++LRESULT FAR PASCAL
++EditIntegerOnly(HWND hWnd, unsigned msg, WORD wP, LPARAM lP)
+ {
+   if ((msg == WM_CHAR) && ((wP != BACKSPACE) && ((wP < '0') || (wP > '9'))))
+     {
+@@ -146,7 +147,7 @@
+ }
+ 
+ DWORD FAR PASCAL
+-dwUpArrowHack(HWND hWnd, unsigned msg, WORD wP, LONG lP)
++dwUpArrowHack(HWND hWnd, unsigned msg, WORD wP, LPARAM lP)
+ {
+   if ((msg == WM_KEYDOWN) && ((wP == VK_UP) || (wP == VK_LEFT))
+                           && (!SendMessage(hWnd, CB_GETDROPPEDSTATE, 0, 0L)))
+@@ -256,6 +257,7 @@
+ #endif
+ 
+   SetErrorMode(wErrorMode);
++  if (hModule < 32) return (HANDLE)33;
+   return(hModule);
+ }
+ 
+@@ -350,7 +352,7 @@
+ 
+ /* NotBadDriver only needs to be called on 3.00 drivers */
+       if ((lpDevMode->dmSpecVersion >= 0x030A) && /*NotBadDriver(lpDN) &&*/
+-          (lpfnDevCap = (LPFNDEVCAPS) GetProcAddress(hDrv, (LPSTR)szDevCap)))
++          (lpfnDevCap = (LPFNDEVCAPS) wyn_ps_getproc(hDrv, (LPSTR)szDevCap)))
+         {
+           LPSTR lpszDevice = (LPSTR)(lpDN) + lpDN->wDeviceOffset;
+           LPSTR lpszPort   = (LPSTR)(lpDN) + lpDN->wOutputOffset;
+@@ -373,7 +375,7 @@
+                   wsprintf((LPSTR)szBuf, (LPSTR)"%ld dpi x %ld dpi", xRes,yRes);
+               else
+                   wsprintf((LPSTR)szBuf, (LPSTR)"%ld dpi", yRes);
+-              SendMessage(hCombo, CB_INSERTSTRING, 0, (LONG)(LPSTR) szBuf);
++              SendMessage(hCombo, CB_INSERTSTRING, 0, (LPARAM)(uintptr_t)szBuf);
+               SendMessage(hCombo, CB_SETITEMDATA, 0,
+                                               MAKELONG((WORD)xRes, (WORD)yRes));
+               if (((short)xRes == nQuality) &&
+@@ -398,7 +400,7 @@
+         {
+           if (! LoadString(hinsCur, nStringID, (LPSTR) szBuf, 40))
+               return;
+-          SendMessage(hCombo, CB_INSERTSTRING, 0, (LONG)(LPSTR) szBuf);
++          SendMessage(hCombo, CB_INSERTSTRING, 0, (LPARAM)(uintptr_t)szBuf);
+           SendMessage(hCombo, CB_SETITEMDATA, 0, MAKELONG(i, 0));
+         }
+       if ((nQuality >= 0) || (nQuality < -4))
+@@ -487,7 +489,7 @@
+   CreatePrinterListing((LPSTR)szShow, lpszDevice, lpszPrt);
+ 
+   i = (short) SendDlgItemMessage(hDlg, combo, CB_ADDSTRING, 0,
+-                                                          (LONG)(LPSTR) szShow);
++                                                          (LPARAM)(uintptr_t)szShow);
+   SendDlgItemMessage(hDlg, combo, CB_SETITEMDATA, i, (LONG) hGlobal);
+   return(i);
+ }
+@@ -802,11 +804,7 @@
+               lpDlg = (LPSTR)(DWORD)PRNSETUPDLGORD;
+             }
+     
+-          if (!(hDlgTemplate = MyLoadResource(hInst, lpDlg, (LPSTR) RT_DIALOG)))
+-            {
+-              dwExtError = CDERR_LOADRESFAILURE;
+-              goto TERMINATE;
+-            }
++          /* direct DialogBoxParam */
+         }
+       if (lpPD->Flags & PD_ENABLESETUPHOOK)
+         {
+@@ -844,11 +842,7 @@
+               lpDlg = (LPSTR)(DWORD)PRINTDLGORD;
+             }
+     
+-          if (!(hDlgTemplate = MyLoadResource(hInst, lpDlg, (LPSTR) RT_DIALOG)))
+-            {
+-              dwExtError = CDERR_LOADRESFAILURE;
+-              goto TERMINATE;
+-            }
++          /* direct DialogBoxParam */
+         }
+       if (lpPD->Flags & PD_ENABLEPRINTHOOK)
+         {
+@@ -856,27 +850,14 @@
+         }
+     }
+ 
+-  if (!LockResource(hDlgTemplate))
+-    {
+-      dwExtError = CDERR_LOCKRESFAILURE;
+-      goto TERMINATE;
+-    }
+-  fGotInput = DialogBoxIndirectParam(hinsCur, hDlgTemplate,
+-                                lpPD->hwndOwner, qfnDlgProc, (DWORD) lpPD);
++  fGotInput = DialogBoxParam(hInst, lpDlg,
++                                lpPD->hwndOwner, qfnDlgProc, (LPARAM)(uintptr_t)lpPD);
+   glpfnPrintHook = 0;
+   if (fGotInput == -1)
+     {
+       dwExtError = CDERR_DIALOGFAILURE;
+       fGotInput = 0;
+     }
+-  UnlockResource(hDlgTemplate);
+-
+-  /* if we loaded it, free it */
+-  if ((!(lpPD->Flags & PD_ENABLESETUPTEMPLATEHANDLE) &&
+-                                         (lpPD->Flags & PD_PRINTSETUP)) ||
+-      (!(lpPD->Flags & PD_ENABLEPRINTTEMPLATEHANDLE) &&
+-                                         !(lpPD->Flags & PD_PRINTSETUP)))
+-      FreeResource(hDlgTemplate);
+ 
+ TERMINATE:
+   CleanUpPrnDlg();
+@@ -920,14 +901,14 @@
+   FARPROC lpfnDevMode;
+ 
+   /* First see if ExtDeviceMode is supported (Win 3.0 drivers) */
+-  if (lpfnDevMode = GetProcAddress(hDriver, (LPSTR)szExtDev))
++  if (lpfnDevMode = wyn_ps_getproc(hDriver, (LPSTR)szExtDev))
+     {
+       return(lpfnDevMode);
+     }
+   else
+     {
+       /* Otherwise get the driver's DeviceMode() entry. */
+-      if (lpfnDevMode = GetProcAddress(hDriver, (LPSTR)szDevMode))
++      if (lpfnDevMode = wyn_ps_getproc(hDriver, (LPSTR)szDevMode))
+           return(0L);
+       else /* DeviceMode not found, invalid driver */
+           return((FARPROC)(-1L));
+@@ -954,7 +935,7 @@
+   lpfnDevMode = (LPFNDEVMODE)GetExtDevModeAddr(hDrv);
+   if ((lpfnDevMode == (LPFNDEVMODE)(-1)) || !lpfnDevMode)
+     {
+-      return((HANDLE)LOWORD((DWORD)lpfnDevMode));
++      return((HANDLE)(intptr_t)lpfnDevMode);
+     }
+ 
+   dwDMSize = (*lpfnDevMode)(hDlg, hDrv, NULL,
+@@ -1395,12 +1376,12 @@
+   CheckRadioButton(hDlg, rad1, rad3, wCheckID);
+ 
+   lpEditProc = (FARPROC) SetWindowLong(GetDlgItem(hDlg, edt1), GWL_WNDPROC,
+-                                               (DWORD) EditIntegerOnly);
+-  SetWindowLong(GetDlgItem(hDlg, edt2), GWL_WNDPROC, (DWORD) EditIntegerOnly);
+-  SetWindowLong(GetDlgItem(hDlg, edt3), GWL_WNDPROC, (DWORD) EditIntegerOnly);
++                                               (LPARAM)(uintptr_t)EditIntegerOnly);
++  SetWindowLong(GetDlgItem(hDlg, edt2), GWL_WNDPROC, (LPARAM)(uintptr_t)EditIntegerOnly);
++  SetWindowLong(GetDlgItem(hDlg, edt3), GWL_WNDPROC, (LPARAM)(uintptr_t)EditIntegerOnly);
+ 
+   if (lpPD->Flags & PD_ENABLEPRINTHOOK)
+-     return((*lpPD->lpfnPrintHook)(hDlg, WM_INITDIALOG, wParam,(LONG)lpPD));
++     return((*lpPD->lpfnPrintHook)(hDlg, WM_INITDIALOG, wParam,(LPARAM)(uintptr_t)lpPD));
+ 
+   GlobalUnlock(lpPD->hDevNames);
+   return(TRUE);
+@@ -1486,7 +1467,7 @@
+         (lpDevMode->dmDriverVersion < HPDRVNUM) &&
+         (EvilHPDrivers(lpDN) == EVIL_HPPCL5A)) &&
+       (lpDevMode->dmSpecVersion >= 0x0300) && NotBadDriver(lpDN) &&
+-      (lpfnDevCap = (LPFNDEVCAPS) GetProcAddress(hDrv, (LPSTR)szDevCap)))
++      (lpfnDevCap = (LPFNDEVCAPS) wyn_ps_getproc(hDrv, (LPSTR)szDevCap)))
+     {
+       LPSTR lpszDevice = ((LPSTR) lpDN) + lpDN->wDeviceOffset;
+       LPSTR lpszPort   = ((LPSTR) lpDN) + lpDN->wOutputOffset;
+@@ -1536,7 +1517,7 @@
+                   continue;
+                 }
+               SendDlgItemMessage(hDlg, cmb2, CB_INSERTSTRING, -1,
+-                        (LONG)(LPSTR)((*lpMem > DMPAPER_USER)
++                        (LPARAM)(uintptr_t)((*lpMem > DMPAPER_USER)
+                                     ? lpPN + CCHPAPERNAME * i : szBuf));
+               if ((WORD)lpDevMode->dmPaperSize == *lpMem)
+                   SendDlgItemMessage(hDlg, cmb2, CB_SETCURSEL, j, 0L);
+@@ -1584,7 +1565,7 @@
+ 
+ /* NotBadDriver only needs to be called on 3.00 drivers */
+   if ((lpDevMode->dmSpecVersion >= 0x030A) && /*NotBadDriver(lpDN) &&*/
+-      (lpfnDevCap = (LPFNDEVCAPS) GetProcAddress(hDrv, (LPSTR)szDevCap)))
++      (lpfnDevCap = (LPFNDEVCAPS) wyn_ps_getproc(hDrv, (LPSTR)szDevCap)))
+     {
+       if ((dwDMSize = (*lpfnDevCap)(lpszDevice, lpszPort, DC_BINNAMES, 0L,
+                                       lpDevMode)) && (dwDMSize != (DWORD)(-1)))
+@@ -1653,7 +1634,7 @@
+           if (*((LPSTR)lpBins))
+             {
+               SendDlgItemMessage(hDlg, cmb3, CB_INSERTSTRING, -1,
+-                                                              (LONG)lpBins++);
++                                                              (LPARAM)(uintptr_t)lpBins++);
+               SendDlgItemMessage(hDlg, cmb3, CB_SETITEMDATA, i, (LONG)(*lpMem));
+               if (lpDevMode->dmDefaultSource == *lpMem++)
+                   SendDlgItemMessage(hDlg, cmb3, CB_SETCURSEL, i, 0L);
+@@ -1690,7 +1671,7 @@
+     {
+       LPFNDEVCAPS lpfnDevCap;
+ 
+-      if (lpfnDevCap = (LPFNDEVCAPS) GetProcAddress(hDrv, (LPSTR)szDevCap))
++      if (lpfnDevCap = (LPFNDEVCAPS) wyn_ps_getproc(hDrv, (LPSTR)szDevCap))
+         {
+           bEnable = ((*lpfnDevCap)((LPSTR)(lpDN) + lpDN->wDeviceOffset,
+                              (LPSTR)(lpDN) + lpDN->wOutputOffset,
+@@ -1728,7 +1709,7 @@
+ 
+ LPFNADVSETUP GetASDAddr(HANDLE hDriver)
+ {
+-  return((LPFNADVSETUP) GetProcAddress(hDriver, (LPSTR)szAdvSetupDialog));
++  return((LPFNADVSETUP) wyn_ps_getproc(hDriver, (LPSTR)szAdvSetupDialog));
+ }
+ 
+ /*---------------------------------------------------------------------------
+@@ -1926,7 +1907,7 @@
+  */
+ #if USEEXTDEVMODEOPTION
+   EnableWindow(GetDlgItem(hDlg, psh1), (GetASDAddr(hDriver) ||
+-                      GetProcAddress(hDriver,(LPSTR)szExtDev)) ? TRUE : FALSE);
++                      wyn_ps_getproc(hDriver,(LPSTR)szExtDev)) ? TRUE : FALSE);
+ #else
+   EnableWindow(GetDlgItem(hDlg, psh1), (GetASDAddr(hDriver)) ? TRUE : FALSE);
+ #endif
+@@ -1975,7 +1956,7 @@
+       SendDlgItemMessage(hDlg, cmb2, CB_SETEXTENDEDUI, 1, 0);
+       SendDlgItemMessage(hDlg, cmb3, CB_SETEXTENDEDUI, 1, 0);
+       lpComboProc = (FARPROC)SetWindowLong(hCmb1, GWL_WNDPROC,
+-                                                  (DWORD) dwUpArrowHack);
++                                                  (LPARAM)(uintptr_t)dwUpArrowHack);
+     }
+ 
+   if (!(lpPD->Flags & PD_SHOWHELP))
+@@ -1985,7 +1966,7 @@
+     }
+ 
+   if (lpPD->Flags & PD_ENABLESETUPHOOK)
+-     return((*lpPD->lpfnSetupHook)(hDlg, WM_INITDIALOG, wParam, (LONG)lpPD));
++     return((*lpPD->lpfnSetupHook)(hDlg, WM_INITDIALOG, wParam, (LPARAM)(uintptr_t)lpPD));
+   return(TRUE);
+ 
+ FREELIBONFAILURE:
+@@ -2167,7 +2148,7 @@
+ #if USEEXTDEVMODEOPTION
+                   if (!(lpfnAdvSetup = GetASDAddr(hDrv)))
+                     {
+-                      lpfnDevMode = GetProcAddress(hDrv,(LPSTR)szExtDev);
++                      lpfnDevMode = wyn_ps_getproc(hDrv,(LPSTR)szExtDev);
+                     }
+ #else
+                   if (!(lpfnAdvSetup = GetASDAddr(hDrv)))
+@@ -2296,7 +2277,7 @@
+  * Returns:  TRUE message handled, FALSE otherwise
+  *--------------------------------------------------------------------------*/
+ BOOL FAR PASCAL
+-PrintSetupDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++PrintSetupDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   LPPRINTDLG lpPD;
+   PMYPRNDLG pMyPD;
+@@ -2567,7 +2548,7 @@
+ 
+             case psh15:
+               if (msgHELP && lpPD->hwndOwner)
+-                  SendMessage(lpPD->hwndOwner, msgHELP, (WORD)hDlg,(DWORD)lpPD);
++                  SendMessage(lpPD->hwndOwner, msgHELP, (WPARAM)hDlg,(LPARAM)(uintptr_t)lpPD);
+               break;
+ 
+             default:
+@@ -2594,7 +2575,7 @@
+  * Returns:  TRUE message handled, FALSE otherwise
+  *--------------------------------------------------------------------------*/
+ BOOL FAR PASCAL
+-PrintDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++PrintDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   LPPRINTDLG lpPD;
+   PMYPRNDLG pMyPD;
+@@ -2816,11 +2797,9 @@
+                       lpDlg = (LPSTR)(DWORD)PRNSETUPDLGORD;
+                     }
+             
+-                  if (!(hDlgTemplate = MyLoadResource(hInst, lpDlg,
+-                                                           (LPSTR) RT_DIALOG)))
+-                      return(FALSE);
++                  /* direct DialogBoxParam */
+                 }
+-              if (LockResource(hDlgTemplate))
++              if (1)
+                 {
+                   /* Bug #11748: If the default has changed, initialize
+                    * the PrintSetupDialog based on the hDevMode structure.
+@@ -2834,8 +2813,8 @@
+                   do
+                     {
+                       dwExtError = 0;
+-                      nNum = DialogBoxIndirectParam(hinsCur, hDlgTemplate,
+-                                  hDlg, PrintSetupDlgProc, (DWORD) lpPD);
++                      nNum = DialogBoxParam(hInst, lpDlg,
++                                  hDlg, PrintSetupDlgProc, (LPARAM)(uintptr_t)lpPD);
+                       if ((dwExtError == PDERR_DEFAULTDIFFERENT) ||
+                           (dwExtError == PDERR_DNDMMISMATCH))
+                         {
+@@ -2844,11 +2823,7 @@
+                           dwExtError = PDERR_DEFAULTDIFFERENT;
+                         }
+                     } while (dwExtError == PDERR_DEFAULTDIFFERENT);
+-                  UnlockResource(hDlgTemplate);
+                 }
+-              /* if we loaded it, free it */
+-              if (!(lpPD->Flags & PD_ENABLESETUPTEMPLATEHANDLE))
+-                  FreeResource(hDlgTemplate);
+ 
+               if (nNum)
+                   InitSetupDependentElements(hDlg, lpPD);
+@@ -2857,7 +2832,7 @@
+ 
+             case psh15:
+               if (msgHELP && lpPD->hwndOwner)
+-                  SendMessage(lpPD->hwndOwner, msgHELP, (WORD)hDlg,(DWORD)lpPD);
++                  SendMessage(lpPD->hwndOwner, msgHELP, (WPARAM)hDlg,(LPARAM)(uintptr_t)lpPD);
+               break;
+ 
+             case edt1:
+@@ -2909,10 +2884,7 @@
+ TermPrint(void)
+ {
+   /* Delete only if they exist */
+-  if (hicoPortrait != HNULL)
+-      FreeResource(hicoPortrait);
+-  if (hicoLandscape != HNULL)
+-      FreeResource(hicoLandscape);
++  /* HICON handles do not require FreeResource */
+ 
+   /* Handles no longer valid, set to HNULL */
+   hicoPortrait = hicoLandscape = HNULL;
+@@ -2935,9 +2907,7 @@
+ 
+   lpstrPortrait = lpstrLandscape = 0;
+   if (!(hicoPortrait = LoadIcon(hinsCur, MAKEINTRESOURCE(icoPortrait)))   ||
+-      !(lpstrPortrait = LockResource(hicoPortrait))                       ||
+       !(hicoLandscape = LoadIcon(hinsCur, MAKEINTRESOURCE(icoLandscape))) ||
+-      !(lpstrLandscape = LockResource(hicoLandscape))                     ||
+       !LoadString(hinsCur, iszExtDev, (LPSTR) szExtDev, EXTDEVLEN)        ||
+       !LoadString(hinsCur, iszDevCap, (LPSTR) szDevCap, DEVCAPLEN)        ||
+       !LoadString(hinsCur, iszDevMode, (LPSTR) szDevMode, DEVMODELEN))
+@@ -2966,8 +2936,7 @@
+ {
+   if (--cLock == 0)
+     {
+-      UnlockResource(hicoPortrait);
+-      UnlockResource(hicoLandscape);
++      /* HICON handles are not locked resources */
+       hicoPortrait = hicoLandscape = 0;
+     }
+   return;

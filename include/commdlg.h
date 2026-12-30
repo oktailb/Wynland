@@ -157,11 +157,11 @@ typedef struct tagPD {
     HGLOBAL   hDevNames;
     HDC       hDC;
     DWORD     Flags;
-    WORD      nFromPage;
-    WORD      nToPage;
-    WORD      nMinPage;
-    WORD      nMaxPage;
-    WORD      nCopies;
+    UINT      nFromPage;
+    UINT      nToPage;
+    UINT      nMinPage;
+    UINT      nMaxPage;
+    UINT      nCopies;
     HINSTANCE hInstance;
     LPARAM    lCustData;
     UINT      (*lpfnPrintHook)(HWND, UINT, WPARAM, LPARAM);

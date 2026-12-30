@@ -494,9 +494,12 @@ int GetPrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault
             }
         }
         fclose(fp);
-        lpReturnedString[pos] = '\0';
-        if (pos + 1 < nSize) lpReturnedString[pos + 1] = '\0';
-        return pos;
+        fp = NULL;
+        if (pos > 0) {
+            lpReturnedString[pos] = '\0';
+            if (pos + 1 < nSize) lpReturnedString[pos + 1] = '\0';
+            return pos;
+        }
     }
     if (fp && lpAppName && lpKeyName) {
         char line[1024];
@@ -530,6 +533,28 @@ int GetPrivateProfileString(LPCSTR lpAppName, LPCSTR lpKeyName, LPCSTR lpDefault
         fclose(fp);
     } else if (fp) {
         fclose(fp);
+    }
+    /* Default virtual PostScript/FILE printer when win.ini has none configured. */
+    const char *leaf = lpFileName ? lpFileName : "win.ini";
+    const char *sl = strrchr(leaf, '/');
+    const char *bsl = strrchr(leaf, '\\');
+    if (sl && sl + 1 > leaf) leaf = sl + 1;
+    if (bsl && bsl + 1 > leaf) leaf = bsl + 1;
+    if (strcasecmp(leaf, "win.ini") == 0 && lpAppName) {
+        if (strcasecmp(lpAppName, "windows") == 0 && lpKeyName && strcasecmp(lpKeyName, "device") == 0) {
+            def = "PostScript Printer,PSCRIPT,FILE:";
+        } else if (strcasecmp(lpAppName, "devices") == 0) {
+            if (!lpKeyName) {
+                const char entry[] = "PostScript Printer";
+                if (nSize > (int)sizeof(entry) + 1) {
+                    memcpy(lpReturnedString, entry, sizeof(entry));
+                    lpReturnedString[sizeof(entry)] = '\0';
+                    return (int)sizeof(entry);
+                }
+            } else if (strcasecmp(lpKeyName, "PostScript Printer") == 0) {
+                def = "PSCRIPT,FILE:";
+            }
+        }
     }
     /* lpDefault and lpReturnedString may alias (e.g. Win3.1 clock.c); copy safely. */
     size_t dlen = strlen(def);

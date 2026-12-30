@@ -1305,7 +1305,8 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
     } else if (strcasecmp(cls, "static") == 0) {
         DWORD ss = win->style & 0x0FL;
         if (ss == SS_ICON) {
-            if (g_dlg_icon) wyn_draw_icon_at(cr, g_dlg_icon, x, y);
+            HICON hi = win->extra[0] ? (HICON)win->extra[0] : g_dlg_icon;
+            if (hi) wyn_draw_icon_at(cr, hi, x, y);
         } else if (ss == SS_RIGHT && !strchr(win->text, '\n')) {
             char plain[512];
             size_t pi = 0;
@@ -2045,6 +2046,10 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == EM_LIMITTEXT) return 0;
     }
 
+    if (strcasecmp(cls, "static") == 0 && msg == STM_SETICON) {
+        win->extra[0] = (LONG)wp;
+        return 0;
+    }
     if (strcasecmp(cls, "button") == 0) {
         if (msg == BM_GETCHECK) return win->checked ? 1 : 0;
         if (msg == BM_SETCHECK) {
@@ -5025,7 +5030,7 @@ BOOL DlgDirSelect(HWND hDlg, LPSTR lpString, int nIDListBox) {
 }
 
 /* FindText / ReplaceText / CommDlgExtendedError are provided by compiled sdk/commdlg. */
-BOOL PrintDlg(LPPRINTDLG lppd) { (void)lppd; return FALSE; }
+/* PrintDlg is provided by compiled sdk/commdlg/prnsetup.c. */
 
 BOOL EqualRect(const RECT *a, const RECT *b) {
     return a && b && a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;

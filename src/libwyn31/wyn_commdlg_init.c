@@ -15,6 +15,7 @@
 
 #include "windows.h"
 #include "commdlg.h"
+#include "print.h"
 
 extern HANDLE  hinsCur;
 extern DWORD   dwExtError;
@@ -78,9 +79,69 @@ void wyn_commdlg_init(void) {
     }
 }
 
-void TermPrint(void) {}
+/* TermPrint is provided by compiled sdk/commdlg/prnsetup.c. */
 BOOL IsValidMetaFile(HANDLE h) { (void)h; return FALSE; }
 void MoveToEx_unused(void) {}
+
+/* Built-in POSIX fallback printer driver for commdlg/prnsetup.c when no .DRV exists. */
+static UINT CALLBACK wyn_ps_extdevmode(HWND hWnd, HMODULE hInst, LPDEVMODE lpDMOut,
+                                       LPSTR lpszDevice, LPSTR lpszPort,
+                                       LPDEVMODE lpDMIn, LPSTR lpszProfile, UINT wMode) {
+    (void)hWnd; (void)hInst; (void)lpszPort; (void)lpszProfile;
+    if (!lpDMOut || wMode == 0) return (UINT)sizeof(DEVMODE);
+    if (lpDMIn) {
+        *lpDMOut = *lpDMIn;
+    } else {
+        memset(lpDMOut, 0, sizeof(DEVMODE));
+        if (lpszDevice) snprintf((char *)lpDMOut->dmDeviceName, sizeof(lpDMOut->dmDeviceName), "%s", lpszDevice);
+        lpDMOut->dmSpecVersion = 0x030A;
+        lpDMOut->dmDriverVersion = 0x030A;
+        lpDMOut->dmSize = sizeof(DEVMODE);
+        lpDMOut->dmFields = DM_ORIENTATION | DM_PAPERSIZE | DM_COPIES;
+        lpDMOut->dmOrientation = DMORIENT_PORTRAIT;
+        lpDMOut->dmPaperSize = DMPAPER_A4;
+        lpDMOut->dmCopies = 1;
+        lpDMOut->dmScale = 100;
+        lpDMOut->dmDefaultSource = DMBIN_AUTO;
+        lpDMOut->dmColor = DMCOLOR_COLOR;
+    }
+    return IDOK;
+}
+
+static DWORD CALLBACK wyn_ps_devcaps(LPSTR lpszDevice, LPSTR lpszPort, UINT fwCap,
+                                     LPSTR lpOutput, LPDEVMODE lpDM) {
+    (void)lpszDevice; (void)lpszPort; (void)lpDM;
+    static const WORD papers[] = { DMPAPER_A4, DMPAPER_LETTER, DMPAPER_LEGAL };
+    static const char *pnames[] = { "A4 210 x 297 mm", "Letter 8 1/2 x 11 in", "Legal 8 1/2 x 14 in" };
+    switch (fwCap) {
+        case DC_PAPERS:
+            if (lpOutput) memcpy(lpOutput, papers, sizeof(papers));
+            return (DWORD)(sizeof(papers) / sizeof(papers[0]));
+        case DC_PAPERNAMES:
+            if (lpOutput) {
+                for (int i = 0; i < 3; ++i) {
+                    memset(lpOutput + i * 64, 0, 64);
+                    snprintf(lpOutput + i * 64, 64, "%s", pnames[i]);
+                }
+            }
+            return 3;
+        case DC_COPIES:
+            return 999;
+        case DC_ORIENTATION:
+            return 90;
+        default:
+            return (DWORD)-1;
+    }
+}
+
+FARPROC wyn_ps_getproc(HANDLE hDrv, LPCSTR lpProcName) {
+    if (hDrv == (HANDLE)33 && lpProcName && !IS_INTRESOURCE(lpProcName)) {
+        if (strcasecmp(lpProcName, "ExtDeviceMode") == 0) return (FARPROC)(void *)wyn_ps_extdevmode;
+        if (strcasecmp(lpProcName, "DeviceCapabilities") == 0) return (FARPROC)(void *)wyn_ps_devcaps;
+        return NULL;
+    }
+    return GetProcAddress((HINSTANCE)hDrv, lpProcName);
+}
 
 /* ---- POSIX replacements for commdlg/qutil.asm (localized inside commdlg_dll.o) ---- */
 

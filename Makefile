@@ -28,7 +28,7 @@ LIBWYN_SRCS   := \
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
 COMMDLG_SRC   := $(EXTRACTED_DIR)/win31/sdk/commdlg
 COMMDLG_WORK  := $(WORK_DIR)/commdlg
-COMMDLG_SRCS  := data.c dlgs.c find.c font.c color.c color2.c parse.c filedlg.c fileopen.c
+COMMDLG_SRCS  := data.c dlgs.c find.c font.c color.c color2.c parse.c filedlg.c fileopen.c prnsetup.c
 COMMDLG_OBJS  := $(patsubst %.c,$(OBJ_DIR)/commdlg_%.o,$(COMMDLG_SRCS))
 COMMDLG_INIT_O := $(OBJ_DIR)/libwyn_wyn_commdlg_init.o
 COMMDLG_RES_C := $(GEN_DIR)/commdlg_res.c
@@ -81,8 +81,9 @@ $(COMMDLG_OBJS): $(OBJ_DIR)/commdlg_%.o: $(COMMDLG_WORK)/.patched include/window
 	$(CC) $(WIN16_CFLAGS) -DWIN31 -DNOCOMM -DNOWH \
 		-DLB_DIR=0x040E -DGCL_WNDPROC=-24 \
 		-DCB_SETEDITSEL=0x0402 -DCB_SETITEMHEIGHT=0x0413 -DCB_GETITEMHEIGHT=0x0414 \
-		-DCB_SETEXTENDEDUI=0x0415 -DCB_GETEXTENDEDUI=0x0416 \
+		-DCB_SETEXTENDEDUI=0x0415 -DCB_GETEXTENDEDUI=0x0416 -DCB_GETDROPPEDSTATE=0x0417 \
 		-DCBN_KILLFOCUS=4 -DCBN_EDITUPDATE=6 -DCBN_DROPDOWN=7 -DCBN_CLOSEUP=8 \
+		-DENUMPAPERBINS=31 -DGETSETPAPERBINS=29 \
 		-D'MAKELPARAM(l,h)=((LPARAM)(DWORD)MAKELONG((l),(h)))' \
 		-DLPNEWTEXTMETRIC=LPTEXTMETRIC \
 		-I$(COMMDLG_WORK) -I$(EXTRACTED_DIR)/win31/core/inc \
@@ -101,6 +102,7 @@ $(COMMDLG_DLL_O): $(COMMDLG_OBJS) $(COMMDLG_RES_O) $(COMMDLG_INIT_O)
 		--keep-global-symbol=GetOpenFileName \
 		--keep-global-symbol=GetSaveFileName \
 		--keep-global-symbol=GetFileTitle \
+		--keep-global-symbol=PrintDlg \
 		--keep-global-symbol=CommDlgExtendedError \
 		--keep-global-symbol=wyn_commdlg_init \
 		$@
