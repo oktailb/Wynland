@@ -1820,6 +1820,10 @@ static void edit_insert_chars(WynWindow *win, const char *s, size_t n) {
     edit_sync_hmem(win);
 }
 
+static int ofn_match_patterns(const char *patterns, const char *name);
+static int ofn_strcasecmp_ptr(const void *a, const void *b);
+static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec);
+
 static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     WynWindow *win = wyn_get_window(hwnd);
     if (!win || !win->wndclass) return 0;
@@ -2181,6 +2185,23 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             return LB_ERR;
+        }
+        if (msg == LB_FINDSTRING) {
+            int start = (int)(SHORT)wp;
+            if (start < -1) start = -1;
+            const char *needle = lp ? (const char *)(uintptr_t)lp : "";
+            size_t nl = strlen(needle);
+            for (int i = start + 1; i < win->lb_count; ++i) {
+                if (strncasecmp(win->lb_items[i].text, needle, nl) == 0) return i;
+            }
+            for (int i = 0; i <= start && i < win->lb_count; ++i) {
+                if (strncasecmp(win->lb_items[i].text, needle, nl) == 0) return i;
+            }
+            return LB_ERR;
+        }
+        if (msg == 0x040E /* LB_DIR */) {
+            const char *spec = lp ? (const char *)(uintptr_t)lp : "*.*";
+            return wyn_lb_dir_fill(hwnd, (UINT)wp, spec);
         }
         if (msg == LB_GETTOPINDEX) return win->lb_top;
         if (msg == LB_SETTOPINDEX) { win->lb_top = (int)wp; return 0; }
@@ -4968,6 +4989,106 @@ short GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, WORD cbBuf) {
     snprintf(lpszTitle, (size_t)cbBuf, "%s", base);
     return 0;
 }
+static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec) {
+    if (!hList) return LB_ERR;
+    const char *pat = (spec && spec[0]) ? spec : "*.*";
+    char dir_buf[PATH_MAX];
+    const char *dir = ".";
+    const char *sl = strrchr(pat, '/');
+    const char *bsl = strrchr(pat, '\\');
+    const char *sep = (sl && bsl) ? (sl > bsl ? sl : bsl) : (sl ? sl : bsl);
+    if (sep) {
+        size_t dl = (size_t)(sep - pat);
+        if (dl == 0) {
+            dir = "/";
+        } else if (dl < sizeof(dir_buf)) {
+            memcpy(dir_buf, pat, dl);
+            dir_buf[dl] = '\0';
+            for (char *p = dir_buf; *p; ++p) if (*p == '\\') *p = '/';
+            dir = dir_buf;
+        }
+        pat = sep + 1;
+        if (!pat[0]) pat = "*.*";
+    }
+    int want_dirs = (attr & 0x0010U) != 0;   /* DDL_DIRECTORY */
+    int excl = (attr & 0x8000U) != 0;        /* DDL_EXCLUSIVE */
+    int want_files = !(excl && want_dirs);
+
+    DIR *dp = opendir(dir);
+    if (!dp) return LB_ERR;
+    char *dirs[256];
+    char *files[512];
+    int nd = 0, nf = 0;
+    struct dirent *de;
+    while ((de = readdir(dp)) != NULL) {
+        if (strcmp(de->d_name, ".") == 0) continue;
+        char full[PATH_MAX];
+        if (strcmp(dir, "/") == 0) snprintf(full, sizeof(full), "/%s", de->d_name);
+        else snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
+        struct stat st;
+        if (stat(full, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (want_dirs && nd < 256) dirs[nd++] = strdup(de->d_name);
+        } else if (want_files && S_ISREG(st.st_mode)) {
+            if (ofn_match_patterns(pat, de->d_name) && nf < 512) files[nf++] = strdup(de->d_name);
+        }
+    }
+    closedir(dp);
+    if (nd > 1) qsort(dirs, (size_t)nd, sizeof(char *), ofn_strcasecmp_ptr);
+    if (nf > 1) qsort(files, (size_t)nf, sizeof(char *), ofn_strcasecmp_ptr);
+    int last_idx = LB_ERR;
+    for (int i = 0; i < nf; ++i) {
+        last_idx = (int)SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)files[i]);
+        free(files[i]);
+    }
+    for (int i = 0; i < nd; ++i) {
+        char lbl[NAME_MAX + 4];
+        snprintf(lbl, sizeof(lbl), "[%s]", dirs[i]);
+        last_idx = (int)SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)lbl);
+        free(dirs[i]);
+    }
+    return last_idx;
+}
+
+void SetWindowRedraw(HWND hwnd, BOOL fRedraw) {
+    if (fRedraw && hwnd) InvalidateRect(hwnd, NULL, TRUE);
+}
+
+int DlgDirList(HWND hDlg, LPSTR lpPathSpec, int nIDListBox, int nIDStaticPath, UINT uFileType) {
+    HWND hList = GetDlgItem(hDlg, nIDListBox);
+    if (!hList) return 0;
+    SendMessage(hList, LB_RESETCONTENT, 0, 0);
+    wyn_lb_dir_fill(hList, uFileType, lpPathSpec ? lpPathSpec : "*.*");
+    if (nIDStaticPath) {
+        char cwd[PATH_MAX];
+        if (getcwd(cwd, sizeof(cwd))) {
+            SetDlgItemText(hDlg, nIDStaticPath, cwd);
+        }
+    }
+    return 1;
+}
+
+BOOL DlgDirSelect(HWND hDlg, LPSTR lpString, int nIDListBox) {
+    if (!lpString) return FALSE;
+    lpString[0] = '\0';
+    HWND hList = GetDlgItem(hDlg, nIDListBox);
+    if (!hList) return FALSE;
+    int sel = (int)SendMessage(hList, LB_GETCURSEL, 0, 0);
+    if (sel < 0) return FALSE;
+    char buf[512];
+    if (SendMessage(hList, LB_GETTEXT, (WPARAM)sel, (LPARAM)(uintptr_t)buf) == LB_ERR) {
+        return FALSE;
+    }
+    size_t bl = strlen(buf);
+    if (bl >= 2 && buf[0] == '[' && buf[bl - 1] == ']') {
+        buf[bl - 1] = '\0';
+        strcpy(lpString, buf + 1);
+        return TRUE;
+    }
+    strcpy(lpString, buf);
+    return FALSE;
+}
+
 HWND FindText(LPFINDREPLACE lpfr) { (void)lpfr; return 0; }
 HWND ReplaceText(LPFINDREPLACE lpfr) { (void)lpfr; return 0; }
 BOOL PrintDlg(LPPRINTDLG lppd) { (void)lppd; return FALSE; }

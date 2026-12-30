@@ -534,6 +534,16 @@ CTRL_STUB_O    := $(OBJ_DIR)/ctrl_linux_stub.o
 CTRL_RES_C     := $(GEN_DIR)/control_res.c
 CTRL_RES_O     := $(OBJ_DIR)/ctrl_res.o
 CTRL_BIN       := $(BIN_DIR)/control
+SND_CPL_SRC    := $(EXTRACTED_DIR)/sonic/cpl/sound
+SND_CPL_WORK   := $(WORK_DIR)/sonic_sound
+SND_CPL_RES_C  := $(GEN_DIR)/snd_cpl_res.c
+SND_CPL_RES_O  := $(OBJ_DIR)/snd_cpl_res.o
+SND_CPL_OBJS   := $(OBJ_DIR)/snd_cpl_init.o $(OBJ_DIR)/snd_cpl_snd.o
+SND_CPL_CFLAGS := $(WIN16_CFLAGS) -DLibMain=snd_LibMain -DCPlApplet=snd_CPlApplet \
+	-DSoundDlg=snd_SoundDlg -DhInstance=snd_hInstance -DdwContext=snd_dwContext -DuHelpMessage=snd_uHelpMessage \
+	-DHFILE_ERROR='((HFILE)-1)' -DLB_DIR=0x040E -DHWND_BROADCAST='((HWND)0xFFFF)' \
+	-DMAKELPARAM\(l,h\)='((LPARAM)(((DWORD)(WORD)(uintptr_t)(l))|(((DWORD)(WORD)(uintptr_t)(h))<<16)))' \
+	-I$(SND_CPL_WORK) -I$(CTRL_WORK_DIR) -I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/sonic/inc
 
 $(CTRL_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/control/*.patch)
 	@rm -rf $(CTRL_WORK_DIR)
@@ -577,9 +587,38 @@ $(CTRL_STUB_O): stubs/control_linux.c include/windows.h
 	@mkdir -p $(OBJ_DIR)
 	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
 
-$(CTRL_BIN): $(CTRL_OBJS) $(CTRL_STUB_O) $(CTRL_RES_O) $(LIBWYN_A)
+$(CTRL_BIN): $(CTRL_OBJS) $(CTRL_STUB_O) $(CTRL_RES_O) $(SND_CPL_OBJS) $(SND_CPL_RES_O) $(LIBWYN_A)
 	@mkdir -p $(BIN_DIR)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+$(SND_CPL_WORK)/.copied: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/sonic_sound/*.patch)
+	@rm -rf $(SND_CPL_WORK)
+	@mkdir -p $(SND_CPL_WORK)
+	@cp -r $(SND_CPL_SRC)/* $(SND_CPL_WORK)/
+	@for p in patches/sonic_sound/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(SND_CPL_WORK) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(SND_CPL_RES_C): $(SND_CPL_WORK)/.copied tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SND_CPL_WORK)/messages/usa/snd.rc \
+		--hinstance 34 --prefix snd_ \
+		-D DS_NOIDLEMSG=0x100L \
+		-I include -I $(SND_CPL_WORK) -I $(CTRL_WORK_DIR) \
+		-I $(EXTRACTED_DIR)/win31/core/inc -I $(EXTRACTED_DIR)/sonic/inc \
+		-A $(SND_CPL_WORK) -o $@
+
+$(SND_CPL_RES_O): $(SND_CPL_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/snd_cpl_%.o: $(SND_CPL_WORK)/.copied $(CTRL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(SND_CPL_CFLAGS) -c $(SND_CPL_WORK)/$*.c -o $@
 
 control: $(CTRL_BIN)
 

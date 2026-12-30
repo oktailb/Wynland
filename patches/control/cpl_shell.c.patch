@@ -62,7 +62,18 @@
          pCPlApp = pCPlMod ? &pCPlMod->pCPlApps[iApplet] : NULL;
  
          if (pCPlApp && NameCmp(szName, pCPlApp->pszName))
-@@ -774,7 +775,7 @@
+@@ -525,6 +526,10 @@
+     if (AskModule(szKeys, numMods))
+        numMods += 1;
+ 
++    MakeSysPath(szKeys, "SND.CPL");
++    if (AskModule(szKeys, numMods))
++       numMods += 1;
++
+     // enum all drivers and add them too
+ 
+     for (hdrv=GetNextDriver(NULL, GND_FIRSTINSTANCEONLY); 
+@@ -774,7 +779,7 @@
          hCur = SetCursor( LoadCursor( NULL, IDC_WAIT ) );
  
      iApplet = (int)HIWORD( lData );
@@ -71,7 +82,7 @@
      pCPlApp = pCPlMod ? &pCPlMod->pCPlApps[iApplet] : NULL;
  
      if (pCPlApp)
-@@ -982,7 +983,7 @@
+@@ -982,7 +987,7 @@
          //
          if ( (lItemData = SendMessage( hCPlLB, LB_GETITEMDATA, i, 0L )) != LB_ERR )
          {
@@ -80,7 +91,7 @@
              pstr = pCPlApp->pszName;
  
  	    // look for accelerator part "&x"
-@@ -1014,7 +1015,7 @@
+@@ -1014,7 +1019,7 @@
  
  /* Main Window Procedure for MMCPl.*/
  
@@ -89,7 +100,7 @@
  {
      LPDRAWITEMSTRUCT    drwI;
      LPMEASUREITEMSTRUCT measI;
-@@ -1197,7 +1198,7 @@
+@@ -1197,7 +1202,7 @@
                  //
                  if ( (lItemData = SendMessage( hCPlLB, LB_GETITEMDATA, i, 0L )) != LB_ERR )
                  {
@@ -98,7 +109,7 @@
                      if ( (*(pCPlApp->pszName) | 0x20) == wParam )
                      {
                          // 
-@@ -1262,7 +1263,7 @@
+@@ -1262,7 +1267,7 @@
              drwI = (LPDRAWITEMSTRUCT)lParam;
  
              if ( ((int)drwI->itemID >= 0)                       &&
@@ -107,7 +118,7 @@
                   (pCPlApp = pCPlMod->pCPlApps + HIWORD(drwI->itemData)) )
              {
                  // Draw the icon if we must
-@@ -1649,7 +1650,7 @@
+@@ -1649,7 +1654,7 @@
  
          if (IsWindowEnabled(hCPlWnd)) {
              if (*szCmdLine)
@@ -116,7 +127,7 @@
  
  	    return TRUE;
          }
-@@ -1738,7 +1739,7 @@
+@@ -1738,7 +1743,7 @@
      // bring up any app on the cmd line
      //
      if (*szCmdLine)

@@ -1,0 +1,11 @@
+--- snd.c
++++ snd.c
+@@ -287,7 +287,7 @@
+ 	}
+ 	szEntry = (PSTR)LocalAlloc(LMEM_FIXED, lstrlen(lszEvent) + lstrlen(lszFile) + lstrlen(lszDescription) + 3);
+ 	wsprintf(szEntry, aszNewSoundFormat, lszEvent, lszFile, lszDescription);
+-	SendMessage(hwnd, LB_SETITEMDATA, (WPARAM)iNewSound, MAKELPARAM(szEntry, 0));
++	SendMessage(hwnd, LB_SETITEMDATA, (WPARAM)iNewSound, (LPARAM)(DWORD)(uintptr_t)szEntry);
+ 	if (iSound == LB_ERR)
+ 		SendMessage(hwnd, LB_SETCURSEL, (WPARAM)iNewSound, (LPARAM)0);
+ }

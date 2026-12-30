@@ -1,3 +1,4 @@
+#define _XOPEN_SOURCE 700
 #define _POSIX_C_SOURCE 200809L
 
 #include <SDL3/SDL.h>
@@ -45,6 +46,23 @@ static void seed_default_sounds_ini(void) {
     WriteProfileString("sounds", "SystemQuestion",    "chord.wav,Question");
     WriteProfileString("sounds", "SystemStart",       "tada.wav,Windows Start");
     WriteProfileString("sounds", "SystemExit",        "chimes.wav,Windows Exit");
+
+    /* Link original Win3.1 WAVs into ~/.config/wynland/ so SND.CPL lists them out of the box. */
+    char cfg_dir[512];
+    if (GetWindowsDirectory(cfg_dir, (UINT)sizeof(cfg_dir)) > 0) {
+        static const char *const k_wavs[] = { "chimes.wav", "chord.wav", "ding.wav", "tada.wav", NULL };
+        for (int i = 0; k_wavs[i]; ++i) {
+            char dst[1024], src[PATH_MAX];
+            snprintf(dst, sizeof(dst), "%s/%s", cfg_dir, k_wavs[i]);
+            struct stat st;
+            if (lstat(dst, &st) == 0) continue;
+            if (wyn_audio_resolve_sound_file(k_wavs[i], src, sizeof(src))) {
+                char abs_src[PATH_MAX];
+                const char *link_target = realpath(src, abs_src) ? abs_src : src;
+                (void)symlink(link_target, dst);
+            }
+        }
+    }
 }
 
 static int ensure_audio(void) {
@@ -109,7 +127,7 @@ int wyn_audio_resolve_sound_file(const char *name, char *out, size_t out_sz) {
 
     if (try_sound_candidate(src, out, out_sz)) return 1;
 
-    char base[PATH_MAX];
+    char base[256];
     const char *sl = strrchr(src, '/');
     snprintf(base, sizeof(base), "%s", sl ? sl + 1 : src);
     for (char *p = base; *p; ++p) *p = (char)tolower((unsigned char)*p);
@@ -122,35 +140,35 @@ int wyn_audio_resolve_sound_file(const char *name, char *out, size_t out_sz) {
     };
     char cand[PATH_MAX];
     for (int i = 0; k_dirs[i]; ++i) {
-        snprintf(cand, sizeof(cand), "%s/%s", k_dirs[i], base);
-        if (try_sound_candidate(cand, out, out_sz)) return 1;
+        int n = snprintf(cand, sizeof(cand), "%s/%s", k_dirs[i], base);
+        if (n > 0 && (size_t)n < sizeof(cand) && try_sound_candidate(cand, out, out_sz)) return 1;
         /* Also try adding .wav when omitted. */
         if (!strchr(base, '.')) {
-            snprintf(cand, sizeof(cand), "%s/%s.wav", k_dirs[i], base);
-            if (try_sound_candidate(cand, out, out_sz)) return 1;
+            n = snprintf(cand, sizeof(cand), "%s/%s.wav", k_dirs[i], base);
+            if (n > 0 && (size_t)n < sizeof(cand) && try_sound_candidate(cand, out, out_sz)) return 1;
         }
     }
 
     const char *self = wyn_get_app_exe_path();
     if (self && self[0]) {
-        char dir[PATH_MAX];
+        char dir[512];
         snprintf(dir, sizeof(dir), "%s", self);
         char *d = strrchr(dir, '/');
         if (d) {
             *d = '\0';
-            snprintf(cand, sizeof(cand), "%s/../../build/extracted/sonic/resource/%s", dir, base);
-            if (try_sound_candidate(cand, out, out_sz)) return 1;
+            int n = snprintf(cand, sizeof(cand), "%s/../../build/extracted/sonic/resource/%s", dir, base);
+            if (n > 0 && (size_t)n < sizeof(cand) && try_sound_candidate(cand, out, out_sz)) return 1;
             if (!strchr(base, '.')) {
-                snprintf(cand, sizeof(cand), "%s/../../build/extracted/sonic/resource/%s.wav", dir, base);
-                if (try_sound_candidate(cand, out, out_sz)) return 1;
+                n = snprintf(cand, sizeof(cand), "%s/../../build/extracted/sonic/resource/%s.wav", dir, base);
+                if (n > 0 && (size_t)n < sizeof(cand) && try_sound_candidate(cand, out, out_sz)) return 1;
             }
         }
     }
 
     char cfg_dir[512];
     if (GetWindowsDirectory(cfg_dir, (UINT)sizeof(cfg_dir)) > 0) {
-        snprintf(cand, sizeof(cand), "%s/%s", cfg_dir, base);
-        if (try_sound_candidate(cand, out, out_sz)) return 1;
+        int n = snprintf(cand, sizeof(cand), "%s/%s", cfg_dir, base);
+        if (n > 0 && (size_t)n < sizeof(cand) && try_sound_candidate(cand, out, out_sz)) return 1;
     }
     return 0;
 }

@@ -24,8 +24,11 @@
 
 #include "windows.h"
 
-/* Real Win3.1 main.cpl entry point compiled from build/work/control_app/cpl.c */
+/* Real Win3.1 main.cpl and sonic snd.cpl entry points */
 extern LRESULT CplApplet(HWND hWnd, UINT Msg, LPARAM lParam1, LPARAM lParam2);
+extern BOOL snd_LibMain(HINSTANCE hLibrary, UINT uHeapSize, LPCSTR lszCmdLine);
+extern LRESULT snd_CPlApplet(HWND hwnd, UINT uMessage, LPARAM lParam1, LPARAM lParam2);
+static int g_snd_inited = 0;
 
 /* Globals expected by control applets */
 HANDLE hAutoInstall = 0;
@@ -72,6 +75,13 @@ HINSTANCE LoadLibrary(LPCSTR lpLibFileName) {
     if (strcasecmp(base, "MAIN.CPL") == 0) {
         return 33;
     }
+    if (strcasecmp(base, "SND.CPL") == 0) {
+        if (!g_snd_inited) {
+            g_snd_inited = 1;
+            snd_LibMain(34, 0, "");
+        }
+        return 34;
+    }
     return 0;
 }
 
@@ -84,7 +94,21 @@ FARPROC GetProcAddress(HMODULE hModule, LPCSTR lpProcName) {
         (strcasecmp(lpProcName, "CPlApplet") == 0 || strcasecmp(lpProcName, "CplApplet") == 0)) {
         return (FARPROC)(void *)CplApplet;
     }
+    if (hModule == 34 && lpProcName &&
+        (strcasecmp(lpProcName, "CPlApplet") == 0 || strcasecmp(lpProcName, "CplApplet") == 0)) {
+        return (FARPROC)(void *)snd_CPlApplet;
+    }
     return NULL;
+}
+
+int DosCwd(LPSTR lszDir) {
+    if (!lszDir) return -1;
+    return getcwd(lszDir, 128) ? 0 : -1;
+}
+
+int DosChDir(LPCSTR lszDir) {
+    if (!lszDir || !lszDir[0]) return -1;
+    return chdir(lszDir);
 }
 
 HANDLE GetNextDriver(HANDLE hdrv, DWORD dwFlags) { (void)hdrv; (void)dwFlags; return 0; }
