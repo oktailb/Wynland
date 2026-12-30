@@ -167,6 +167,9 @@ typedef struct WynWindow {
     int               lb_sel;
     int               lb_top;
     int               lb_item_h;         /* owner-draw row height (0 = default 16) */
+    int               cb_dropped;        /* 1 when CBS_DROPDOWN/LIST popup is open */
+    int               cb_top;            /* scroll offset of open combobox popup */
+    int               cb_hover;          /* hovered row index in open popup (-1 = none) */
     char             *edit_buf;          /* dynamic multiline edit buffer */
     size_t            edit_len;
     size_t            edit_cap;

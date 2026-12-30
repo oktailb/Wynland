@@ -86,6 +86,38 @@ static DWORD g_sys_colors[21] = {
     RGB(255, 255, 255), /* 20 COLOR_BTNHIGHLIGHT */
 };
 
+static const char *const k_sys_color_names[21] = {
+    "Scrollbar", "Background", "ActiveTitle", "InactiveTitle", "Menu",
+    "Window", "WindowFrame", "MenuText", "WindowText", "TitleText",
+    "ActiveBorder", "InactiveBorder", "AppWorkspace", "Hilight", "HilightText",
+    "ButtonFace", "ButtonShadow", "GrayText", "ButtonText", "InactiveTitleText",
+    "ButtonHilight",
+};
+
+static void load_sys_colors_from_ini(void) {
+    char buf[64];
+    for (int i = 0; i < 21; ++i) {
+        buf[0] = '\0';
+        GetProfileString("colors", k_sys_color_names[i], "", buf, (int)sizeof(buf));
+        int r = 0, g = 0, b = 0;
+        if (sscanf(buf, "%d %d %d", &r, &g, &b) == 3) {
+            if (r < 0) r = 0;
+            if (r > 255) r = 255;
+            if (g < 0) g = 0;
+            if (g > 255) g = 255;
+            if (b < 0) b = 0;
+            if (b > 255) b = 255;
+            g_sys_colors[i] = RGB(r, g, b);
+        }
+    }
+}
+
+static void set_syscol(cairo_t *cr, int idx) {
+    double r, g, b;
+    wyn_colorref_to_rgb(GetSysColor(idx), &r, &g, &b);
+    cairo_set_source_rgb(cr, r, g, b);
+}
+
 DWORD GetSysColor(int nIndex) {
     if (nIndex >= 0 && nIndex < 21) return g_sys_colors[nIndex];
     return RGB(192, 192, 192);
@@ -1097,10 +1129,10 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         COLORREF btn_fg = win->enabled ? GetSysColor(COLOR_BTNTEXT) : GetSysColor(COLOR_GRAYTEXT);
         cairo_save(cr);
         if (bs == BS_GROUPBOX) {
-            cairo_set_source_rgb(cr, 0.5, 0.5, 0.5);
+            set_syscol(cr, COLOR_BTNSHADOW);
             cairo_rectangle(cr, x + 0.5, y + 6.5, w - 1, h - 7);
             cairo_stroke(cr);
-            cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+            set_syscol(cr, COLOR_BTNFACE);
             cairo_rectangle(cr, x + 6, y, (int)strlen(win->text) * 7 + 8, 14);
             cairo_fill(cr);
             wyn_draw_text_with_mnemonic(cr, win->text, x + 10, y, btn_fg, 0);
@@ -1135,16 +1167,16 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             }
             wyn_draw_text_with_mnemonic(cr, win->text, x + 17, y + (h - 14) / 2, btn_fg, 0);
         } else {
-            cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+            set_syscol(cr, COLOR_BTNFACE);
             cairo_rectangle(cr, x, y, w, h);
             cairo_fill(cr);
             if (bs == BS_DEFPUSHBUTTON) {
-                cairo_set_source_rgb(cr, 0, 0, 0);
+                set_syscol(cr, COLOR_WINDOWFRAME);
                 cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
                 cairo_stroke(cr);
                 wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 2);
             } else {
-                cairo_set_source_rgb(cr, 0, 0, 0);
+                set_syscol(cr, COLOR_WINDOWFRAME);
                 cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
                 cairo_stroke(cr);
                 wyn_draw_bevel(cr, x + 1, y + 1, w - 2, h - 2, !win->pressed, 1);
@@ -1257,22 +1289,22 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         int cb_owner = (win->style & (0x0010L | 0x0020L)) != 0;
         int edit_h = h < 22 ? h : 20;
         cairo_save(cr);
-        cairo_set_source_rgb(cr, 1, 1, 1);
+        set_syscol(cr, COLOR_WINDOW);
         cairo_rectangle(cr, x, y, w, edit_h);
         cairo_fill(cr);
-        cairo_set_source_rgb(cr, 0, 0, 0);
+        set_syscol(cr, COLOR_WINDOWFRAME);
         cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, edit_h - 1);
         cairo_stroke(cr);
         if (cb_style == 2 && g_focus_hwnd == win->hwnd) {
-            cairo_set_source_rgb(cr, 0, 0, 0.5);
+            set_syscol(cr, COLOR_HIGHLIGHT);
             cairo_rectangle(cr, x + 1.5, y + 1.5, w - (cb_simple ? 3 : 20), edit_h - 3);
             cairo_stroke(cr);
         }
         if (cb_owner && win->parent && win->lb_sel >= 0 && win->lb_sel < win->lb_count) {
             HDC hdc_cb = wyn_gdi_create_window_dc(win, 1);
             if (hdc_cb) {
-                SetBkColor(hdc_cb, RGB(255, 255, 255));
-                SetTextColor(hdc_cb, RGB(0, 0, 0));
+                SetBkColor(hdc_cb, GetSysColor(COLOR_WINDOW));
+                SetTextColor(hdc_cb, GetSysColor(COLOR_WINDOWTEXT));
                 DRAWITEMSTRUCT dis;
                 memset(&dis, 0, sizeof(dis));
                 dis.CtlType = ODT_COMBOBOX;
@@ -1290,7 +1322,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         } else {
             const char *cur = (cb_style != 2 && win->lb_sel >= 0 && win->lb_sel < win->lb_count && win->lb_items[win->lb_sel].text)
                               ? win->lb_items[win->lb_sel].text : win->text;
-            wyn_draw_multiline_text(cr, cur, x + 4, y + 3, w - (cb_simple ? 8 : 24), 14, RGB(0, 0, 0), 11, 0, 0);
+            wyn_draw_multiline_text(cr, cur, x + 4, y + 3, w - (cb_simple ? 8 : 24), 14, GetSysColor(COLOR_WINDOWTEXT), 11, 0, 0);
         }
         if (!cb_simple) {
             mdi_draw_sb_arrow(cr, x + w - 17, y + 2, 1);
@@ -1727,11 +1759,158 @@ static WynWindow *find_modeless_owner(WynWindow *w) {
     return NULL;
 }
 
+static void combo_popup_geom(const WynWindow *dlg, const WynWindow *c,
+                             int *px, int *py, int *pw, int *ph,
+                             int *row_h_out, int *vis_out, int *has_vsb_out) {
+    int edit_h = c->h < 22 ? c->h : 20;
+    int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
+    if (row_h < 14) row_h = 14;
+    int max_vis = (c->h > edit_h + 4) ? (c->h - edit_h - 2) / row_h : 8;
+    if (max_vis < 6) max_vis = 8;
+    if (max_vis > 12) max_vis = 12;
+    int n = c->lb_count;
+    int vis = (n < max_vis) ? n : max_vis;
+    if (vis < 1) vis = 1;
+
+    int x = dlg->client_x + c->x;
+    int y = dlg->client_y + c->y + edit_h - 1;
+    int space_below = dlg->h - y - 2;
+    int space_above = dlg->client_y + c->y - 2;
+    if (vis * row_h + 2 > space_below) {
+        int fit_below = (space_below - 2) / row_h;
+        int fit_above = (space_above - 2) / row_h;
+        if (fit_below >= 3 || fit_below >= fit_above) {
+            if (fit_below < 1) fit_below = 1;
+            if (vis > fit_below) vis = fit_below;
+        } else {
+            if (fit_above < 1) fit_above = 1;
+            if (vis > fit_above) vis = fit_above;
+            y = dlg->client_y + c->y - (vis * row_h + 2) + 1;
+        }
+    }
+    int has_vsb = (n > vis);
+    if (px) *px = x;
+    if (py) *py = y;
+    if (pw) *pw = c->w;
+    if (ph) *ph = vis * row_h + 2;
+    if (row_h_out) *row_h_out = row_h;
+    if (vis_out) *vis_out = vis;
+    if (has_vsb_out) *has_vsb_out = has_vsb;
+}
+
+static void draw_combo_popup(WynWindow *dlg, WynWindow *c) {
+    if (!dlg || !dlg->fb || !c || !c->cb_dropped) return;
+    int px, py, pw, ph, row_h, vis, has_vsb;
+    combo_popup_geom(dlg, c, &px, &py, &pw, &ph, &row_h, &vis, &has_vsb);
+    int max_top = c->lb_count - vis;
+    if (max_top < 0) max_top = 0;
+    if (c->cb_top < 0) c->cb_top = 0;
+    if (c->cb_top > max_top) c->cb_top = max_top;
+
+    int inner_w = has_vsb ? (pw - 17) : (pw - 2);
+    if (inner_w < 1) inner_w = 1;
+    int cb_owner = (c->style & (0x0010L | 0x0020L)) != 0;
+
+    cairo_t *pcr = cairo_create(dlg->fb);
+    cairo_set_antialias(pcr, CAIRO_ANTIALIAS_NONE);
+    cairo_set_line_width(pcr, 1.0);
+    set_syscol(pcr, COLOR_WINDOW);
+    cairo_rectangle(pcr, px, py, pw, ph);
+    cairo_fill(pcr);
+    set_syscol(pcr, COLOR_WINDOWFRAME);
+    cairo_rectangle(pcr, px + 0.5, py + 0.5, pw - 1, ph - 1);
+    cairo_stroke(pcr);
+
+    cairo_save(pcr);
+    cairo_rectangle(pcr, px + 1, py + 1, inner_w, ph - 2);
+    cairo_clip(pcr);
+    for (int r = 0; r < vis; ++r) {
+        int idx = c->cb_top + r;
+        if (idx >= c->lb_count) break;
+        int ry = py + 1 + r * row_h;
+        int sel = (c->cb_hover >= 0) ? (idx == c->cb_hover) : (idx == c->lb_sel);
+        if (cb_owner && c->parent) {
+            HBITMAP hbm = CreateCompatibleBitmap(0, inner_w, row_h);
+            HDC hdc_row = CreateCompatibleDC(0);
+            if (hbm && hdc_row) {
+                HBITMAP old_bm = SelectObject(hdc_row, hbm);
+                COLORREF bg = GetSysColor(sel ? COLOR_HIGHLIGHT : COLOR_WINDOW);
+                COLORREF fg = GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT);
+                SetBkColor(hdc_row, bg);
+                SetTextColor(hdc_row, fg);
+                RECT rr = { 0, 0, inner_w, row_h };
+                HBRUSH bgbr = CreateSolidBrush(bg);
+                FillRect(hdc_row, &rr, bgbr);
+                DeleteObject(bgbr);
+                DRAWITEMSTRUCT dis;
+                memset(&dis, 0, sizeof(dis));
+                dis.CtlType = ODT_COMBOBOX;
+                dis.CtlID = (UINT)c->ctrl_id;
+                dis.itemID = (UINT)idx;
+                dis.itemAction = ODA_DRAWENTIRE;
+                dis.itemState = sel ? (ODS_SELECTED | ODS_FOCUS) : 0;
+                dis.hwndItem = c->hwnd;
+                dis.hDC = hdc_row;
+                SetRect(&dis.rcItem, 2, 0, inner_w, row_h);
+                dis.itemData = c->lb_items[idx].data;
+                SendMessage(c->parent, WM_DRAWITEM, (WPARAM)c->ctrl_id, (LPARAM)&dis);
+                WynDCObj *dc_row = wyn_handle_get(hdc_row, WYN_OBJ_DC);
+                if (dc_row && dc_row->surface) {
+                    cairo_surface_flush(dc_row->surface);
+                    cairo_set_source_surface(pcr, dc_row->surface, (double)(px + 1), (double)ry);
+                    cairo_paint(pcr);
+                }
+                SelectObject(hdc_row, old_bm);
+            }
+            if (hdc_row) DeleteDC(hdc_row);
+            if (hbm) DeleteObject(hbm);
+        } else {
+            if (sel) {
+                set_syscol(pcr, COLOR_HIGHLIGHT);
+                cairo_rectangle(pcr, px + 1, ry, inner_w, row_h);
+                cairo_fill(pcr);
+            }
+            const char *txt = c->lb_items[idx].text ? c->lb_items[idx].text : "";
+            wyn_draw_multiline_text(pcr, txt, px + 4, ry + 1, inner_w - 6, row_h,
+                                    GetSysColor(sel ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOWTEXT), 11, 0, 0);
+        }
+    }
+    cairo_restore(pcr);
+
+    if (has_vsb) {
+        int sx = px + pw - 16;
+        cairo_set_source_rgb(pcr, 0.878, 0.878, 0.878);
+        cairo_rectangle(pcr, sx, py + 1, 15, ph - 2);
+        cairo_fill(pcr);
+        set_syscol(pcr, COLOR_WINDOWFRAME);
+        cairo_rectangle(pcr, sx - 0.5, py + 0.5, 16, ph - 1);
+        cairo_stroke(pcr);
+        mdi_draw_sb_arrow(pcr, sx, py, 0);
+        mdi_draw_sb_arrow(pcr, sx, py + ph - 16, 1);
+        if (ph > 48 && c->lb_count > vis) {
+            int track = ph - 32;
+            int th = track * vis / c->lb_count;
+            if (th < 12) th = 12;
+            if (th > track) th = track;
+            int trav = track - th;
+            int ty = py + 16 + (max_top > 0 ? c->cb_top * trav / max_top : 0);
+            set_syscol(pcr, COLOR_BTNFACE);
+            cairo_rectangle(pcr, sx + 1, ty, 14, th);
+            cairo_fill(pcr);
+            set_syscol(pcr, COLOR_WINDOWFRAME);
+            cairo_rectangle(pcr, sx + 0.5, ty + 0.5, 15, th - 1);
+            cairo_stroke(pcr);
+            wyn_draw_bevel(pcr, sx + 1, ty + 1, 14, th - 2, 1, 1);
+        }
+    }
+    cairo_destroy(pcr);
+}
+
 static void render_dialog_window(WynWindow *dlg) {
     if (!dlg || !dlg->fb || s_in_render_dlg) return;
     s_in_render_dlg = 1;
     cairo_t *cr = cairo_create(dlg->fb);
-    cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+    set_syscol(cr, COLOR_BTNFACE);
     cairo_paint(cr);
     wyn_draw_bevel(cr, 0, 0, dlg->w, dlg->h, 1, 1);
 
@@ -1744,6 +1923,13 @@ static void render_dialog_window(WynWindow *dlg) {
         g_in_paint = 1;
         dlg->dlg_proc(dlg->hwnd, WM_PAINT, 0, 0);
         g_in_paint = prev_paint;
+    }
+    /* Render open combobox dropdown popup above sibling controls and WM_PAINT diagrams. */
+    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+        if (c->visible && c->cb_dropped && c->wndclass &&
+            strcasecmp(c->wndclass->name, "combobox") == 0 && (c->style & 0x0FL) != 1) {
+            draw_combo_popup(dlg, c);
+        }
     }
     cairo_surface_flush(dlg->fb);
     if (dlg->modeless_slot > 0) {
@@ -1763,9 +1949,25 @@ static void render_dialog_window(WynWindow *dlg) {
 
 BOOL SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaRgbValues) {
     if (cElements <= 0 || !lpaElements || !lpaRgbValues) return FALSE;
+    char ipc_cmd[1024];
+    size_t pos = (size_t)snprintf(ipc_cmd, sizeof(ipc_cmd), "COLORS");
     for (int i = 0; i < cElements; ++i) {
         int idx = lpaElements[i];
-        if (idx >= 0 && idx < 21) g_sys_colors[idx] = lpaRgbValues[i] & 0x00FFFFFFU;
+        if (idx >= 0 && idx < 21) {
+            COLORREF cr = lpaRgbValues[i] & 0x00FFFFFFU;
+            g_sys_colors[idx] = cr;
+            if (pos + 32 < sizeof(ipc_cmd)) {
+                pos += (size_t)snprintf(ipc_cmd + pos, sizeof(ipc_cmd) - pos, " %s=%02X%02X%02X",
+                                        k_sys_color_names[idx],
+                                        (unsigned)GetRValue(cr),
+                                        (unsigned)GetGValue(cr),
+                                        (unsigned)GetBValue(cr));
+            }
+        }
+    }
+    if (wyn_ipc_available()) {
+        char reply[32];
+        wyn_ipc_send_cmd(ipc_cmd, reply, sizeof(reply));
     }
     if (g_top_window && g_top_window->visible) {
         InvalidateRect(g_top_window->hwnd, NULL, TRUE);
@@ -2454,6 +2656,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 void wyn_user_init(HINSTANCE hinst) {
     g_hinst = hinst;
+    load_sys_colors_from_ini();
     WNDCLASS wc;
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = std_control_proc;
@@ -4184,6 +4387,112 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
         }
         return;
     }
+    /* Route input to an open CBS_DROPDOWN/CBS_DROPDOWNLIST popup first. */
+    WynWindow *drop = NULL;
+    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+        if (c->visible && c->cb_dropped && c->wndclass &&
+            strcasecmp(c->wndclass->name, "combobox") == 0 && (c->style & 0x0FL) != 1) {
+            drop = c;
+            break;
+        }
+    }
+    if (drop) {
+        int px, py, pw, ph, row_h, vis, has_vsb;
+        combo_popup_geom(dlg, drop, &px, &py, &pw, &ph, &row_h, &vis, &has_vsb);
+        int max_top = drop->lb_count > vis ? (drop->lb_count - vis) : 0;
+        if (ev->type == WYN_BE_KEY_DOWN) {
+            if (ev->vk == VK_ESCAPE) {
+                drop->cb_dropped = 0;
+                drop->cb_hover = -1;
+            } else if (ev->vk == VK_RETURN) {
+                if (drop->cb_hover >= 0 && drop->cb_hover < drop->lb_count) {
+                    drop->lb_sel = drop->cb_hover;
+                    if (drop->lb_items[drop->lb_sel].text) {
+                        snprintf(drop->text, sizeof(drop->text), "%s", drop->lb_items[drop->lb_sel].text);
+                    }
+                    if (dlg->dlg_proc) {
+                        dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)drop->ctrl_id, MAKELONG(drop->hwnd, CBN_SELCHANGE));
+                    }
+                }
+                drop->cb_dropped = 0;
+                drop->cb_hover = -1;
+            } else if ((ev->vk == VK_UP || ev->vk == VK_DOWN) && drop->lb_count > 0) {
+                int ns = drop->lb_sel + (ev->vk == VK_DOWN ? 1 : -1);
+                if (ns < 0) ns = 0;
+                if (ns >= drop->lb_count) ns = drop->lb_count - 1;
+                drop->lb_sel = ns;
+                drop->cb_hover = ns;
+                if (ns < drop->cb_top) drop->cb_top = ns;
+                if (ns >= drop->cb_top + vis) drop->cb_top = ns - vis + 1;
+                if (drop->lb_items[ns].text) {
+                    snprintf(drop->text, sizeof(drop->text), "%s", drop->lb_items[ns].text);
+                }
+                if (dlg->dlg_proc) {
+                    dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)drop->ctrl_id, MAKELONG(drop->hwnd, CBN_SELCHANGE));
+                }
+            }
+            dlg = wyn_get_window(dlg_hwnd);
+            if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+            return;
+        }
+        if (ev->type == WYN_BE_MOUSE_MOVE) {
+            int inner_w = has_vsb ? (pw - 17) : (pw - 2);
+            int new_hover = -1;
+            if (ev->x >= px + 1 && ev->x < px + 1 + inner_w && ev->y >= py + 1 && ev->y < py + ph - 1) {
+                int r = drop->cb_top + (ev->y - py - 1) / row_h;
+                if (r >= 0 && r < drop->lb_count) new_hover = r;
+            }
+            if (new_hover != drop->cb_hover) {
+                drop->cb_hover = new_hover;
+                render_dialog_window(dlg);
+            }
+            return;
+        }
+        if (ev->type == WYN_BE_MOUSE_DOWN && ev->button == 1) {
+            if (ev->x >= px && ev->x < px + pw && ev->y >= py && ev->y < py + ph) {
+                if (has_vsb && ev->x >= px + pw - 16) {
+                    int rel_y = ev->y - py;
+                    if (rel_y < 16) drop->cb_top--;
+                    else if (rel_y >= ph - 16) drop->cb_top++;
+                    else if (rel_y < ph / 2) drop->cb_top -= vis;
+                    else drop->cb_top += vis;
+                    if (drop->cb_top < 0) drop->cb_top = 0;
+                    if (drop->cb_top > max_top) drop->cb_top = max_top;
+                } else {
+                    int row = drop->cb_top + (ev->y - py - 1) / row_h;
+                    if (row >= 0 && row < drop->lb_count) {
+                        drop->lb_sel = row;
+                        if (drop->lb_items[row].text) {
+                            snprintf(drop->text, sizeof(drop->text), "%s", drop->lb_items[row].text);
+                        }
+                        drop->cb_dropped = 0;
+                        drop->cb_hover = -1;
+                        if (dlg->dlg_proc) {
+                            dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)drop->ctrl_id, MAKELONG(drop->hwnd, CBN_SELCHANGE));
+                        }
+                    }
+                }
+                dlg = wyn_get_window(dlg_hwnd);
+                if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+                return;
+            }
+            /* Clicked outside popup: close it (and swallow toggle click on its own box). */
+            int edit_h = drop->h < 22 ? drop->h : 20;
+            int dcx = dlg->client_x + drop->x;
+            int dcy = dlg->client_y + drop->y;
+            drop->cb_dropped = 0;
+            drop->cb_hover = -1;
+            if (ev->x >= dcx && ev->x < dcx + drop->w && ev->y >= dcy && ev->y < dcy + edit_h) {
+                if ((drop->style & 0x0FL) == 2 && ev->x < dcx + drop->w - 18) {
+                    *focus_slot = drop->hwnd;
+                    g_focus_hwnd = drop->hwnd;
+                }
+                render_dialog_window(dlg);
+                return;
+            }
+        }
+    }
+
     if (ev->type == WYN_BE_KEY_DOWN) {
         if (ev->vk == VK_ESCAPE) {
             if (dlg->dlg_proc) dlg->dlg_proc(dlg_hwnd, WM_COMMAND, IDCANCEL, 0);
@@ -4344,16 +4653,39 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                         dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
                     }
                 } else if (strcasecmp(cname, "combobox") == 0) {
-                    if ((c->style & 0x0FL) == 2 && ev->x < cx + c->w - 18) {
-                        *focus_slot = c->hwnd;
-                        g_focus_hwnd = c->hwnd;
-                    } else if (c->lb_count > 0) {
-                        c->lb_sel = (c->lb_sel + 1) % c->lb_count;
-                        if (c->lb_items[c->lb_sel].text) {
-                            snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);
+                    *focus_slot = c->hwnd;
+                    g_focus_hwnd = c->hwnd;
+                    int cb_style = (int)(c->style & 0x0FL);
+                    if (cb_style == 2 && ev->x < cx + c->w - 18) {
+                        c->cb_dropped = 0;
+                        c->cb_hover = -1;
+                    } else if (cb_style != 1 && c->lb_count > 0) {
+                        for (WynWindow *o = dlg->first_child; o; o = o->next_sibling) {
+                            if (o != c) { o->cb_dropped = 0; o->cb_hover = -1; }
                         }
-                        if (dlg->dlg_proc) {
-                            dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
+                        c->cb_dropped = !c->cb_dropped;
+                        c->cb_hover = c->lb_sel;
+                        if (c->cb_dropped) {
+                            int dummy, vis;
+                            combo_popup_geom(dlg, c, &dummy, &dummy, &dummy, &dummy, &dummy, &vis, &dummy);
+                            if (c->lb_sel >= 0) {
+                                if (c->lb_sel < c->cb_top) c->cb_top = c->lb_sel;
+                                if (c->lb_sel >= c->cb_top + vis) c->cb_top = c->lb_sel - vis + 1;
+                            } else {
+                                c->cb_top = 0;
+                            }
+                        }
+                    } else if (cb_style == 1 && c->lb_count > 0) {
+                        int edit_h = c->h < 22 ? c->h : 20;
+                        if (ev->y >= cy + edit_h) {
+                            int row = (ev->y - cy - edit_h - 1) / 15 + c->lb_top;
+                            if (row >= 0 && row < c->lb_count) {
+                                c->lb_sel = row;
+                                if (c->lb_items[row].text) snprintf(c->text, sizeof(c->text), "%s", c->lb_items[row].text);
+                                if (dlg->dlg_proc) {
+                                    dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
+                                }
+                            }
                         }
                     }
                 } else if (strcasecmp(cname, "listbox") == 0) {
