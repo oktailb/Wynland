@@ -308,12 +308,21 @@ cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int d
 
     int best_idx = 0;
     int best_score = 1000000;
+    int best_bpp = -1;
     for (int i = 0; i < count; ++i) {
         const uint8_t *e = ico + 6 + i * 16;
         int w = e[0] ? e[0] : 256;
         int score = abs(w - desired_size);
-        if (score < best_score) {
+        uint32_t sz = (uint32_t)(e[8] | (e[9] << 8) | (e[10] << 16) | (e[11] << 24));
+        uint32_t off = (uint32_t)(e[12] | (e[13] << 8) | (e[14] << 16) | (e[15] << 24));
+        int bpp = e[6] ? e[6] : e[2];
+        if ((size_t)off + sizeof(BITMAPINFOHEADER) <= len && sz >= sizeof(BITMAPINFOHEADER)) {
+            const BITMAPINFOHEADER *ih = (const BITMAPINFOHEADER *)(ico + off);
+            if (ih->biBitCount > 0) bpp = ih->biBitCount;
+        }
+        if (score < best_score || (score == best_score && bpp > best_bpp)) {
             best_score = score;
+            best_bpp = bpp;
             best_idx = i;
         }
     }
@@ -1566,7 +1575,12 @@ static int wrap_text_lines(cairo_t *cr, const char *text, int max_w, char lines[
 void wyn_measure_multiline_text(const char *text, int max_w, int font_px, int *out_w, int *out_h) {
     cairo_surface_t *tmp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
     cairo_t *cr = cairo_create(tmp);
-    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    TtfCacheEntry *ttf = load_ttf_entry(resolve_ttf_filename("Arial", 0, 0, NULL), 0);
+    if (ttf && ttf->cairo_face) {
+        cairo_set_font_face(cr, ttf->cairo_face);
+    } else {
+        cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    }
     cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 12));
     cairo_font_extents_t fe;
     cairo_font_extents(cr, &fe);
@@ -1593,8 +1607,13 @@ void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w,
         cairo_rectangle(cr, (double)x, (double)y, (double)w, (double)h);
         cairo_clip(cr);
     }
-    cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
-                           bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    TtfCacheEntry *ttf = load_ttf_entry(resolve_ttf_filename("Arial", bold, 0, NULL), 0);
+    if (ttf && ttf->cairo_face) {
+        cairo_set_font_face(cr, ttf->cairo_face);
+    } else {
+        cairo_select_font_face(cr, "DejaVu Sans", CAIRO_FONT_SLANT_NORMAL,
+                               bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    }
     cairo_set_font_size(cr, (double)(font_px > 0 ? font_px : 11));
     cairo_font_extents_t fe;
     cairo_font_extents(cr, &fe);
