@@ -1,0 +1,140 @@
+--- dynacomm.h
++++ dynacomm.h
+@@ -1247,7 +1247,7 @@
+ HBITMAP NEAR extractCloseBitmap();
+ BOOL initWindows(HANDLE, HANDLE, int);
+ VOID initDialogs();
+-BOOL FAR PASCAL dbPortInit(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL dbPortInit(HWND, WORD, WORD, LPARAM);
+ BOOL NEAR setProfileExtent(BYTE *, BYTE *);  /* mbbx 2.00: default paths... */
+ BOOL NEAR initFileDocData(FILEDOCTYPE, WORD, BYTE *, BYTE *);
+ VOID initProfileData();
+@@ -1266,7 +1266,7 @@
+ BOOL NEAR checkInputBuffer(MSG *);
+ VOID FAR idleProcess();
+ VOID FAR updateTimer();
+-BOOL updateFKeyButton(LONG, WORD);           /* mbbx 2.00: fkeys */
++BOOL updateFKeyButton(LPARAM, WORD);           /* mbbx 2.00: fkeys */
+ VOID getTimeString(BYTE *, DOSTIME *);       /* mbbx 2.00: intl date/time */
+ VOID FAR cursorAdjust();
+ VOID NEAR blinkCursor();
+@@ -1274,9 +1274,9 @@
+ 
+ /*** WNDPROC.C ***/                          /* mbbx 1.04 ... */
+ VOID selectTopWindow();
+-LONG FAR PASCAL DC_WndProc(HWND, WORD, WORD, LONG);
+-VOID termKeyProc(HWND, WORD, WORD, LONG);
+-LONG FAR PASCAL TF_WndProc(HWND, WORD, WORD, LONG);
++LONG FAR PASCAL DC_WndProc(HWND, WORD, WORD, LPARAM);
++VOID termKeyProc(HWND, WORD, WORD, LPARAM);
++LONG FAR PASCAL TF_WndProc(HWND, WORD, WORD, LPARAM);
+ 
+ /*** CHRPAINT.C ***/
+ VOID eraseColorRect(HDC, LPRECT, BYTE);
+@@ -1294,7 +1294,7 @@
+ BOOL EditGetDocData(BYTE *, BYTE *, BYTE *);
+ BOOL EditSetDocData(BYTE *, BYTE *, BYTE *, WORD, BOOL);
+ 
+-BOOL FAR PASCAL dbCopySpecial(HWND, WORD, WORD, LONG);   /* mbbx 2.00 */
++BOOL FAR PASCAL dbCopySpecial(HWND, WORD, WORD, LPARAM);   /* mbbx 2.00 */
+ 
+ /*** MODEMINP.C ***/
+ VOID cleanRect(int, int);
+@@ -1446,22 +1446,22 @@
+ 
+ /*** SETTINGS.C ***/
+ BOOL doSettings(int, FARPROC);
+-BOOL FAR PASCAL dbPhon(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL dbEmul(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL dbTerm(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL dbPhon(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL dbEmul(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL dbTerm(HWND, WORD, WORD, LPARAM);
+ VOID NEAR setDlgFkeys(HWND, int);
+ VOID NEAR getDlgFkeys(HWND, int);
+-BOOL FAR PASCAL dbFkey(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL dbFkey(HWND, WORD, WORD, LPARAM);
+ VOID NEAR enableChrItems(HWND, BOOL);
+ VOID NEAR enableLinItems(HWND, BOOL);
+-BOOL FAR PASCAL dbTxtX(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL dbBinX(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL dbComm(HWND, WORD, WORD, LONG);
+-BOOL FAR PASCAL dbComBios(HWND, WORD, WORD, LONG);    /* mbbx 2.00: network... */
+-BOOL FAR PASCAL dbNetBios(HWND, WORD, WORD, LONG);    /* mbbx 2.00: network... */
+-BOOL FAR PASCAL dbUBNetCI(HWND, WORD, WORD, LONG);    /* mbbx 2.00: network... */
+-BOOL FAR PASCAL dbDevice(HWND, WORD, WORD, LONG);     /* mbbx 2.00: network... */
+-BOOL FAR PASCAL dbModem(HWND, WORD, WORD, LONG);   /* mbbx 1.10: CUA... */
++BOOL FAR PASCAL dbTxtX(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL dbBinX(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL dbComm(HWND, WORD, WORD, LPARAM);
++BOOL FAR PASCAL dbComBios(HWND, WORD, WORD, LPARAM);    /* mbbx 2.00: network... */
++BOOL FAR PASCAL dbNetBios(HWND, WORD, WORD, LPARAM);    /* mbbx 2.00: network... */
++BOOL FAR PASCAL dbUBNetCI(HWND, WORD, WORD, LPARAM);    /* mbbx 2.00: network... */
++BOOL FAR PASCAL dbDevice(HWND, WORD, WORD, LPARAM);     /* mbbx 2.00: network... */
++BOOL FAR PASCAL dbModem(HWND, WORD, WORD, LPARAM);   /* mbbx 1.10: CUA... */
+ VOID chkGrpButton(HWND, int, int, int);
+ BYTE whichGrpButton(HWND, int, int);
+ /*                                           mbbx 1.04: obsolete routines...
+@@ -1484,7 +1484,7 @@
+ VOID dlgCommandComm ();
+ BOOL FAR PASCAL dbModem();
+ */
+-BOOL FAR PASCAL dbKerRemote(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL dbKerRemote(HWND, WORD, WORD, LPARAM);
+ /*
+ VOID initDlgKerRemote();
+ VOID dlgCommandKerRemote();
+@@ -1543,11 +1543,11 @@
+ BOOL setdrive(BYTE);
+ BOOL fileExist(BYTE *);
+ WORD setFileMode(BYTE *, WORD);
+-WORD lstrlen(LPSTR);
+-int lstrcmp(LPSTR, LPSTR);
++/* lstrlen in windows.h */
++/* lstrcmp in windows.h */
+ VOID lsetmem(LPSTR, BYTE, WORD);
+ VOID lmovmem(LPSTR, LPSTR, WORD);
+-VOID lstrcpy(LPSTR, LPSTR);
++/* lstrcpy in windows.h */
+ LPDTA getDTA();
+ VOID setDTA(LPDTA);
+ BOOL getDirFirst(LPSTR, WORD, LPSTR, BYTE *);
+@@ -1562,7 +1562,7 @@
+ WORD swapBytes(WORD *);
+ WORD swapWords(LONG *);
+ WORD getRandom(BYTE);
+-VOID pushAppStackLong(LONG);
++VOID pushAppStackLong(LPARAM);
+ VOID popAppStackData(WORD);
+ 
+ /*** SCROLL.C ***/
+@@ -1585,7 +1585,7 @@
+ VOID bSetUp(BYTE *);
+ VOID showScale();
+ VOID updateProgress(BOOL);
+-VOID showBBytes(LONG, BOOL);
++VOID showBBytes(long, BOOL);
+ VOID showRXFname(BYTE *, int);
+ VOID showBErrors(int);
+ VOID updateIndicators();
+@@ -1617,9 +1617,9 @@
+ VOID clearModes ();
+ VOID onCursor ();
+ VOID offCursor ();
+-VOID drawTermLine ();
++/* drawTermLine declared above */
+ VOID putCursor ();
+-VOID lmovmem ();
++/* lmovmem declared above */
+ VOID reDrawTermLine ();
+ VOID toggleCursor ();
+ VOID doEditMenu ();
+@@ -1645,7 +1645,7 @@
+ VOID timerAction(BOOL, BOOL);                /* mbbx 1.03: VOID tmrAction(); */
+ VOID timerToggle(BOOL);                      /* mbbx 1.03: VOID tmrToggle(); */
+ VOID clipRect ();
+-VOID setAttrib ();
++/* setAttrib declared above */
+ VOID getMdmResult ();
+ VOID saveSelection ();
+ VOID frameTime ();

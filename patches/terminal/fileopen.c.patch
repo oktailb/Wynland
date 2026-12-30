@@ -1,0 +1,83 @@
+--- fileopen.c
++++ fileopen.c
+@@ -234,7 +234,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    BOOL  result;
+    BYTE  OEMname[STR255];
+@@ -254,7 +254,7 @@
+       SendDlgItemMessage(hDlg, edt1, EM_SETSEL, 0, MAKELONG(0,32767));
+ 
+       if(pFOData->wResID == FO_DBFILETYPE)
+-         (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++         ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+ 
+       switch(pFOData->wResID)
+       {
+@@ -270,7 +270,7 @@
+ 
+       default:
+          if(pFOData->lpFilter != NULL)
+-            (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++            ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+          break;
+       }
+ 
+@@ -280,7 +280,7 @@
+          strcpy(pFOData->title, pFOData->file1);
+       }
+       if(pFOData->lpFilter != NULL)
+-          (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++          ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+       return(TRUE);
+ 
+    case WM_COMMAND:
+@@ -335,7 +335,7 @@
+             } 
+ 
+             if(pFOData->lpFilter != NULL)    /* mbbx 2.00: new FO hook scheme... */
+-               (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++               ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+          }
+          return(FALSE);
+ 
+@@ -344,7 +344,7 @@
+          {
+             FO_SetListItem(hDlg, lst1, FALSE);
+             if(pFOData->lpFilter != NULL)    /* mbbx 2.00: new FO hook scheme... */
+-               (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++               ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+             return(FALSE);
+          }
+          result = TRUE;
+@@ -357,7 +357,7 @@
+          switch(pFOData->wResID)             /* mbbx 2.00: new FO hook scheme... */
+          {
+          case FO_DBFILETYPE:                 /* mbbx 1.10: CUA... */
+-            if(!(*(pFOData->lpFilter)) (hDlg, message, wParam, lParam))
++            if(!((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam))
+             {
+                SetDlgItemText(hDlg, FO_IDFILENAME, (LPSTR) pFOData->file1);
+             }
+@@ -365,7 +365,7 @@
+ 
+          default:
+             if(pFOData->lpFilter != NULL)
+-               (*(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
++               ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, message, wParam, lParam);
+             break;
+          }
+ 
+@@ -455,7 +455,7 @@
+    }
+ 
+    if(pFOData->lpFilter != NULL)             /* mbbx 2.00: new FO hook scheme... */
+-      (*(pFOData->lpFilter)) (hDlg, WM_NULL, result, 0L);
++      ((LRESULT (*)())(pFOData->lpFilter)) (hDlg, WM_NULL, result, 0L);
+ 
+    return(FALSE);
+ }

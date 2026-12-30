@@ -1,0 +1,29 @@
+--- initcode.c
++++ initcode.c
+@@ -364,7 +364,7 @@
+ HWND hDlg;
+ WORD message;
+ WORD wParam;
+-LONG lParam;
++LPARAM lParam;
+ {
+    switch(message)
+    {
+@@ -522,7 +522,7 @@
+    if(initFileDocData(FILE_NDX_DATA, STR_INI_DATA, DATA_FILE_TYPE, str))
+       notify = TRUE;
+    if(notify)
+-      SendMessage(0xFFFF, WM_WININICHANGE, 0, (LONG) ((LPSTR) str));
++      SendMessage(0xFFFF, WM_WININICHANGE, 0, (LPARAM)(uintptr_t)(LPSTR)(str));
+ }
+ 
+ /*---------------------------------------------------------------------------*/
+@@ -741,7 +741,7 @@
+             saveFileType = FILE_NDX_SETTINGS;
+ 
+          activTerm = TRUE;
+-         resetSerial(&trmParams, TRUE, resetSerialError0);
++         resetSerial(&trmParams, TRUE, resetSerialError0, 0);
+ 
+          if(!(termData.flags & TF_HIDE))
+             showTerminal(TRUE, TRUE);

@@ -654,7 +654,7 @@ def parse_dialog_items(lines: list[str]) -> list[DialogItem]:
         s = line.strip()
         if not s:
             continue
-        if s.startswith(("|", ",")) and not buf and logical_lines:
+        if (s.startswith(("|", ",")) or (s[0].isdigit() or s.startswith("-"))) and not buf and logical_lines:
             buf = logical_lines.pop()
         buf = (buf + " " + s).strip() if buf else s
         last_tok = buf.split()[-1].upper() if buf.split() else ""

@@ -1,0 +1,20 @@
+--- textxfer.c
++++ textxfer.c
+@@ -47,7 +47,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    switch(message)
+    {
+@@ -212,7 +212,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    switch(message)
+    {

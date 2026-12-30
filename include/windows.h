@@ -885,8 +885,34 @@ typedef struct tagABC {
 #define NOPARITY           0
 #define ODDPARITY          1
 #define EVENPARITY         2
+#define MARKPARITY         3
+#define SPACEPARITY        4
 #define ONESTOPBIT         0
+#define ONE5STOPBITS       1
 #define TWOSTOPBITS        2
+#define SETXON             1
+#define SETRTS             3
+#define CSTF_CTSHOLD       0x01
+#define CSTF_DSRHOLD       0x02
+#define CSTF_XOFFHOLD      0x08
+#define CSTF_XOFFSENT      0x10
+#define BN_PAINT           1
+#define VK_CANCEL          0x03
+#define VK_SELECT          0x29
+#define VK_NUMPAD1         0x61
+#define VK_NUMPAD2         0x62
+#define VK_NUMPAD3         0x63
+#define VK_NUMPAD4         0x64
+#define VK_NUMPAD5         0x65
+#define VK_NUMPAD6         0x66
+#define VK_NUMPAD7         0x67
+#define VK_NUMPAD8         0x68
+#define VK_SEPARATOR       0x6C
+#define VK_F13             0x7C
+#define VK_F14             0x7D
+#define VK_F15             0x7E
+#define VK_F16             0x7F
+typedef LRESULT (*NEARPROC)();
 #define IGNORE             0
 #define RESETDEV           7
 #define IE_BADID           (-1)
@@ -930,8 +956,20 @@ typedef struct tagDCB {
     BYTE fOutxDsrFlow;
     BYTE fDtrDisable;
     BYTE fOutX;
+    BYTE fInX;
+    BYTE fPeChar;
+    BYTE fNull;
+    BYTE fChEvt;
+    BYTE fDtrflow;
+    BYTE fRtsflow;
+    UINT XonLim;
+    UINT XoffLim;
     char XonChar;
     char XoffChar;
+    char PeChar;
+    char EofChar;
+    char EvtChar;
+    UINT TxDelay;
 } DCB, *LPDCB;
 #define RGN_OR             2
 #define DT_CALCRECT        0x0400

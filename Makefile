@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush terminal compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush terminal compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -905,6 +905,53 @@ $(PBR_BIN): $(PBR_OBJS) $(PBR_STUB_O) $(PBR_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 pbrush: $(PBR_BIN)
+
+# --- Win3.1 Terminal (original 36 C sources from build/extracted/) ---
+TERM_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/terminal
+TERM_WORK_DIR := $(WORK_DIR)/apps/terminal
+TERM_SRCS     := $(notdir $(wildcard $(TERM_SRC_DIR)/*.c))
+TERM_OBJS     := $(patsubst %.c,$(OBJ_DIR)/term_%.o,$(TERM_SRCS))
+TERM_STUB_O   := $(OBJ_DIR)/term_posix_stub.o
+TERM_RES_C    := $(GEN_DIR)/terminal_res.c
+TERM_RES_O    := $(OBJ_DIR)/term_res.o
+TERM_BIN      := $(BIN_DIR)/terminal
+
+$(TERM_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/terminal/*.patch)
+	@rm -rf $(TERM_WORK_DIR)
+	@mkdir -p $(TERM_WORK_DIR)
+	@cp -r $(TERM_SRC_DIR)/* $(TERM_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(TERM_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/terminal/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(TERM_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(TERM_RES_C): $(TERM_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(TERM_WORK_DIR)/messages/usa/dynacomm.rc \
+		-I include -I $(TERM_WORK_DIR) -I $(TERM_WORK_DIR)/messages/usa \
+		-I $(EXTRACTED_DIR)/win31/sdk/commdlg -I $(EXTRACTED_DIR)/win31/core/inc -A $(TERM_WORK_DIR) -o $@
+
+$(TERM_RES_O): $(TERM_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/term_%.o: $(TERM_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(TERM_WORK_DIR) -I$(TERM_WORK_DIR)/messages/usa -I$(EXTRACTED_DIR)/win31/sdk/commdlg -I$(EXTRACTED_DIR)/win31/core/inc -c $(TERM_WORK_DIR)/$*.c -o $@
+
+$(TERM_STUB_O): stubs/terminal_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(TERM_BIN): $(TERM_OBJS) $(TERM_STUB_O) $(TERM_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+terminal: $(TERM_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

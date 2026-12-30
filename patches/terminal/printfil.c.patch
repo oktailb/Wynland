@@ -1,0 +1,20 @@
+--- printfil.c
++++ printfil.c
+@@ -49,7 +49,7 @@
+ HWND  hDlg;
+ WORD  msg;
+ WORD  wParam;
+-DWORD lParam;
++LPARAM lParam;
+ {
+    switch(msg)
+    {
+@@ -508,7 +508,7 @@
+ BOOL PrintFileControl( msg, wParam, lParam )
+    WORD  msg;
+    WORD  wParam;
+-   DWORD lParam;
++   LPARAM lParam;
+    {
+    RECT  pageRect;
+    TEXTMETRIC tmMetric;

@@ -1,0 +1,20 @@
+--- dofile.c
++++ dofile.c
+@@ -81,7 +81,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    updateTimer();
+ 
+@@ -158,7 +158,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    int   fileType;
+ 

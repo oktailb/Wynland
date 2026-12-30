@@ -1,0 +1,38 @@
+--- wndproc.c
++++ wndproc.c
+@@ -9,7 +9,7 @@
+ #include "dynacomm.h"
+ #include "task.h"
+ #include "video.h"
+-#include "printfile.h"
++/* no printfile.h */
+ 
+ extern BOOL bZoomFlag;                       /* itutil2.c - zoomTerm() [mbb] */
+ 
+@@ -52,7 +52,7 @@
+ HWND  hWnd;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    LONG           DC_WndProc = 0L;
+    HWND           hTopWnd;
+@@ -247,7 +247,7 @@
+ HWND  hWnd;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    STRING   termStr[STR255];
+    POINT    point;
+@@ -392,7 +392,7 @@
+ HWND  hWnd;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    LONG           TF_WndProc = 0L;
+    int            tmpPortLocks;

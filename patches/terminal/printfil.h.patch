@@ -1,0 +1,11 @@
+--- printfil.h
++++ printfil.h
+@@ -7,7 +7,7 @@
+ HANDLE       hPrintFile;
+ 
+ VOID PrintFileString(LPSTR, LONG, BOOL);
+-BOOL PrintFileControl(WORD, WORD, DWORD);
++BOOL PrintFileControl(WORD, WORD, LPARAM);
+ BOOL FAR PASCAL PrintFileComm(BOOL);
+ 
+ struct PrintType

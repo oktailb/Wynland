@@ -1,0 +1,29 @@
+--- winmain.c
++++ winmain.c
+@@ -130,7 +130,7 @@
+ /*---------------------------------------------------------------------------*/
+ 
+ BOOL updateFKeyButton(lParam, status)        /* mbbx 2.01.163 ... */
+-LONG  lParam;
++LPARAM lParam;
+ WORD  status;
+ {
+    BOOL     updateFKeyButton = FALSE;
+@@ -193,7 +193,7 @@
+                status |= FKB_UPDATE_BKGD;
+          }
+          else
+-            SendMessage(LOWORD(lParam), WM_GETTEXT, 80, (LONG) ((LPSTR) text));
++            SendMessage(LOWORD(lParam), WM_GETTEXT, 80, (LPARAM)(uintptr_t)(LPSTR)(text));
+ 
+          if(status & FKB_UPDATE_BKGD)
+          {
+@@ -246,7 +246,7 @@
+                                              vidAttr[ANORMAL & AMASK].text[VID_GREEN], 
+                                              vidAttr[ANORMAL & AMASK].text[VID_BLUE]));
+ 
+-               GrayString(hDC, hBrush, NULL, (DWORD) ((LPSTR) text), strlen(text), 
++               GrayString(hDC, hBrush, NULL, (LPARAM)(uintptr_t)(LPSTR)(text), strlen(text), 
+                           timerRect.left, timerRect.top, timerRect.right, timerRect.bottom);
+ 
+                DeleteObject(hBrush);

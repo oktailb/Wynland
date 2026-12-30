@@ -1,0 +1,27 @@
+--- fileopen.h
++++ fileopen.h
+@@ -105,7 +105,7 @@
+ BOOL FileOpen(BYTE *, BYTE *, BYTE *, BYTE *, BYTE *, WORD, FARPROC, WORD);   /* mbbx 2.00: new FO hook scheme... */
+ /* BOOL FileOpen(HWND, HANDLE, BYTE *, BYTE *, BYTE *, BYTE *, BYTE *, WORD, WORD); */
+ 
+-BOOL FAR PASCAL dbFileOpen(HWND, WORD, WORD, LONG);
++BOOL FAR PASCAL dbFileOpen(HWND, WORD, WORD, LPARAM);
+ BOOL NEAR FO_SaveFileName(HWND);             /* mbbx 2.00 */
+ VOID NEAR FO_SetListItem(HWND, WORD, BOOL);
+ VOID NEAR FO_NewFilePath(HWND, WORD, BYTE *, BYTE *);
+@@ -129,10 +129,10 @@
+ 
+ /* mbbx 2.00: new FO hook scheme... */
+ 
+-BOOL FAR PASCAL FO_FileOpenType(HWND, WORD, WORD, LONG);   /* mbbx 2.00: CUA */
+-VOID FAR PASCAL FO_SaveSelection(HWND, WORD, WORD, LONG);
+-VOID FAR PASCAL FO_SendTextFile(HWND, WORD, WORD, LONG);
+-VOID FAR PASCAL FO_RcvTextFile(HWND, WORD, WORD, LONG);
+-VOID FAR PASCAL FO_ScriptCompile(HWND, WORD, WORD, LONG);   /* mbbx 2.00: auto save DCP */
++BOOL FAR PASCAL FO_FileOpenType(HWND, WORD, WORD, LPARAM);   /* mbbx 2.00: CUA */
++VOID FAR PASCAL FO_SaveSelection(HWND, WORD, WORD, LPARAM);
++VOID FAR PASCAL FO_SendTextFile(HWND, WORD, WORD, LPARAM);
++VOID FAR PASCAL FO_RcvTextFile(HWND, WORD, WORD, LPARAM);
++VOID FAR PASCAL FO_ScriptCompile(HWND, WORD, WORD, LPARAM);   /* mbbx 2.00: auto save DCP */
+ 
+ 

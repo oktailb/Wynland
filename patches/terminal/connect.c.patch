@@ -1,0 +1,110 @@
+--- connect.c
++++ connect.c
+@@ -108,7 +108,7 @@
+    if((lpfnGetType = GetProcAddress(lpCCB->hConnectorInst,
+                             MAKEINTRESOURCE(ORD_CONNECTCONNECTOR))) != NULL)
+    {
+-      wResult = ((WORD)(*lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)bShow));
++      wResult = ((WORD)((LRESULT (*)())lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)bShow));
+    }
+ 
+    GlobalUnlock(hCCB);
+@@ -135,7 +135,7 @@
+    if((lpfnGetType = GetProcAddress(lpCCB->hConnectorInst,
+                            MAKEINTRESOURCE(ORD_DISCONNECTCONNECTOR))) != NULL)
+    {
+-/*      wResult = ((WORD)(*lpfnGetType)(dlgGetFocus(), lpCCB)); */
++/*      wResult = ((WORD)((LRESULT (*)())lpfnGetType)(dlgGetFocus(), lpCCB)); */
+    }
+ 
+    GlobalUnlock(hCCB);
+@@ -190,7 +190,7 @@
+    if((lpfnRead = GetProcAddress(lpCCB->hConnectorInst,
+                                  MAKEINTRESOURCE(ORD_READCONNECTOR))) != NULL)
+    {
+-      wResult = (WORD)(*lpfnRead)(lpCCB);
++      wResult = (WORD)((LRESULT (*)())lpfnRead)(lpCCB);
+    }
+ 
+    GlobalUnlock(hCCB);
+@@ -236,7 +236,7 @@
+    if((lpfnWrite = GetProcAddress(lpCCB->hConnectorInst,
+                               MAKEINTRESOURCE(ORD_WRITECONNECTOR))) != NULL)
+    {
+-      wResult = (WORD)(*lpfnWrite)(lpCCB);
++      wResult = (WORD)((LRESULT (*)())lpfnWrite)(lpCCB);
+    }
+ 
+    GlobalUnlock(hCCB);
+@@ -263,7 +263,7 @@
+    if((lpfnGetType = GetProcAddress(lpCCB->hConnectorInst,
+                                  MAKEINTRESOURCE(ORD_EXITCONNECTOR))) != NULL)
+    {
+-/*      wResult = (WORD)(*lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)TRUE); */
++/*      wResult = (WORD)((LRESULT (*)())lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)TRUE); */
+    }
+ 
+    if(lpCCB->hConnectorInst != 0)            /* slc nova 031 */
+@@ -292,7 +292,7 @@
+    if((lpfnGetType = GetProcAddress(lpCCB->hConnectorInst,
+                               MAKEINTRESOURCE(ORD_RESETCONNECTOR))) != NULL)
+    {
+-      wResult = (WORD)(*lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)bShow);
++      wResult = (WORD)((LRESULT (*)())lpfnGetType)(dlgGetFocus(), lpCCB, (BOOL)bShow);
+ 
+    }
+ 
+@@ -318,7 +318,7 @@
+                               MAKEINTRESOURCE(ORD_SETUPCONNECTOR))) != NULL)
+    {
+       ccbFromTrmParams(lpCCB, &trmParams);
+-      wResult = (WORD)(*lpfnProcAddr)(dlgGetFocus(), lpCCB, (BOOL)bShow);
++      wResult = (WORD)((LRESULT (*)())lpfnProcAddr)(dlgGetFocus(), lpCCB, (BOOL)bShow);
+       ccbToTrmParams(&trmParams, lpCCB);
+    }
+ 
+@@ -368,7 +368,7 @@
+       }
+       else
+       {
+-         if((WORD)(*lpfnGetType)((HWND)hTopWnd, (BOOL)bShow) != DC_CONNECTOR)
++         if((WORD)((LRESULT (*)())lpfnGetType)((HWND)hTopWnd, (BOOL)bShow) != DC_CONNECTOR)
+          {
+             FreeLibrary(lpCCB->hConnectorInst);
+             lpCCB->hConnectorInst = 0;
+@@ -407,7 +407,7 @@
+    }
+    else
+    {
+-      bHasSetup = (WORD)(*lpProc)((WORD)GI_IDENTIFY, (WORD)GI_SETUPBOX, (LPSTR)NULL);
++      bHasSetup = (WORD)((LRESULT (*)())lpProc)((WORD)GI_IDENTIFY, (WORD)GI_SETUPBOX, (LPSTR)NULL);
+    }
+ 
+    return(bHasSetup);
+@@ -426,7 +426,7 @@
+    if((lpProc = GetProcAddress(lpCCB->hConnectorInst,
+                               MAKEINTRESOURCE(ORD_GETCONNECTCAPS))) != NULL)
+    {
+-      wReturn = (WORD)(*lpProc)((WORD)SET_PARAMETERS);
++      wReturn = (WORD)((LRESULT (*)())lpProc)((WORD)SET_PARAMETERS);
+    }
+ 
+    return(wReturn);
+@@ -449,7 +449,7 @@
+    if((lpProc = GetProcAddress(lpCCB->hConnectorInst,
+                                  MAKEINTRESOURCE(ORD_SETPARAMETERS))) != NULL)
+    {
+-      wReturn = (WORD)(*lpProc)((WORD)wPassVal, (LPCONNECTOR_CONTROL_BLOCK)lpCCB);
++      wReturn = (WORD)((LRESULT (*)())lpProc)((WORD)wPassVal, (LPCONNECTOR_CONTROL_BLOCK)lpCCB);
+    }
+ 
+    return(wReturn);
+@@ -481,7 +481,7 @@
+    if((lpProc = GetProcAddress(lpCCB->hConnectorInst,
+                               MAKEINTRESOURCE(ORD_GETEXTENDEDINFO))) != NULL)
+    {
+-      wSettings = (WORD)(*lpProc)((WORD)GI_IDENTIFY, (WORD)GI_SETUPBOX, (LPSTR)NULL);
++      wSettings = (WORD)((LRESULT (*)())lpProc)((WORD)GI_IDENTIFY, (WORD)GI_SETUPBOX, (LPSTR)NULL);
+    }
+ 
+    if(wSettings)

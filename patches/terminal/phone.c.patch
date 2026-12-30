@@ -1,0 +1,11 @@
+--- phone.c
++++ phone.c
+@@ -47,7 +47,7 @@
+ HWND hDlg;
+ WORD message;
+ WORD wParam;
+-LONG lParam;
++LPARAM lParam;
+ {
+    BYTE  tmp1[TMPNSTR], tmp2[TMPNSTR];
+    COMSTAT  serInfo;

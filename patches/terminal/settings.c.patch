@@ -1,0 +1,154 @@
+--- settings.c
++++ settings.c
+@@ -109,7 +109,7 @@
+    BYTE  work[STR255];
+ 
+    for(ndx = 0; LoadString(hInst, nList + ndx, (LPSTR) work, STR255-1); ndx += 1)
+-      SendDlgItemMessage(hDlg, nItem, LB_INSERTSTRING, -1, (LONG) ((LPSTR) work));
++      SendDlgItemMessage(hDlg, nItem, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(work));
+ }
+ 
+ 
+@@ -121,7 +121,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    BYTE szPhone[((DCS_MODEMCMDSZ-1)*2)+1];
+    BYTE work[255]; /* jtf 3.20 */
+@@ -192,7 +192,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    updateTimer();
+ 
+@@ -247,7 +247,7 @@
+ 
+    if (lpLogFont->lfPitchAndFamily & FIXED_PITCH)
+    {
+-      SendDlgItemMessage((HWND) LOWORD((LONG) lpData), ITMFONTFACE, LB_ADDSTRING, 0, (LONG) lpLogFont->lfFaceName);
++      SendDlgItemMessage((HWND) LOWORD((LONG) lpData), ITMFONTFACE, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)lpLogFont->lfFaceName);
+    }
+ #if 0
+    else
+@@ -255,7 +255,7 @@
+       lstrcpy( (LPSTR) testStr, (LPSTR) lpLogFont->lfFaceName);
+       LoadString(hInst, STR_INI_FONTFACE, (LPSTR) testStr1, LF_FACESIZE);
+       if (strcmpi(testStr, testStr1) != 0)
+-         SendDlgItemMessage((HWND) LOWORD((LONG) lpData), ITMFONTFACE, LB_ADDSTRING, 0, (LONG) lpLogFont->lfFaceName);
++         SendDlgItemMessage((HWND) LOWORD((LONG) lpData), ITMFONTFACE, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)lpLogFont->lfFaceName);
+    }
+ #endif
+    
+@@ -273,12 +273,12 @@
+    FreeProcInstance(lpFontProc);
+    releasePort();
+ 
+-   if(SendDlgItemMessage(hDlg, ITMFONTFACE, LB_FINDSTRING,   -1, (LONG) ((LPSTR) trmParams.fontFace)) != LB_ERR)
+-      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_SELECTSTRING, -1, (LONG) ((LPSTR) trmParams.fontFace));
++   if(SendDlgItemMessage(hDlg, ITMFONTFACE, LB_FINDSTRING,   -1, (LPARAM)(uintptr_t)(LPSTR)(trmParams.fontFace)) != LB_ERR)
++      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_SELECTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(trmParams.fontFace));
+    else
+    {
+-      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_GETTEXT,       0, (LONG) ((LPSTR) trmParams.fontFace));
+-      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_SELECTSTRING, -1, (LONG) ((LPSTR) trmParams.fontFace));
++      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_GETTEXT,       0, (LPARAM)(uintptr_t)(LPSTR)(trmParams.fontFace));
++      SendDlgItemMessage(hDlg, ITMFONTFACE, LB_SELECTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(trmParams.fontFace));
+    }
+ }
+ 
+@@ -302,7 +302,7 @@
+         {
+             wsprintf(szSize, "%d", cSize);
+ 
+-            SendDlgItemMessage(hDlg, ITMFONTSIZE, LB_INSERTSTRING, -1, (LONG) ((LPSTR) szSize));
++            SendDlgItemMessage(hDlg, ITMFONTSIZE, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(szSize));
+ 
+             if ((cSize <= fontSize) || (nSel == -1))
+                 ++nSel;
+@@ -319,7 +319,7 @@
+    BYTE  work[16];
+ 
+    ndx = SendDlgItemMessage(hDlg, ITMFONTSIZE, LB_GETCURSEL, 0, 0L);
+-   SendDlgItemMessage(hDlg, ITMFONTSIZE, LB_GETTEXT, ndx, (LONG) ((LPSTR) work));
++   SendDlgItemMessage(hDlg, ITMFONTSIZE, LB_GETTEXT, ndx, (LPARAM)(uintptr_t)(LPSTR)(work));
+    sscanf(work, "%d", &ndx);
+ 
+    return(ndx);
+@@ -329,7 +329,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    WORD  tempWord;
+    BOOL  tempBool;
+@@ -537,7 +537,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    updateTimer();
+ 
+@@ -687,7 +687,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    WORD  temp;
+    BYTE  tempStr[16];
+@@ -860,7 +860,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    updateTimer();
+ 
+@@ -919,7 +919,7 @@
+       sprintf(str2, str1, ndx);
+       if(GetProfileString((LPSTR) "ports", (LPSTR) str2, (LPSTR) NULL_STR, (LPSTR) str3, sizeof(str3)))
+       {
+-         SendDlgItemMessage(hDlg, wListID, LB_INSERTSTRING, -1, (LONG) ((LPSTR) str2));
++         SendDlgItemMessage(hDlg, wListID, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(str2));
+          comDevList[++comDevList[0]] = ndx;
+       }
+    }
+@@ -1063,7 +1063,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    WORD  wCurSel;                            /* seh nova 005 */
+    LPCONNECTOR_CONTROL_BLOCK  lpWorkCCB;     /* slc nova 047 */
+@@ -1260,7 +1260,7 @@
+             {
+                wCurSel = (WORD) SendDlgItemMessage(hDlg, ITMCONNECTOR, LB_GETCURSEL, 0, 0L);  /* seh nova 005 */
+                SendDlgItemMessage(hDlg, ITMCONNECTOR, LB_GETTEXT, wCurSel,
+-                                 (LONG) (LPSTR)gszWork); /* bjw gold 027, seh nova 005 */
++                                 (LPARAM)(uintptr_t)(LPSTR)gszWork); /* bjw gold 027, seh nova 005 */
+ 
+                if((ghWorkConnector == NULL) ||   /* slc nova 031 */
+                   (ghWorkConnector == ghCCB))
+@@ -1359,7 +1359,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    updateTimer();
+ 

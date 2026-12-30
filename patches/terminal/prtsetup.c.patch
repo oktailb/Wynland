@@ -1,0 +1,29 @@
+--- prtsetup.c
++++ prtsetup.c
+@@ -141,7 +141,7 @@
+                strcpy(szDevice, work);
+                LoadString(hInst, STR_INI_ON, (LPSTR) szDevice + strlen(szDevice), MINRESSTR);
+                strcpy(szDevice + strlen(szDevice), szPort + ndx2);
+-               SendDlgItemMessage(hDlg, IDPRINTNAME, LB_INSERTSTRING, -1, (LONG) ((LPSTR) szDevice));
++               SendDlgItemMessage(hDlg, IDPRINTNAME, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)(szDevice));
+ 
+                nCount += 1;
+             }
+@@ -214,7 +214,7 @@
+             {
+                LoadString(hInst, STR_INI_DEVICEMODE, (LPSTR) szDevice, sizeof(szDevice));
+                if(lpDriver = GetProcAddress(hDriver, (LPSTR) szDevice))
+-                  (*lpDriver) (hDlg, hDriver, (LPSTR) work, (LPSTR) szPort);
++                  ((LRESULT (*)())lpDriver) (hDlg, hDriver, (LPSTR) work, (LPSTR) szPort);
+ 
+                FreeLibrary(hDriver);
+             }
+@@ -242,7 +242,7 @@
+ HWND  hDlg;
+ WORD  message;
+ WORD  wParam;
+-LONG  lParam;
++LPARAM lParam;
+ {
+    BOOL  result;
+ 

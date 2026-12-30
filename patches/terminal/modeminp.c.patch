@@ -1,0 +1,11 @@
+--- modeminp.c
++++ modeminp.c
+@@ -9,7 +9,7 @@
+ #include "dynacomm.h"
+ #include "task.h"
+ #include "video.h"
+-#include "printfile.h"
++/* no printfile.h */
+ 
+ static BOOL decPrivate;                      /* True if ? in set mode string */
+ static BOOL heathPrivate;                    /* True if > in set mode string */

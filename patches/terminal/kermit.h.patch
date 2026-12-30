@@ -1,0 +1,11 @@
+--- kermit.h
++++ kermit.h
+@@ -177,7 +177,7 @@
+ VOID FAR  KER_Server(BYTE, int, int);
+ VOID NEAR KER_DoGenericPack(BYTE*, int, int);
+ BOOL NEAR KER_DoDir(BYTE*);
+-BOOL FAR  PASCAL dbKerRemote(HWND, WORD, WORD, LONG);
++BOOL FAR  PASCAL dbKerRemote(HWND, WORD, WORD, LPARAM);
+ BOOL NEAR KER_RemoteParamsOK(HWND, int);
+ VOID NEAR KER_DoRemoteShow(HWND, int);
+ VOID NEAR KER_Remote(HWND, int);

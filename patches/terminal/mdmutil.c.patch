@@ -1,0 +1,15 @@
+--- mdmutil.c
++++ mdmutil.c
+@@ -277,11 +277,7 @@
+ /* waitRcvChar() -                                                     [mbb] */
+ /*---------------------------------------------------------------------------*/
+ 
+-BOOL waitRcvChar(theChar, timeOut, charMask, charFirst, ...)
+-BYTE  *theChar;
+-WORD  timeOut;                               /* units = 1/10th sec */
+-BYTE  charMask;
+-BYTE  charFirst;
++BOOL waitRcvChar(BYTE *theChar, WORD timeOut, BYTE charMask, BYTE charFirst, ...)
+ {
+    LONG  waitTicks = 0L;
+    WORD  *charList;

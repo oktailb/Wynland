@@ -1,0 +1,45 @@
+--- menus.c
++++ menus.c
+@@ -36,29 +36,29 @@
+ /* enableMenuList() -                                                  [mbb] */
+ /*---------------------------------------------------------------------------*/
+ 
+-VOID enableMenuList(hAppMenu, bEnable, miFirst, ...)
+-HMENU    hAppMenu;
+-BOOL     bEnable;
+-WORD     miFirst;
++#include <stdarg.h>
++VOID enableMenuList(HMENU hAppMenu, BOOL bEnable, WORD miFirst, ...)
+ {
+    int      ndx;
+-   WORD     *miList;
++   WORD     mi;
+    HMENU    hSubMenu;
+-
+-   for(miList = &miFirst; *miList != NULL; miList++)
++   va_list  ap;
++   va_start(ap, miFirst);
++   for(mi = miFirst; mi != 0; mi = (WORD)va_arg(ap, int))
+    {
+-      if(*miList & 0x8000)
+-      {
+-         *miList &= 0x000F;
++      if(mi & 0x8000)
++      {
++         mi &= 0x000F;
+          if(childZoomStatus(0x0001, NULL))
+-            *miList += 1;
+-         hSubMenu = GetSubMenu(hAppMenu, *miList);
++            mi += 1;
++         hSubMenu = GetSubMenu(hAppMenu, mi);
+          for(ndx = GetMenuItemCount(hSubMenu)-1; ndx >= 0; ndx -= 1)
+             EnableMenuItem(hSubMenu, ndx, (bEnable ? MF_ENABLED : MF_GRAYED) | MF_BYPOSITION);
+       }
+       else
+-         EnableMenuItem(hAppMenu, *miList, bEnable ? MF_ENABLED : MF_GRAYED);
++         EnableMenuItem(hAppMenu, mi, bEnable ? MF_ENABLED : MF_GRAYED);
+    }
++   va_end(ap);
+ }
+ 
+ 
