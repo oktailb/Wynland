@@ -214,10 +214,14 @@ int GetInstanceData(HINSTANCE hInstance, BYTE *pData, int nCount) {
     return 0;
 }
 
-/* Provide linkable min() symbol for Win16 sources that call it after #undef min. */
+/* Provide linkable min()/max() symbols for Win16 sources that call them after #undef. */
 #undef min
+#undef max
 int min(int a, int b) {
     return a < b ? a : b;
+}
+int max(int a, int b) {
+    return a > b ? a : b;
 }
 
 static char *int_to_base(unsigned long val, int neg, char *buf, int radix) {

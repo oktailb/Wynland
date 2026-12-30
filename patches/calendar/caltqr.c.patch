@@ -1,0 +1,29 @@
+--- caltqr.c
++++ caltqr.c
+@@ -102,7 +102,7 @@
+ 
+      /* Fetch the text from the edit control. */
+      cchqdNew = SendMessage (vhwnd3, WM_GETTEXT, CCHQDMAX + 1,
+-      (LONG)(LPSTR)(rgbQrBuf + CBQRHEAD));
++      (LPARAM)(uintptr_t)(LPSTR)(rgbQrBuf + CBQRHEAD));
+ 
+      *szqdOld = '\0';
+      cchqdOld = 0;
+@@ -380,7 +380,7 @@
+              terminator (which is why we ++cbNew here).
+           */
+           SendMessage (vhwndFocus, WM_GETTEXT, ++cbNew,
+-           (LONG)(LPSTR)(szNew = rgbEcNotes));
++           (LPARAM)(uintptr_t)(LPSTR)(szNew = rgbEcNotes));
+           }
+ 
+      /* If the notes have not changed don't mark the DR dirty or store the
+@@ -618,7 +618,7 @@
+      /* That last change made the text too big to fit in
+         the DR.  Truncate the text, and tell the user about it.
+      */
+-     SendMessage (vhwndFocus, WM_GETTEXT, CBNOTESMAX, (LONG)(LPSTR)rgbEcTextBuf);
++     SendMessage (vhwndFocus, WM_GETTEXT, CBNOTESMAX, (LPARAM)(uintptr_t)(LPSTR)rgbEcTextBuf);
+ 
+      /* Truncate what doesn't fit, being careful not
+         to truncate in the middle of a multi-byte

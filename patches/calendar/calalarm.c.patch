@@ -1,0 +1,11 @@
+--- calalarm.c
++++ calalarm.c
+@@ -436,7 +436,7 @@
+                               rgchAlarm[cch] = ' ';
+                               CopySz(&rgchAlarm[cch + 1], pqr -> qd);
+                               if (SendDlgItemMessage (hwnd, IDCN_LISTBOX,
+-                               LB_ADDSTRING, (WORD)0, (LONG)(LPSTR)rgchAlarm)
++                               LB_ADDSTRING, (WORD)0, (LPARAM)(uintptr_t)(LPSTR)rgchAlarm)
+                                == LB_ERRSPACE)
+                                    {
+                                    /* ??? Not enough memory.  Be sure to unlock

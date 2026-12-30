@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit calendar compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit calendar compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -668,6 +668,67 @@ $(SYSEDIT_BIN): $(SYSEDIT_OBJS) $(SYSEDIT_LSTR_O) $(SYSEDIT_STUB_O) $(SYSEDIT_RE
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 sysedit: $(SYSEDIT_BIN)
+
+# --- Win3.1 Calendar (original source + apps/common date routines from build/extracted/) ---
+CAL_SRC_DIR    := $(EXTRACTED_DIR)/win31/apps/calendar
+CAL_COMMON_SRC := $(EXTRACTED_DIR)/win31/apps/common
+CAL_WORK_DIR   := $(WORK_DIR)/apps/calendar
+CAL_COMMON_DIR := $(WORK_DIR)/apps/common
+CAL_SRCS       := cal2.c calalarm.c cal.c calcmd2.c calcmd.c calcolor.c caldata2.c caldata.c \
+                  calday2.c calday.c calfile2.c calfile.c calinit.c calmain.c calmark.c \
+                  calmon2.c calmonth.c calprint.c calrem.c calspecl.c caltdd.c caltqr.c cdlgopen.c
+CAL_OBJS       := $(patsubst %.c,$(OBJ_DIR)/cal_%.o,$(CAL_SRCS))
+CAL_COMMON_C   := datein.c dateinit.c datelini.c dateout.c dateoutl.c lstrfns.c resizwin.c
+CAL_COMMON_O   := $(patsubst %.c,$(OBJ_DIR)/cal_cmn_%.o,$(CAL_COMMON_C))
+CAL_STUB_O     := $(OBJ_DIR)/cal_posix_stub.o
+CAL_RES_C      := $(GEN_DIR)/calendar_res.c
+CAL_RES_O      := $(OBJ_DIR)/cal_res.o
+CAL_BIN        := $(BIN_DIR)/calendar
+
+$(CAL_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/calendar/*.patch)
+	@rm -rf $(CAL_WORK_DIR) $(CAL_COMMON_DIR)
+	@mkdir -p $(CAL_WORK_DIR) $(CAL_COMMON_DIR)
+	@cp -r $(CAL_SRC_DIR)/* $(CAL_WORK_DIR)/
+	@cp -r $(CAL_COMMON_SRC)/* $(CAL_COMMON_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(WORK_DIR)/apps').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/calendar/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(CAL_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(CAL_RES_C): $(CAL_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(CAL_WORK_DIR)/messages/usa/calendar.rc \
+		-I include -I $(CAL_WORK_DIR) -I $(CAL_COMMON_DIR) \
+		-I $(EXTRACTED_DIR)/win31/sdk/commdlg -I $(EXTRACTED_DIR)/win31/core/inc \
+		-A $(CAL_WORK_DIR) -o $@
+
+$(CAL_RES_O): $(CAL_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/cal_cmn_%.o: $(CAL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CAL_COMMON_DIR) -I$(EXTRACTED_DIR)/win31/core/inc -c $(CAL_COMMON_DIR)/$*.c -o $@
+
+$(OBJ_DIR)/cal_%.o: $(CAL_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(CAL_WORK_DIR) -I$(CAL_COMMON_DIR) \
+		-I$(EXTRACTED_DIR)/win31/sdk/commdlg -I$(EXTRACTED_DIR)/win31/core/inc \
+		-c $(CAL_WORK_DIR)/$*.c -o $@
+
+$(CAL_STUB_O): stubs/calendar_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(CAL_BIN): $(CAL_OBJS) $(CAL_COMMON_O) $(CAL_STUB_O) $(CAL_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+calendar: $(CAL_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

@@ -1,0 +1,11 @@
+--- declare.h
++++ declare.h
+@@ -427,7 +427,7 @@
+ 
+ 
+ /* From winexp.h : */
+-int far PASCAL lstrlen (LPSTR);
++/* lstrlen declared in windows.h */
+ 
+ 
+ /* From common.h */

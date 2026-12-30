@@ -1,0 +1,11 @@
+--- cal2.c
++++ cal2.c
+@@ -523,7 +523,7 @@
+      HWND    hwnd;
+      char *  sz;
+      {
+-     SendMessage (hwnd, WM_SETTEXT, 0, (LONG)(LPSTR)sz);
++     SendMessage (hwnd, WM_SETTEXT, 0, (LPARAM)(uintptr_t)(LPSTR)sz);
+      SendMessage(hwnd, EM_SETSEL, 0, MAKELONG(32767,32767));
+      }
+ 

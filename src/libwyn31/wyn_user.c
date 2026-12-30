@@ -3451,8 +3451,43 @@ HCURSOR SetCursor(HCURSOR hCursor) {
     return hCursor;
 }
 
+static HBITMAP create_oem_bitmap(WORD id) {
+    int w = 16, h = 16;
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    cairo_t *cr = cairo_create(s);
+    cairo_set_antialias(cr, CAIRO_ANTIALIAS_NONE);
+    cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
+    cairo_paint(cr);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    cairo_rectangle(cr, 0.5, 0.5, w - 1, h - 1);
+    cairo_stroke(cr);
+    cairo_set_source_rgb(cr, 1, 1, 1);
+    cairo_move_to(cr, 1.5, h - 2.5); cairo_line_to(cr, 1.5, 1.5); cairo_line_to(cr, w - 2.5, 1.5);
+    cairo_stroke(cr);
+    cairo_set_source_rgb(cr, 0.5, 0.5, 0.5);
+    cairo_move_to(cr, 1.5, h - 1.5); cairo_line_to(cr, w - 1.5, h - 1.5); cairo_line_to(cr, w - 1.5, 1.5);
+    cairo_stroke(cr);
+    cairo_set_source_rgb(cr, 0, 0, 0);
+    if (id == 32762 || id == 32750) { /* OBM_LFARROW / OBM_LFARROWD */
+        cairo_move_to(cr, 10, 4); cairo_line_to(cr, 5, 8); cairo_line_to(cr, 10, 12); cairo_close_path(cr); cairo_fill(cr);
+    } else if (id == 32763 || id == 32751) { /* OBM_RGARROW */
+        cairo_move_to(cr, 6, 4); cairo_line_to(cr, 11, 8); cairo_line_to(cr, 6, 12); cairo_close_path(cr); cairo_fill(cr);
+    } else if (id == 32760 || id == 32752) { /* OBM_UPARROW */
+        cairo_move_to(cr, 8, 5); cairo_line_to(cr, 4, 10); cairo_line_to(cr, 12, 10); cairo_close_path(cr); cairo_fill(cr);
+    } else if (id == 32761 || id == 32753) { /* OBM_DNARROW */
+        cairo_move_to(cr, 4, 6); cairo_line_to(cr, 12, 6); cairo_line_to(cr, 8, 11); cairo_close_path(cr); cairo_fill(cr);
+    }
+    cairo_destroy(cr);
+    WynBitmapObj *b = calloc(1, sizeof(*b));
+    b->width = w; b->height = h; b->bpp = 32; b->surface = s;
+    return wyn_handle_alloc(WYN_OBJ_BITMAP, b);
+}
+
 HBITMAP LoadBitmap(HINSTANCE hInstance, LPCSTR lpBitmapName) {
-    (void)hInstance;
+    if (hInstance == 0 && IS_INTRESOURCE(lpBitmapName)) {
+        WORD id = (WORD)(uintptr_t)lpBitmapName;
+        if (id >= 32734 && id <= 32767) return create_oem_bitmap(id);
+    }
     HRSRC hr = FindResource(hInstance, lpBitmapName, RT_BITMAP);
     if (!hr) return 0;
     DWORD sz = SizeofResource(hInstance, hr);

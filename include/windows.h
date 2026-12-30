@@ -1089,7 +1089,10 @@ typedef struct tagDROPFILESTRUCT {
 #define SB_BOTTOM     7
 #define SB_ENDSCROLL  8
 
+#define SBS_HORZ           0x0000L
+#define SBS_VERT           0x0001L
 #define SW_HIDE            0
+#define HIDE_WINDOW        0
 #define SW_SHOWNORMAL      1
 #define SW_NORMAL          1
 #define SW_SHOWMINIMIZED   2
@@ -1113,6 +1116,7 @@ typedef struct tagDROPFILESTRUCT {
 #define MF_APPEND          0x0100
 #define MF_DELETE          0x0200
 #define MF_REMOVE          0x1000
+#define MF_HILITE          0x0080
 #define MF_BYCOMMAND       0x0000
 #define MF_BYPOSITION      0x0400
 #define MF_SEPARATOR       0x0800
@@ -1169,6 +1173,7 @@ typedef struct tagDROPFILESTRUCT {
 #define SM_CYSCREEN      1
 #define SM_CXVSCROLL     2
 #define SM_CYHSCROLL     3
+#define SM_CXHSCROLL     21
 #define SM_CYCAPTION     4
 #define SM_CXBORDER      5
 #define SM_CYBORDER      6
@@ -1354,6 +1359,7 @@ int     MulDiv(int nNumber, int nNumerator, int nDenominator);
 FARPROC GetProcAddress(HINSTANCE hModule, LPCSTR lpProcName);
 HMODULE GetModuleHandle(LPCSTR lpModuleName);
 LPSTR   AnsiNext(LPCSTR lpch);
+LPSTR   AnsiPrev(LPCSTR lpStart, LPCSTR lpCurrentChar);
 LPSTR   AnsiUpper(LPSTR lpStr);
 LPSTR   AnsiLower(LPSTR lpStr);
 BOOL    IsDBCSLeadByte(BYTE TestChar);
