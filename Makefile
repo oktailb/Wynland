@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin winfile control sol charmap sysedit compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -616,6 +616,58 @@ $(CMAP_BIN): $(CMAP_OBJ) $(CMAP_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 charmap: $(CMAP_BIN)
+
+# --- Win3.1 System Configuration Editor (original source from build/extracted/) ---
+SYSEDIT_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/sysedit
+SYSEDIT_WORK_DIR := $(WORK_DIR)/sysedit
+SYSEDIT_SRCS     := sysedit.c find.c mpfile.c mpinit.c mpopen.c mpprint.c
+SYSEDIT_OBJS     := $(patsubst %.c,$(OBJ_DIR)/sysedit_%.o,$(SYSEDIT_SRCS))
+SYSEDIT_STUB_O   := $(OBJ_DIR)/sysedit_posix_stub.o
+SYSEDIT_LSTR_O   := $(OBJ_DIR)/sysedit_lstrfns.o
+SYSEDIT_RES_C    := $(GEN_DIR)/sysedit_res.c
+SYSEDIT_RES_O    := $(OBJ_DIR)/sysedit_res.o
+SYSEDIT_BIN      := $(BIN_DIR)/sysedit
+
+$(SYSEDIT_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/sysedit/*.patch)
+	@rm -rf $(SYSEDIT_WORK_DIR)
+	@mkdir -p $(SYSEDIT_WORK_DIR)
+	@cp -r $(SYSEDIT_SRC_DIR)/* $(SYSEDIT_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(SYSEDIT_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/sysedit/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(SYSEDIT_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(SYSEDIT_RES_C): $(SYSEDIT_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(SYSEDIT_WORK_DIR)/messages/usa/sysedit.rc \
+		-I include -I $(SYSEDIT_WORK_DIR) -I $(EXTRACTED_DIR)/win31/apps/common \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(SYSEDIT_WORK_DIR) -o $@
+
+$(SYSEDIT_RES_O): $(SYSEDIT_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/sysedit_%.o: $(SYSEDIT_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(SYSEDIT_WORK_DIR) -I$(EXTRACTED_DIR)/win31/apps/common -I$(EXTRACTED_DIR)/win31/core/inc -c $(SYSEDIT_WORK_DIR)/$*.c -o $@
+
+$(SYSEDIT_LSTR_O): $(EXTRACTED_DIR)/win31/apps/common/lstrfns.c include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(EXTRACTED_DIR)/win31/apps/common -I$(EXTRACTED_DIR)/win31/core/inc -c $< -o $@
+
+$(SYSEDIT_STUB_O): stubs/sysedit_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(SYSEDIT_BIN): $(SYSEDIT_OBJS) $(SYSEDIT_LSTR_O) $(SYSEDIT_STUB_O) $(SYSEDIT_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+sysedit: $(SYSEDIT_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

@@ -1,0 +1,11 @@
+--- sysedit.c
++++ sysedit.c
+@@ -644,7 +644,7 @@
+ 	break;
+ 
+     case IDM_EDITCLEAR:
+-	SendMessage(hwndActiveEdit,EM_REPLACESEL,0,(LONG)(LPSTR)"");
++	SendMessage(hwndActiveEdit,EM_REPLACESEL,0,(LPARAM)(uintptr_t)"");
+ 	break;
+ 
+     case IDM_EDITSELECT:

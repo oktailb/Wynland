@@ -370,7 +370,12 @@ DWORD DefHookProc(int nCode, WPARAM wParam, LPARAM lParam, FARPROC *lpfnNextHook
     return 0;
 }
 LRESULT DefFrameProc(HWND hwnd, HWND hwndMDIClient, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    (void)hwndMDIClient;
+    if (uMsg == WM_SIZE && hwndMDIClient) {
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        MoveWindow(hwndMDIClient, 0, 0, rc.right, rc.bottom, TRUE);
+        return 0;
+    }
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
 LRESULT DefMDIChildProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {

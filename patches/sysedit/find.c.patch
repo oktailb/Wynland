@@ -1,0 +1,9 @@
+--- find.c
++++ find.c
+@@ -1,5 +1,5 @@
+ #include "sysedit.h"
+-#include "../common/lstrfns.h"
++#include "lstrfns.h"
+ 
+ BOOL fCase=FALSE;
+ char szSearch[160]="";

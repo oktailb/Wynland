@@ -1748,7 +1748,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (msg == EM_GETHANDLE) {
             if (!win->edit_hmem) {
-                win->edit_hmem = LocalAlloc(LPTR, 4096);
+                win->edit_hmem = LocalAlloc(LHND, 4096);
                 edit_sync_hmem(win);
             }
             return (LRESULT)win->edit_hmem;
@@ -2004,10 +2004,10 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             LPMDICREATESTRUCT mcs = (LPMDICREATESTRUCT)(uintptr_t)lp;
             int nkids = 0;
             for (WynWindow *k = win->first_child; k; k = k->next_sibling) nkids++;
-            int mx = (mcs->x == CW_USEDEFAULT || mcs->x < 0) ? (8 + (nkids % 4) * 28) : mcs->x;
-            int my = (mcs->y == CW_USEDEFAULT || mcs->y < 0) ? (8 + (nkids % 4) * 28) : mcs->y;
-            int mw = (mcs->cx == CW_USEDEFAULT || mcs->cx <= 0) ? (win->w > 40 ? win->w - 24 : 360) : mcs->cx;
-            int mh = (mcs->cy == CW_USEDEFAULT || mcs->cy <= 0) ? (win->h > 40 ? win->h - 24 : 240) : mcs->cy;
+            int mx = (mcs->x == CW_USEDEFAULT || mcs->x < 0) ? (8 + (nkids % 4) * 24) : mcs->x;
+            int my = (mcs->y == CW_USEDEFAULT || mcs->y < 0) ? (8 + (nkids % 4) * 24) : mcs->y;
+            int mw = (mcs->cx == CW_USEDEFAULT || mcs->cx <= 0) ? (win->w > 120 ? win->w - 104 : 360) : mcs->cx;
+            int mh = (mcs->cy == CW_USEDEFAULT || mcs->cy <= 0) ? (win->h > 120 ? win->h - 104 : 240) : mcs->cy;
             HWND hc = CreateWindow(mcs->szClass, mcs->szTitle ? mcs->szTitle : "",
                                    mcs->style | WS_CHILD | WS_VISIBLE,
                                    mx, my, mw, mh, hwnd, 0, mcs->hOwner, (LPVOID)mcs);
@@ -2177,8 +2177,8 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
     if (hWndParent == 0 && !(dwStyle & WS_CHILD)) {
         int sw = 1280, sh = 720;
         wyn_be_get_screen_size(&sw, &sh);
-        if (nWidth == CW_USEDEFAULT && sw > 120) win->w = (sw - 48 > 1040) ? 1040 : sw - 48;
-        if (nHeight == CW_USEDEFAULT && sh > 120) win->h = (sh - 64 > 600) ? 600 : sh - 64;
+        if (nWidth == CW_USEDEFAULT && sw > 120) win->w = (sw - 48 > 960) ? 960 : sw - 48;
+        if ((nHeight == CW_USEDEFAULT || (nWidth == CW_USEDEFAULT && nHeight == 0)) && sh > 120) win->h = (sh - 64 > 580) ? 580 : sh - 64;
         if (win->w > sw - 48 && sw > 120) win->w = sw - 48;
         if (win->h > sh - 64 && sh > 120) win->h = sh - 64;
         win->is_top_level = 1;

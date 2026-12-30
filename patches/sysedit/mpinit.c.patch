@@ -1,0 +1,33 @@
+--- mpinit.c
++++ mpinit.c
+@@ -155,21 +155,23 @@
+ #else
+ 
+     GetWindowsDirectory(szFileBuf, 128);
+-    if (szFileBuf[lstrlen(szFileBuf)-1] != '\\')
+-        lstrcat(szFileBuf, "\\");
+-    lstrcat( szFileBuf, "system.ini" );
++    if (szFileBuf[lstrlen(szFileBuf)-1] != '/')
++        lstrcat(szFileBuf, "/");
++    lstrcat( szFileBuf, "progman.ini" );
+ 
+ 	/* add the first window */
+     AddFile(szFileBuf);
+ 
+     GetWindowsDirectory( szFileBuf, 128 );
+-    if (szFileBuf[lstrlen(szFileBuf)-1] != '\\')
+-        lstrcat(szFileBuf, "\\");
++    if (szFileBuf[lstrlen(szFileBuf)-1] != '/')
++        lstrcat(szFileBuf, "/");
+     lstrcat( szFileBuf, "win.ini" );
+ 
+ 	AddFile(szFileBuf);
+-	AddFile("c:\\config.sys");
+-	AddFile("c:\\autoexec.bat");
++	if (GetFileAttributes("/etc/hosts") >= 0)
++	    AddFile("/etc/hosts");
++	if (GetFileAttributes("/etc/resolv.conf") >= 0)
++	    AddFile("/etc/resolv.conf");
+ #endif
+ 
+     return TRUE;

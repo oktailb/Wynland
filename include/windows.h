@@ -625,6 +625,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define CTLCOLOR_STATIC    6
 #define WM_WININICHANGE    0x001A
 #define WM_NCDESTROY       0x0082
+#define WM_DEVMODECHANGE   0x001B
 #define WM_TIMECHANGE      0x001E
 #define WM_ICONERASEBKGND  0x0027
 #define WM_COMPAREITEM     0x0039
@@ -968,6 +969,7 @@ typedef struct tagDROPFILESTRUCT {
 #define MM_ANISOTROPIC     8
 
 /* OpenFile flags & _lopen modes */
+#define TF_FORCEDRIVE      0x80
 #define OF_READ            0x0000
 #define OF_WRITE           0x0001
 #define OF_READWRITE       0x0002

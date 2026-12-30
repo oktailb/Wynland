@@ -1,0 +1,20 @@
+--- mpprint.c
++++ mpprint.c
+@@ -385,7 +385,7 @@
+ 	lpOld = NULL;
+ 
+     /* Get the number of bytes needed for the init data */
+-    cb = (*lpfn) (hwnd,
++    cb = ((int (*)(HWND, HANDLE, void *, LPSTR, LPSTR, void *, LPSTR, WORD))(void *)lpfn) (hwnd,
+ 		  hDrv,
+ 		  NULL,
+ 		  (LPSTR)szDevice,
+@@ -399,7 +399,7 @@
+     lpNew = (LPSTR)LocalLock (hT);
+ 
+     /* Post the device mode dialog. 0 flag iff user hits OK button */
+-    if ((*lpfn) (hwnd,
++    if (((int (*)(HWND, HANDLE, void *, LPSTR, LPSTR, void *, LPSTR, WORD))(void *)lpfn) (hwnd,
+ 		 hDrv,
+ 		 (LPDEVMODE)lpNew,
+ 		 (LPSTR)szDevice,

@@ -1,0 +1,19 @@
+--- mpfile.c
++++ mpfile.c
+@@ -38,7 +38,6 @@
+ 	{
+ 	/* title the window with the filename
+ 	 */
+-	AnsiUpper(pName);
+ 	mcs.szTitle=(LPSTR)pName;
+ 	}
+ 
+@@ -53,7 +52,7 @@
+     mcs.style=styleDefault;
+ 
+     /* tell the MDI Client to create the child */
+-    hwnd=(WORD)SendMessage(hwndMDIClient,WM_MDICREATE,0,(LONG)(LPMDICREATESTRUCT)&mcs);
++    hwnd=(WORD)SendMessage(hwndMDIClient,WM_MDICREATE,0,(LPARAM)(uintptr_t)&mcs);
+ 
+     /* did we get a file? read it into the window */
+     LoadFile(hwnd,pName);
