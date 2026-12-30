@@ -1,12 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <ctype.h>
+#include <dirent.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 
 #include "shellapi.h"
 #include "wyn_internal.h"
@@ -52,31 +58,270 @@ UINT GlobalGetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize) {
 }
 
 /* ---- Shell execution (real fork/exec inheriting WAYLAND_DISPLAY / DISPLAY) ---- */
+static int is_regular_exec(const char *path) {
+    struct stat st;
+    return path && path[0] && stat(path, &st) == 0 && S_ISREG(st.st_mode) &&
+           (st.st_mode & 0111) && access(path, X_OK) == 0;
+}
+
+static int find_executable_in_path(const char *name, char *out, size_t out_sz) {
+    if (!name || !name[0] || !out || out_sz == 0) return 0;
+    if (strchr(name, '/')) {
+        if (!is_regular_exec(name)) return 0;
+        snprintf(out, out_sz, "%s", name);
+        return 1;
+    }
+    const char *path_env = getenv("PATH");
+    if (!path_env || !path_env[0]) return 0;
+    const char *p = path_env;
+    while (*p) {
+        const char *colon = strchr(p, ':');
+        size_t len = colon ? (size_t)(colon - p) : strlen(p);
+        char dir[PATH_MAX];
+        if (len == 0) {
+            snprintf(dir, sizeof(dir), ".");
+        } else if (len < sizeof(dir)) {
+            memcpy(dir, p, len);
+            dir[len] = '\0';
+        } else {
+            dir[0] = '\0';
+        }
+        if (dir[0]) {
+            char cand[PATH_MAX];
+            int n = snprintf(cand, sizeof(cand), "%s/%s", dir, name);
+            if (n > 0 && (size_t)n < sizeof(cand) && is_regular_exec(cand)) {
+                snprintf(out, out_sz, "%s", cand);
+                return 1;
+            }
+        }
+        if (!colon) break;
+        p = colon + 1;
+    }
+    return 0;
+}
+
+static int resolve_wyn_sibling(const char *name, char *out, size_t out_sz) {
+    if (!name || !name[0] || !out || out_sz == 0) return 0;
+    const char *self = wyn_get_app_exe_path();
+    if (!self || !self[0]) return 0;
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s", self);
+    char *sl = strrchr(dir, '/');
+    if (!sl) return 0;
+    *sl = '\0';
+
+    /* Strip optional trailing .exe and lowercase the base name. */
+    char base[256];
+    snprintf(base, sizeof(base), "%s", name);
+    size_t bl = strlen(base);
+    if (bl > 4 && strcasecmp(base + bl - 4, ".exe") == 0) {
+        base[bl - 4] = '\0';
+    }
+    char cand[PATH_MAX];
+    int n = snprintf(cand, sizeof(cand), "%s/%s", dir, base);
+    if (n > 0 && (size_t)n < sizeof(cand) && is_regular_exec(cand)) {
+        snprintf(out, out_sz, "%s", cand);
+        return 1;
+    }
+    for (char *q = base; *q; ++q) *q = (char)tolower((unsigned char)*q);
+    n = snprintf(cand, sizeof(cand), "%s/%s", dir, base);
+    if (n > 0 && (size_t)n < sizeof(cand) && is_regular_exec(cand)) {
+        snprintf(out, out_sz, "%s", cand);
+        return 1;
+    }
+    return 0;
+}
+
+static int resolve_win_path_to_posix(const char *in, char *out, size_t out_sz) {
+    if (!in || !in[0] || !out || out_sz == 0) return 0;
+    char norm[PATH_MAX];
+    snprintf(norm, sizeof(norm), "%s", in);
+    const char *src = norm;
+    if (isalpha((unsigned char)norm[0]) && norm[1] == ':' &&
+        (norm[2] == '\\' || norm[2] == '/')) {
+        src = norm + 2;
+    }
+    for (char *p = norm; *p; ++p) {
+        if (*p == '\\') *p = '/';
+    }
+
+    struct stat st;
+    if (stat(src, &st) == 0) {
+        snprintf(out, out_sz, "%s", src);
+        return 1;
+    }
+
+    char cur[PATH_MAX];
+    const char *p = src;
+    if (*p == '/') {
+        snprintf(cur, sizeof(cur), "/");
+        while (*p == '/') p++;
+    } else {
+        snprintf(cur, sizeof(cur), ".");
+    }
+
+    while (*p) {
+        const char *sl = strchr(p, '/');
+        size_t seglen = sl ? (size_t)(sl - p) : strlen(p);
+        if (seglen == 0) break;
+        char seg[NAME_MAX + 1];
+        if (seglen >= sizeof(seg)) return 0;
+        memcpy(seg, p, seglen);
+        seg[seglen] = '\0';
+
+        char cand[PATH_MAX];
+        int is_root = (strcmp(cur, "/") == 0);
+        int is_dot = (strcmp(cur, ".") == 0);
+        int n;
+        if (is_root) n = snprintf(cand, sizeof(cand), "/%s", seg);
+        else if (is_dot) n = snprintf(cand, sizeof(cand), "%s", seg);
+        else n = snprintf(cand, sizeof(cand), "%s/%s", cur, seg);
+        if (n <= 0 || (size_t)n >= sizeof(cand)) return 0;
+
+        if (stat(cand, &st) == 0) {
+            snprintf(cur, sizeof(cur), "%s", cand);
+        } else {
+            DIR *dp = opendir(cur);
+            if (!dp) return 0;
+            int found = 0;
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL) {
+                if (strcasecmp(de->d_name, seg) == 0) {
+                    if (is_root) n = snprintf(cand, sizeof(cand), "/%s", de->d_name);
+                    else if (is_dot) n = snprintf(cand, sizeof(cand), "%s", de->d_name);
+                    else n = snprintf(cand, sizeof(cand), "%s/%s", cur, de->d_name);
+                    if (n > 0 && (size_t)n < sizeof(cand)) {
+                        snprintf(cur, sizeof(cur), "%s", cand);
+                        found = 1;
+                    }
+                    break;
+                }
+            }
+            closedir(dp);
+            if (!found) return 0;
+        }
+
+        p = sl ? sl + 1 : "";
+        while (*p == '/') p++;
+    }
+
+    if (stat(cur, &st) != 0) return 0;
+    snprintf(out, out_sz, "%s", cur);
+    return 1;
+}
+
+static const char *file_ext_lower(const char *path, char *buf, size_t buf_sz) {
+    if (!path || !buf || buf_sz == 0) return "";
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    const char *dot = strrchr(base, '.');
+    if (!dot || dot == base || !dot[1]) {
+        buf[0] = '\0';
+        return buf;
+    }
+    size_t i = 0;
+    for (const char *p = dot + 1; *p && i + 1 < buf_sz; ++p) {
+        buf[i++] = (char)tolower((unsigned char)*p);
+    }
+    buf[i] = '\0';
+    return buf;
+}
+
+static const char *builtin_assoc_for_ext(const char *ext) {
+    static const char *const k_notepad_exts[] = {
+        "txt", "ini", "log", "cfg", "conf", "md", "c", "h", "cpp", "hpp",
+        "py", "js", "ts", "json", "xml", "yaml", "yml", "toml", "patch",
+        "diff", "csv", "inf", "reg", "rc", "def", "asm", "sh", "rst", "lst",
+        NULL
+    };
+    if (!ext || !ext[0]) return NULL;
+    for (int i = 0; k_notepad_exts[i]; ++i) {
+        if (strcmp(ext, k_notepad_exts[i]) == 0) return "notepad";
+    }
+    if (strcmp(ext, "wri") == 0) return "write";
+    if (strcmp(ext, "bmp") == 0 || strcmp(ext, "dib") == 0 || strcmp(ext, "pcx") == 0) {
+        return "pbrush";
+    }
+    if (strcmp(ext, "crd") == 0) return "cardfile";
+    if (strcmp(ext, "cal") == 0) return "calendar";
+    if (strcmp(ext, "trm") == 0) return "terminal";
+    return NULL;
+}
+
+static int split_simple_args(const char *params, char *buf, size_t buf_sz,
+                             const char **argv, int max_args, int argc) {
+    if (!params || !params[0] || !buf || buf_sz == 0) return argc;
+    size_t pos = 0;
+    const char *p = params;
+    while (*p && argc + 1 < max_args) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        if (pos + 1 >= buf_sz) break;
+        argv[argc++] = buf + pos;
+        int quoted = 0;
+        if (*p == '"' || *p == '\'') {
+            quoted = *p++;
+        }
+        while (*p && pos + 1 < buf_sz) {
+            if (quoted) {
+                if (*p == quoted) {
+                    p++;
+                    break;
+                }
+            } else if (*p == ' ' || *p == '\t') {
+                break;
+            }
+            buf[pos++] = *p++;
+        }
+        buf[pos++] = '\0';
+    }
+    return argc;
+}
+
+static void launch_argv(const char *const *argv, const char *cwd, int is_wyn) {
+    if (!argv || !argv[0] || !argv[0][0]) return;
+    if (fork() == 0) {
+        setsid();
+        if (cwd && cwd[0]) {
+            (void)chdir(cwd);
+        }
+        if (is_wyn) {
+            if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "wayland", 1);
+        } else {
+            if (!getenv("QT_WAYLAND_DISABLE_WINDOWDECORATION")) {
+                setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
+            }
+            if (!getenv("GTK_CSD")) {
+                setenv("GTK_CSD", "0", 1);
+            }
+        }
+        execvp(argv[0], (char *const *)argv);
+        _exit(127);
+    }
+}
+
 static void launch_command_line(const char *cmd) {
     if (!cmd || !cmd[0]) return;
     if (fork() == 0) {
         setsid();
         /* Prefer sibling binary in same directory as running Wynland app (e.g. build/bin/). */
-        char exe_copy[512];
-        const char *self = wyn_get_app_exe_path();
-        if (self && self[0]) {
-            snprintf(exe_copy, sizeof(exe_copy), "%s", self);
-            char *sl = strrchr(exe_copy, '/');
-            if (sl) {
-                *sl = '\0';
-                char base[256];
-                snprintf(base, sizeof(base), "%s", cmd);
-                char *sp = strchr(base, ' ');
-                if (sp) *sp = '\0';
-                size_t bl = strlen(base);
-                if (bl > 4 && strcasecmp(base + bl - 4, ".exe") == 0) base[bl - 4] = '\0';
-                char cand[1024];
-                snprintf(cand, sizeof(cand), "%s/%s", exe_copy, base);
-                if (access(cand, X_OK) == 0) {
-                    if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "wayland", 1);
-                    execl(cand, cand, (char *)NULL);
-                }
+        char base[256];
+        const char *cmd_sp = strchr(cmd, ' ');
+        snprintf(base, sizeof(base), "%s", cmd);
+        char *sp = strchr(base, ' ');
+        if (sp) *sp = '\0';
+        char sib[PATH_MAX];
+        if (resolve_wyn_sibling(base, sib, sizeof(sib))) {
+            if (!getenv("SDL_VIDEODRIVER")) setenv("SDL_VIDEODRIVER", "wayland", 1);
+            const char *argv[32];
+            char argbuf[1024];
+            int argc = 0;
+            argv[argc++] = sib;
+            if (cmd_sp) {
+                argc = split_simple_args(cmd_sp + 1, argbuf, sizeof(argbuf), argv, 32, argc);
             }
+            argv[argc] = NULL;
+            execvp(sib, (char *const *)argv);
         }
         if (!getenv("QT_WAYLAND_DISABLE_WINDOWDECORATION")) {
             setenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1", 1);
@@ -98,16 +343,133 @@ UINT WinExec(LPCSTR lpCmdLine, UINT uCmdShow) {
 
 HINSTANCE ShellExecute(HWND hwnd, LPCSTR lpOperation, LPCSTR lpFile,
                        LPCSTR lpParameters, LPCSTR lpDirectory, int nShowCmd) {
-    (void)hwnd; (void)lpOperation; (void)lpDirectory; (void)nShowCmd;
+    (void)hwnd; (void)lpOperation; (void)nShowCmd;
     if (!lpFile || !lpFile[0]) return 2;
-    char cmd[1024];
-    if (lpParameters && lpParameters[0]) {
-        snprintf(cmd, sizeof(cmd), "%s %s", lpFile, lpParameters);
-    } else {
-        snprintf(cmd, sizeof(cmd), "%s", lpFile);
+
+    char cwd_buf[PATH_MAX];
+    const char *cwd = NULL;
+    if (lpDirectory && lpDirectory[0]) {
+        if (resolve_win_path_to_posix(lpDirectory, cwd_buf, sizeof(cwd_buf))) {
+            struct stat dst;
+            if (stat(cwd_buf, &dst) == 0 && S_ISDIR(dst.st_mode)) {
+                cwd = cwd_buf;
+            }
+        }
     }
-    launch_command_line(cmd);
-    return 33;
+
+    int has_sep = (strchr(lpFile, '/') != NULL || strchr(lpFile, '\\') != NULL);
+    const char *argv[32];
+    char argbuf[1024];
+    char sib[PATH_MAX];
+
+    /* 1. Bare Wynland app name (e.g. "notepad.exe", "pbrush"). */
+    if (!has_sep && resolve_wyn_sibling(lpFile, sib, sizeof(sib))) {
+        int argc = 0;
+        argv[argc++] = sib;
+        argc = split_simple_args(lpParameters, argbuf, sizeof(argbuf), argv, 32, argc);
+        argv[argc] = NULL;
+        launch_argv(argv, cwd, 1);
+        return 33;
+    }
+
+    /* 2. Resolve DOS or POSIX path against the filesystem. */
+    char resolved[PATH_MAX];
+    struct stat st;
+    if (!resolve_win_path_to_posix(lpFile, resolved, sizeof(resolved)) ||
+        stat(resolved, &st) != 0) {
+        if (!has_sep) {
+            /* Bare command name for progman Linux launchers (e.g. "firefox"). */
+            char cmd[1024];
+            if (lpParameters && lpParameters[0]) {
+                snprintf(cmd, sizeof(cmd), "%s %s", lpFile, lpParameters);
+            } else {
+                snprintf(cmd, sizeof(cmd), "%s", lpFile);
+            }
+            launch_command_line(cmd);
+            return 33;
+        }
+        return 2; /* SE_ERR_FNF */
+    }
+    if (!S_ISREG(st.st_mode)) {
+        return SE_ERR_NOASSOC;
+    }
+
+    /* 3. Inspect extension and executable bits. */
+    char ext[32];
+    file_ext_lower(resolved, ext, sizeof(ext));
+
+    /* 3a. DOS/Windows executables via wine when available. */
+    if (strcmp(ext, "exe") == 0 || strcmp(ext, "com") == 0 || strcmp(ext, "bat") == 0) {
+        char wine_path[PATH_MAX];
+        if (!find_executable_in_path("wine", wine_path, sizeof(wine_path))) {
+            return SE_ERR_NOASSOC;
+        }
+        int argc = 0;
+        argv[argc++] = wine_path;
+        argv[argc++] = resolved;
+        argc = split_simple_args(lpParameters, argbuf, sizeof(argbuf), argv, 32, argc);
+        argv[argc] = NULL;
+        launch_argv(argv, cwd, 0);
+        return 33;
+    }
+
+    /* 3b. Native Unix executable. */
+    if ((st.st_mode & 0111) && access(resolved, X_OK) == 0) {
+        int argc = 0;
+        argv[argc++] = resolved;
+        argc = split_simple_args(lpParameters, argbuf, sizeof(argbuf), argv, 32, argc);
+        argv[argc] = NULL;
+        launch_argv(argv, cwd, 0);
+        return 33;
+    }
+
+    /* 3c. win.ini [extensions] mapping. */
+    if (ext[0]) {
+        char assoc[256];
+        if (GetProfileString("extensions", ext, "", assoc, (int)sizeof(assoc)) > 0) {
+            char prog_tok[256];
+            snprintf(prog_tok, sizeof(prog_tok), "%s", assoc);
+            char *sp = strpbrk(prog_tok, " \t");
+            if (sp) *sp = '\0';
+            char prog_path[PATH_MAX];
+            if (resolve_wyn_sibling(prog_tok, prog_path, sizeof(prog_path))) {
+                argv[0] = prog_path;
+                argv[1] = resolved;
+                argv[2] = NULL;
+                launch_argv(argv, cwd, 1);
+                return 33;
+            }
+            if (find_executable_in_path(prog_tok, prog_path, sizeof(prog_path))) {
+                argv[0] = prog_path;
+                argv[1] = resolved;
+                argv[2] = NULL;
+                launch_argv(argv, cwd, 0);
+                return 33;
+            }
+        }
+    }
+
+    /* 3d. Built-in Wynland app defaults. */
+    const char *builtin = builtin_assoc_for_ext(ext);
+    if (builtin && resolve_wyn_sibling(builtin, sib, sizeof(sib))) {
+        argv[0] = sib;
+        argv[1] = resolved;
+        argv[2] = NULL;
+        launch_argv(argv, cwd, 1);
+        return 33;
+    }
+
+    /* 3e. System fallback via xdg-open if available. */
+    char xdg_path[PATH_MAX];
+    if (find_executable_in_path("xdg-open", xdg_path, sizeof(xdg_path))) {
+        argv[0] = xdg_path;
+        argv[1] = resolved;
+        argv[2] = NULL;
+        launch_argv(argv, cwd, 0);
+        return 33;
+    }
+
+    return SE_ERR_NOASSOC;
 }
 
 BOOL ExitWindows(DWORD dwReserved, UINT Code) {
