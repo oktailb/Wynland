@@ -10,14 +10,16 @@
  HWND       hCPlWnd = 0;             // MMCPL main window handle
  RECT       CPlRect;                 // last valid window x,y,w,h
  int        numApps = 0;             // number of lData's in lCPlApps[]
-@@ -107,7 +108,7 @@
+@@ -107,8 +108,8 @@
  void NEAR PASCAL CPHelp(HWND hwnd, PSTR pszHelpFile, DWORD dwContext);
  HWND NEAR PASCAL GetRealParent(HWND hwnd);
  
 -LONG FAR  PASCAL CPlWndProc      ( HWND, unsigned, WORD, LONG );
+-LONG FAR  PASCAL fnText          ( HWND, unsigned, WORD, LONG );
 +LRESULT FAR PASCAL CPlWndProc    ( HWND, unsigned, WORD, LPARAM );
- LONG FAR  PASCAL fnText          ( HWND, unsigned, WORD, LONG );
++LRESULT FAR PASCAL fnText        ( HWND, unsigned, WORD, LPARAM );
  int  FAR  PASCAL MessageFilter(int nCode, WORD wParam, LPMSG lpMsg);
+ 
  
 @@ -129,7 +130,7 @@
      }
@@ -118,6 +120,15 @@
                   (pCPlApp = pCPlMod->pCPlApps + HIWORD(drwI->itemData)) )
              {
                  // Draw the icon if we must
+@@ -1458,7 +1463,7 @@
+ }
+ 
+ 
+-LONG FAR PASCAL fnText(HWND hwnd, unsigned msg, WORD wParam, LONG lParam)
++LRESULT FAR PASCAL fnText(HWND hwnd, unsigned msg, WORD wParam, LPARAM lParam)
+ {
+     static HFONT hStatFont = NULL;
+ 
 @@ -1649,7 +1654,7 @@
  
          if (IsWindowEnabled(hCPlWnd)) {
