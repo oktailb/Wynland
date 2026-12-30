@@ -3850,6 +3850,7 @@ BOOL EndDialog(HWND hDlg, int nResult) {
 
 static int run_modal_dialog(WynWindow *dlg) {
     WynWindow *prev = g_modal_dialog;
+    HWND prev_focus = g_focus_hwnd;
     g_modal_dialog = dlg;
     dlg->visible = 1;
     dlg->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, dlg->w, dlg->h);
@@ -3992,12 +3993,16 @@ static int run_modal_dialog(WynWindow *dlg) {
         dlg->fb = NULL;
     }
     g_modal_dialog = prev;
-    g_focus_hwnd = 0;
+    g_focus_hwnd = prev_focus;
     g_dlg_icon = 0;
     while (dlg->first_child) {
         WynWindow *ch = dlg->first_child;
         HWND ch_hwnd = ch->hwnd;
         dlg->first_child = ch->next_sibling;
+        if (ch->lb_items) {
+            for (int i = 0; i < ch->lb_count; ++i) free(ch->lb_items[i].text);
+            free(ch->lb_items);
+        }
         free(ch);
         wyn_handle_free(ch_hwnd);
     }
@@ -4176,9 +4181,48 @@ HANDLE SetClipboardData(UINT uFormat, HANDLE hMem) {
     return hMem;
 }
 
+static int msgbox_default_id(UINT uType) {
+    UINT kind = uType & 0x0FU;
+    UINT def_idx = (uType >> 8) & 0x03U;
+    switch (kind) {
+        case MB_OKCANCEL:         return (def_idx == 1) ? IDCANCEL : IDOK;
+        case MB_ABORTRETRYIGNORE: return (def_idx == 2) ? IDIGNORE : (def_idx == 1 ? IDRETRY : IDABORT);
+        case MB_YESNOCANCEL:      return (def_idx == 2) ? IDCANCEL : (def_idx == 1 ? IDNO : IDYES);
+        case MB_YESNO:            return (def_idx == 1) ? IDNO : IDYES;
+        case MB_RETRYCANCEL:      return (def_idx == 1) ? IDCANCEL : IDRETRY;
+        default:                  return IDOK;
+    }
+}
+
+static int msgbox_cancel_id(UINT uType) {
+    switch (uType & 0x0FU) {
+        case MB_OKCANCEL:
+        case MB_YESNOCANCEL:
+        case MB_RETRYCANCEL:      return IDCANCEL;
+        case MB_YESNO:            return IDNO;
+        case MB_ABORTRETRYIGNORE: return IDIGNORE;
+        default:                  return IDOK;
+    }
+}
+
 static BOOL msgbox_proc(HWND hDlg, unsigned int msg, WORD wp, LPARAM lp) {
     (void)lp;
-    if (msg == WM_COMMAND && (wp == IDOK || wp == IDCANCEL || wp == IDYES || wp == IDNO)) {
+    if (msg != WM_COMMAND) return FALSE;
+    WynWindow *d = wyn_get_window(hDlg);
+    if (d && d->ex_style == 0xFFFFU) {
+        /* Real MessageBox: map Escape/Enter to valid buttons for this uType. */
+        UINT uType = (UINT)d->style;
+        if (wp == IDCANCEL) {
+            EndDialog(hDlg, msgbox_cancel_id(uType));
+            return TRUE;
+        }
+        if (wp == IDOK && (uType & 0x0FU) != MB_OK && (uType & 0x0FU) != MB_OKCANCEL) {
+            EndDialog(hDlg, msgbox_default_id(uType));
+            return TRUE;
+        }
+    }
+    if (wp == IDOK || wp == IDCANCEL || wp == IDYES || wp == IDNO ||
+        wp == IDABORT || wp == IDRETRY || wp == IDIGNORE) {
         EndDialog(hDlg, (int)wp);
         return TRUE;
     }
@@ -4186,16 +4230,60 @@ static BOOL msgbox_proc(HWND hDlg, unsigned int msg, WORD wp, LPARAM lp) {
 }
 
 int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
-    (void)uType;
     if (!g_top_window) {
         fprintf(stderr, "[%s] %s\n", lpCaption ? lpCaption : "Message", lpText ? lpText : "");
-        return IDOK;
+        return msgbox_default_id(uType);
     }
+
+    const char *btn_labels[3];
+    int btn_ids[3];
+    int nbtns = 1;
+    switch (uType & 0x0FU) {
+        case MB_OKCANCEL:
+            nbtns = 2;
+            btn_labels[0] = "OK";     btn_ids[0] = IDOK;
+            btn_labels[1] = "Cancel"; btn_ids[1] = IDCANCEL;
+            break;
+        case MB_ABORTRETRYIGNORE:
+            nbtns = 3;
+            btn_labels[0] = "Abort";  btn_ids[0] = IDABORT;
+            btn_labels[1] = "Retry";  btn_ids[1] = IDRETRY;
+            btn_labels[2] = "Ignore"; btn_ids[2] = IDIGNORE;
+            break;
+        case MB_YESNOCANCEL:
+            nbtns = 3;
+            btn_labels[0] = "Yes";    btn_ids[0] = IDYES;
+            btn_labels[1] = "No";     btn_ids[1] = IDNO;
+            btn_labels[2] = "Cancel"; btn_ids[2] = IDCANCEL;
+            break;
+        case MB_YESNO:
+            nbtns = 2;
+            btn_labels[0] = "Yes";    btn_ids[0] = IDYES;
+            btn_labels[1] = "No";     btn_ids[1] = IDNO;
+            break;
+        case MB_RETRYCANCEL:
+            nbtns = 2;
+            btn_labels[0] = "Retry";  btn_ids[0] = IDRETRY;
+            btn_labels[1] = "Cancel"; btn_ids[1] = IDCANCEL;
+            break;
+        default:
+            nbtns = 1;
+            btn_labels[0] = "OK";     btn_ids[0] = IDOK;
+            break;
+    }
+
+    int def_idx = (int)((uType >> 8) & 0x03U);
+    if (def_idx >= nbtns) def_idx = 0;
+
     const char *text = lpText ? lpText : "";
     int max_text_w = 340;
     int tw = 0, th = 0;
     wyn_measure_multiline_text(text, max_text_w, 12, &tw, &th);
+    int btn_w = 72;
+    int btn_gap = 12;
+    int btns_total_w = nbtns * btn_w + (nbtns - 1) * btn_gap;
     int dw = tw + 40;
+    if (dw < btns_total_w + 40) dw = btns_total_w + 40;
     if (dw < 240) dw = 240;
     if (dw > 420) dw = 420;
     int dh = th + 68;
@@ -4205,6 +4293,8 @@ int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
     dlg->wndclass = find_class("#32770");
     dlg->is_dialog = 1;
     dlg->dlg_proc = msgbox_proc;
+    dlg->style = (DWORD)uType;
+    dlg->ex_style = 0xFFFFU;
     dlg->w = dw;
     dlg->h = dh;
     dlg->parent = hWnd;
@@ -4216,8 +4306,13 @@ int MessageBox(HWND hWnd, LPCSTR lpText, LPCSTR lpCaption, UINT uType) {
 
     CreateWindow("static", text, WS_CHILD | WS_VISIBLE | SS_LEFT,
                  18, 16, dw - 36, th + 6, dlg->hwnd, (HMENU)100, g_hinst, NULL);
-    CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-                 (dw - 72) / 2, dh - 36, 72, 24, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
+    int bx = (dw - btns_total_w) / 2;
+    for (int i = 0; i < nbtns; ++i) {
+        DWORD bstyle = WS_CHILD | WS_VISIBLE | (i == def_idx ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
+        CreateWindow("button", btn_labels[i], bstyle,
+                     bx + i * (btn_w + btn_gap), dh - 36, btn_w, 24,
+                     dlg->hwnd, (HMENU)(uintptr_t)btn_ids[i], g_hinst, NULL);
+    }
     return run_modal_dialog(dlg);
 }
 
