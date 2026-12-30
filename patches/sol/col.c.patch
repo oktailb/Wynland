@@ -61,7 +61,15 @@
      }    
  
  
-@@ -814,7 +814,7 @@
+@@ -807,14 +807,14 @@
+     PT pt, ptDest;
+     extern GM *pgmCur;
+ 
+-    pcol = (COL *) LOWORD(lpextra);
++    pcol = (COL *)(uintptr_t)lpextra;
+ 
+     if(pcol->pmove->izip++ < izipMax)
+         return;
      pcol->pmove->izip = 0;
      pt.x = x;
      pt.y = y;
@@ -70,7 +78,14 @@
      pgmCur->ptMousePrev = pt;
      }
  
-@@ -850,7 +850,7 @@
+@@ -844,13 +844,13 @@
+ 
+     pmove->izip = 0;
+     lpDdaProc = MakeProcInstance((FARPROC)DdaProc, hinstApp);
+-    LineDDA(pgmCur->ptMousePrev.x, pgmCur->ptMousePrev.y, ptDest.x, ptDest.y, lpDdaProc, (LPARAM) MAKELONG(pcol, 0));
++    LineDDA(pgmCur->ptMousePrev.x, pgmCur->ptMousePrev.y, ptDest.x, ptDest.y, lpDdaProc, (LPARAM)(uintptr_t)pcol);
+     FreeProcInstance(lpDdaProc);
+     return fTrue;
      }
  
  

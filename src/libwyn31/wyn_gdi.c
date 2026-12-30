@@ -804,8 +804,8 @@ BOOL BitBlt(HDC hdcDest, int nXDest, int nYDest, int nWidth, int nHeight,
 
     cairo_save(dst->cr);
     cairo_set_source_surface(dst->cr, src->surface,
-                             (double)(nXDest - nXSrc + src->origin_x),
-                             (double)(nYDest - nYSrc + src->origin_y));
+                             (double)(nXDest - nXSrc - src->origin_x),
+                             (double)(nYDest - nYSrc - src->origin_y));
     cairo_pattern_set_filter(cairo_get_source(dst->cr), CAIRO_FILTER_NEAREST);
     cairo_rectangle(dst->cr, nXDest, nYDest, nWidth, nHeight);
     cairo_fill(dst->cr);
@@ -828,8 +828,8 @@ BOOL StretchBlt(HDC hdcDest, int nXDest, int nYDest, int nWDest, int nHDest,
     cairo_translate(dst->cr, (double)nXDest, (double)nYDest);
     cairo_scale(dst->cr, (double)nWDest / (double)nWSrc, (double)nHDest / (double)nHSrc);
     cairo_set_source_surface(dst->cr, src->surface,
-                             (double)(-nXSrc + src->origin_x),
-                             (double)(-nYSrc + src->origin_y));
+                             (double)(-nXSrc - src->origin_x),
+                             (double)(-nYSrc - src->origin_y));
     cairo_pattern_set_filter(cairo_get_source(dst->cr), CAIRO_FILTER_NEAREST);
     cairo_rectangle(dst->cr, 0, 0, nWSrc, nHSrc);
     cairo_fill(dst->cr);

@@ -9,11 +9,14 @@
      EndPaint(hwnd, (LPPAINTSTRUCT) &paint);
      }
  
-@@ -492,7 +492,7 @@
+@@ -491,8 +491,9 @@
+         if(!pgmCur->fButtonDown)
              break;
  DoMouse:
-         pt = *(PT *)&lParam;
+-        pt = *(PT *)&lParam;
 -        SendGmMsg(pgmCur, msgg, (int) &pt, 0);
++        pt.x = (short)LOWORD(lParam);
++        pt.y = (short)HIWORD(lParam);
 +        SendGmMsg(pgmCur, msgg, (intptr_t) &pt, 0);
          break;
  

@@ -3201,8 +3201,12 @@ BOOL TranslateMessage(const MSG *lpMsg) {
 LRESULT DispatchMessage(const MSG *lpMsg) {
     if (!lpMsg) return 0;
     LRESULT res = SendMessage(lpMsg->hwnd, lpMsg->message, lpMsg->wParam, lpMsg->lParam);
-    if (g_top_window && g_top_window->needs_paint && !g_modal_dialog) {
-        paint_top_window(g_top_window);
+    if (g_top_window && g_top_window->visible && !g_modal_dialog) {
+        if (g_top_window->needs_paint) {
+            paint_top_window(g_top_window);
+        } else if (lpMsg->message == WM_MOUSEMOVE && g_capture_hwnd != 0) {
+            wyn_present_top_window(g_top_window);
+        }
     }
     return res;
 }
