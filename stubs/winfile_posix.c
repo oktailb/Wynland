@@ -504,7 +504,7 @@ void lmemset(void *buf, WORD val, WORD count) { if (buf && count) memset(buf, va
 /* ---- wfdisk.asm replacements (safe stubs for raw FAT/int25/int26 ops) ---- */
 DWORD LongMult(WORD a, WORD b) { return (DWORD)a * (DWORD)b; }
 DWORD LongDiv(DWORD a, WORD b) { return b ? a / b : 0; }
-DWORD LongShift(DWORD v, WORD c) { return (c & 0x8000) ? (v >> (-(short)c)) : (v << c); }
+DWORD LongShift(DWORD v, WORD c) { return v >> c; }
 void SetDASD(WORD a, BYTE b) { (void)a; (void)b; }
 LPVOID GetDBT(void) { return NULL; }
 WORD GetDOSVersion(void) { return 0x0500; }
