@@ -126,6 +126,22 @@ static void resolve_posix_ci(char *path, size_t out_sz) {
                         break;
                     }
                 }
+                /* Fallback for Win3.1 8.3/12-char DOSDTA truncated directory names. */
+                if (!matched && strlen(tok) == 12) {
+                    rewinddir(d);
+                    while ((de = readdir(d)) != NULL) {
+                        if (strncasecmp(de->d_name, tok, 12) == 0) {
+                            if (strcmp(resolved, "/") == 0) {
+                                snprintf(resolved, sizeof(resolved), "/%s", de->d_name);
+                            } else {
+                                size_t rl = strlen(resolved);
+                                snprintf(resolved + rl, sizeof(resolved) - rl, "/%s", de->d_name);
+                            }
+                            matched = 1;
+                            break;
+                        }
+                    }
+                }
                 closedir(d);
             }
             if (!matched) {
