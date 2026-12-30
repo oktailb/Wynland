@@ -142,14 +142,6 @@ int GetClipBox(HDC hdc, LPRECT rc) {
     (void)hdc;
     return 1;
 }
-int GetDIBits(HDC hdc, HBITMAP hbm, UINT start, UINT lines, void *bits, LPBITMAPINFO bmi, UINT usage) {
-    (void)hdc;(void)hbm;(void)start;(void)lines;(void)bits;(void)bmi;(void)usage;
-    return 0;
-}
-int SetDIBits(HDC hdc, HBITMAP hbm, UINT start, UINT lines, const void *bits, const BITMAPINFO *bmi, UINT usage) {
-    (void)hdc;(void)hbm;(void)start;(void)lines;(void)bits;(void)bmi;(void)usage;
-    return 0;
-}
 int StretchDIBits(HDC hdc, int x, int y, int w, int h, int sx, int sy, int sw, int sh,
                   const void *bits, const BITMAPINFO *bmi, UINT usage, DWORD rop) {
     (void)hdc;(void)x;(void)y;(void)w;(void)h;(void)sx;(void)sy;(void)sw;(void)sh;

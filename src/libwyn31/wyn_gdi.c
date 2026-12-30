@@ -982,6 +982,173 @@ int SetDIBitsToDevice(HDC hdc, int XDest, int YDest, DWORD dwWidth, DWORD dwHeig
     return copy_h;
 }
 
+static void fill_default_dib_palette(RGBQUAD *pal, int bpp) {
+    static const uint8_t vga16[16][3] = {
+        {0,0,0}, {128,0,0}, {0,128,0}, {128,128,0},
+        {0,0,128}, {128,0,128}, {0,128,128}, {192,192,192},
+        {128,128,128}, {255,0,0}, {0,255,0}, {255,255,0},
+        {0,0,255}, {255,0,255}, {0,255,255}, {255,255,255}
+    };
+    if (bpp == 1) {
+        pal[0].rgbRed = pal[0].rgbGreen = pal[0].rgbBlue = 0;   pal[0].rgbReserved = 0;
+        pal[1].rgbRed = pal[1].rgbGreen = pal[1].rgbBlue = 255; pal[1].rgbReserved = 0;
+    } else if (bpp == 4) {
+        for (int i = 0; i < 16; ++i) {
+            pal[i].rgbRed = vga16[i][0];
+            pal[i].rgbGreen = vga16[i][1];
+            pal[i].rgbBlue = vga16[i][2];
+            pal[i].rgbReserved = 0;
+        }
+    } else if (bpp == 8) {
+        int idx = 0;
+        for (int i = 0; i < 16; ++i) {
+            pal[idx].rgbRed = vga16[i][0];
+            pal[idx].rgbGreen = vga16[i][1];
+            pal[idx].rgbBlue = vga16[i][2];
+            pal[idx++].rgbReserved = 0;
+        }
+        for (int r = 0; r < 6; ++r) {
+            for (int g = 0; g < 6; ++g) {
+                for (int b = 0; b < 6; ++b) {
+                    pal[idx].rgbRed = (BYTE)(r * 51);
+                    pal[idx].rgbGreen = (BYTE)(g * 51);
+                    pal[idx].rgbBlue = (BYTE)(b * 51);
+                    pal[idx++].rgbReserved = 0;
+                }
+            }
+        }
+        for (int i = 0; i < 24; ++i) {
+            BYTE v = (BYTE)(i * 11);
+            pal[idx].rgbRed = pal[idx].rgbGreen = pal[idx].rgbBlue = v;
+            pal[idx++].rgbReserved = 0;
+        }
+    }
+}
+
+static int nearest_dib_palette_index(const RGBQUAD *pal, int ncolors, int r, int g, int b) {
+    int best = 0;
+    int best_dist = 0x7FFFFFFF;
+    for (int i = 0; i < ncolors; ++i) {
+        int dr = r - (int)pal[i].rgbRed;
+        int dg = g - (int)pal[i].rgbGreen;
+        int db = b - (int)pal[i].rgbBlue;
+        int d = dr * dr + dg * dg + db * db;
+        if (d < best_dist) {
+            best_dist = d;
+            best = i;
+            if (d == 0) break;
+        }
+    }
+    return best;
+}
+
+int GetDIBits(HDC hdc, HBITMAP hbm, UINT uStartScan, UINT cScanLines,
+              void *lpvBits, LPBITMAPINFO lpbmi, UINT fuColorUse) {
+    (void)hdc; (void)fuColorUse;
+    WynBitmapObj *b = wyn_handle_get(hbm, WYN_OBJ_BITMAP);
+    if (!b || !b->surface || !lpbmi) return 0;
+
+    int w = b->width;
+    int h = b->height;
+    BITMAPINFOHEADER *bih = &lpbmi->bmiHeader;
+    if (bih->biBitCount == 0) {
+        bih->biSize = sizeof(BITMAPINFOHEADER);
+        bih->biWidth = w;
+        bih->biHeight = h;
+        bih->biPlanes = 1;
+        bih->biBitCount = 24;
+        bih->biCompression = 0;
+        bih->biSizeImage = (DWORD)(((w * 3 + 3) & ~3) * h);
+        return h;
+    }
+    int bpp = bih->biBitCount;
+    if (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 24 && bpp != 32) {
+        bpp = 24;
+        bih->biBitCount = 24;
+    }
+    int ncolors = (bpp <= 8) ? (1 << bpp) : 0;
+    if (ncolors > 0) fill_default_dib_palette(lpbmi->bmiColors, bpp);
+
+    int row_bytes = ((w * bpp + 31) / 32) * 4;
+    bih->biPlanes = 1;
+    bih->biWidth = w;
+    bih->biCompression = 0;
+    bih->biSizeImage = (DWORD)(row_bytes * h);
+
+    if (!lpvBits || cScanLines == 0) return h;
+    if ((int)uStartScan >= h) return 0;
+    int count = (int)cScanLines;
+    if ((int)uStartScan + count > h) count = h - (int)uStartScan;
+
+    int top_down = (bih->biHeight < 0);
+    cairo_surface_flush(b->surface);
+    const uint32_t *src = (const uint32_t *)cairo_image_surface_get_data(b->surface);
+    int stride_px = cairo_image_surface_get_stride(b->surface) / 4;
+    uint8_t *out = (uint8_t *)lpvBits;
+
+    for (int i = 0; i < count; ++i) {
+        int dib_row = (int)uStartScan + i;
+        int src_y = top_down ? dib_row : (h - 1 - dib_row);
+        if (src_y < 0 || src_y >= h) continue;
+        const uint32_t *srow = src + (size_t)src_y * (size_t)stride_px;
+        uint8_t *drow = out + (size_t)i * (size_t)row_bytes;
+        memset(drow, 0, (size_t)row_bytes);
+        for (int x = 0; x < w; ++x) {
+            uint32_t px = srow[x];
+            int r = (int)((px >> 16) & 0xFFU);
+            int g = (int)((px >> 8) & 0xFFU);
+            int bl = (int)(px & 0xFFU);
+            if (bpp == 1) {
+                int lum = (r * 30 + g * 59 + bl * 11) / 100;
+                if (lum >= 128) drow[x >> 3] |= (uint8_t)(1U << (7 - (x & 7)));
+            } else if (bpp == 4) {
+                int idx = nearest_dib_palette_index(lpbmi->bmiColors, 16, r, g, bl);
+                if (x & 1) drow[x >> 1] |= (uint8_t)(idx & 0x0F);
+                else drow[x >> 1] |= (uint8_t)((idx & 0x0F) << 4);
+            } else if (bpp == 8) {
+                drow[x] = (uint8_t)nearest_dib_palette_index(lpbmi->bmiColors, 256, r, g, bl);
+            } else if (bpp == 24) {
+                drow[x * 3 + 0] = (uint8_t)bl;
+                drow[x * 3 + 1] = (uint8_t)g;
+                drow[x * 3 + 2] = (uint8_t)r;
+            } else if (bpp == 32) {
+                drow[x * 4 + 0] = (uint8_t)bl;
+                drow[x * 4 + 1] = (uint8_t)g;
+                drow[x * 4 + 2] = (uint8_t)r;
+                drow[x * 4 + 3] = 0;
+            }
+        }
+    }
+    return count;
+}
+
+int SetDIBits(HDC hdc, HBITMAP hbm, UINT uStartScan, UINT cScanLines,
+              const void *lpvBits, const BITMAPINFO *lpbmi, UINT fuColorUse) {
+    (void)hdc; (void)fuColorUse;
+    WynBitmapObj *b = wyn_handle_get(hbm, WYN_OBJ_BITMAP);
+    if (!b || !b->surface || !lpvBits || !lpbmi || cScanLines == 0) return 0;
+
+    int w = b->width;
+    int h = b->height;
+    int src_w = lpbmi->bmiHeader.biWidth;
+    if (src_w > 0 && src_w < w) w = src_w;
+    int copy_h = (int)cScanLines;
+    if ((int)uStartScan >= h) return 0;
+    if ((int)uStartScan + copy_h > h) copy_h = h - (int)uStartScan;
+    int flip = (lpbmi->bmiHeader.biHeight > 0);
+    int dst_y = flip ? (h - (int)uStartScan - copy_h) : (int)uStartScan;
+    if (dst_y < 0) dst_y = 0;
+    if (dst_y + copy_h > h) copy_h = h - dst_y;
+
+    cairo_surface_flush(b->surface);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(b->surface);
+    int stride_px = cairo_image_surface_get_stride(b->surface) / 4;
+    decode_dib_rows_into(dst, stride_px, 0, dst_y, w, copy_h, 0, 0,
+                         (int)cScanLines, (const uint8_t *)lpvBits, lpbmi, flip);
+    cairo_surface_mark_dirty(b->surface);
+    return copy_h;
+}
+
 COLORREF SetPixel(HDC hdc, int X, int Y, COLORREF crColor) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return 0;

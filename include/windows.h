@@ -1706,6 +1706,10 @@ BOOL    PatBlt(HDC hdc, int nXLeft, int nYLeft, int nWidth, int nHeight, DWORD d
 int     SetDIBitsToDevice(HDC hdc, int XDest, int YDest, DWORD dwWidth, DWORD dwHeight,
                           int XSrc, int YSrc, UINT uStartScan, UINT cScanLines,
                           const void *lpvBits, const BITMAPINFO *lpbmi, UINT fuColorUse);
+int     GetDIBits(HDC hdc, HBITMAP hbm, UINT uStartScan, UINT cScanLines,
+                  void *lpvBits, LPBITMAPINFO lpbmi, UINT fuColorUse);
+int     SetDIBits(HDC hdc, HBITMAP hbm, UINT uStartScan, UINT cScanLines,
+                  const void *lpvBits, const BITMAPINFO *lpbmi, UINT fuColorUse);
 COLORREF SetPixel(HDC hdc, int X, int Y, COLORREF crColor);
 COLORREF GetPixel(HDC hdc, int X, int Y);
 int     SetROP2(HDC hdc, int fnDrawMode);
