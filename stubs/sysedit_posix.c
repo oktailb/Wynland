@@ -23,57 +23,7 @@ int GetFileAttributes(LPCSTR path) {
     return attr;
 }
 
-/* Tiny window-property table for sysedit SaveAs/Open dialogs. */
-static struct { HWND hwnd; char key[64]; HANDLE val; } g_props[64];
-static int g_nprops = 0;
-
-BOOL SetProp(HWND hWnd, LPCSTR lpString, HANDLE hData) {
-    if (!lpString) return FALSE;
-    for (int i = 0; i < g_nprops; ++i) {
-        if (g_props[i].hwnd == hWnd && strcasecmp(g_props[i].key, lpString) == 0) {
-            g_props[i].val = hData;
-            return TRUE;
-        }
-    }
-    if (g_nprops >= 64) return FALSE;
-    g_props[g_nprops].hwnd = hWnd;
-    snprintf(g_props[g_nprops].key, sizeof(g_props[g_nprops].key), "%s", lpString);
-    g_props[g_nprops].val = hData;
-    g_nprops++;
-    return TRUE;
-}
-
-HANDLE GetProp(HWND hWnd, LPCSTR lpString) {
-    if (!lpString) return 0;
-    for (int i = 0; i < g_nprops; ++i) {
-        if (g_props[i].hwnd == hWnd && strcasecmp(g_props[i].key, lpString) == 0) {
-            return g_props[i].val;
-        }
-    }
-    return 0;
-}
-
-HANDLE RemoveProp(HWND hWnd, LPCSTR lpString) {
-    if (!lpString) return 0;
-    for (int i = 0; i < g_nprops; ++i) {
-        if (g_props[i].hwnd == hWnd && strcasecmp(g_props[i].key, lpString) == 0) {
-            HANDLE v = g_props[i].val;
-            g_props[i] = g_props[--g_nprops];
-            return v;
-        }
-    }
-    return 0;
-}
-
-int DlgDirList(HWND hDlg, LPSTR lpPathSpec, int nIDListBox, int nIDStaticPath, UINT uFileType) {
-    (void)hDlg; (void)lpPathSpec; (void)nIDListBox; (void)nIDStaticPath; (void)uFileType;
-    return 1;
-}
-
-BOOL DlgDirSelect(HWND hDlg, LPSTR lpString, int nIDListBox) {
-    (void)hDlg; (void)lpString; (void)nIDListBox;
-    return FALSE;
-}
+/* SetProp / GetProp / RemoveProp / DlgDirList / DlgDirSelect / DialogBoxParam are provided by libwyn31 (wyn_user.c). */
 
 UINT GetTempFileName(BYTE cDriveLetter, LPCSTR lpszPrefix, UINT uUnique, LPSTR lpTempFileName) {
     (void)cDriveLetter;
@@ -83,11 +33,6 @@ UINT GetTempFileName(BYTE cDriveLetter, LPCSTR lpszPrefix, UINT uUnique, LPSTR l
         snprintf(lpTempFileName, 256, "/tmp/%s%04x.tmp", lpszPrefix ? lpszPrefix : "syd", id & 0xFFFFU);
     }
     return id;
-}
-
-int DialogBoxParam(HINSTANCE hInst, LPCSTR tmpl, HWND hwndParent, FARPROC lpfn, LPARAM lp) {
-    (void)lp;
-    return DialogBox(hInst, tmpl, hwndParent, lpfn);
 }
 
 LPSTR StrStr(LPSTR lpFirst, LPSTR lpSrch) {

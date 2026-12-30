@@ -112,7 +112,7 @@ void DiscardBand(void) {}
 
 /* ---- Minimal Win16/GDI/OLE stubs needed to link Paintbrush ---- */
 ATOM AddAtom(LPCSTR s) { (void)s; return 1; }
-BOOL ClipCursor(const RECT *r) { (void)r; return TRUE; }
+/* ClipCursor is provided by libwyn31. */
 HDC CreateMetaFile(LPCSTR fn) { (void)fn; return 0; }
 HANDLE CloseMetaFile(HDC hdc) { (void)hdc; return 0; }
 HBRUSH CreateHatchBrush(int st, COLORREF cr) { (void)st; return CreateSolidBrush(cr); }
@@ -121,9 +121,7 @@ HRGN CreatePolygonRgn(const POINT *pts, int n, int mode) { (void)pts;(void)n;(vo
 BOOL DPtoLP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TRUE; }
 BOOL LPtoDP(HDC hdc, POINT *pts, int n) { (void)hdc;(void)pts;(void)n; return TRUE; }
 int EnumObjects(HDC hdc, int type, FARPROC cb, LPARAM lp) { (void)hdc;(void)type;(void)cb;(void)lp; return 0; }
-BOOL EqualRect(const RECT *a, const RECT *b) {
-    return a && b && a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
-}
+/* EqualRect is provided by libwyn31. */
 int ExcludeClipRect(HDC hdc, int l, int t, int r, int b) { (void)hdc;(void)l;(void)t;(void)r;(void)b; return 1; }
 void FastWindowFrame(HDC hdc, const RECT *rc, int x, int y, DWORD rop) { (void)hdc;(void)rc;(void)x;(void)y;(void)rop; }
 DWORD GetBrushOrg(HDC hdc) { (void)hdc; return 0; }

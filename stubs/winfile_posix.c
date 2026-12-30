@@ -657,11 +657,7 @@ extern ATOM GlobalAddAtom(LPCSTR);
 extern ATOM GlobalDeleteAtom(ATOM);
 extern UINT GlobalGetAtomName(ATOM, LPSTR, int);
 
-int DialogBoxParam(HINSTANCE hInst, LPCSTR tmpl, HWND hwndParent, DLGPROC lpfn, LPARAM lParam) {
-    (void)lParam;
-    return DialogBox(hInst, tmpl, hwndParent, (FARPROC)lpfn);
-}
-HWND GetCapture(void) { return 0; }
+/* DialogBoxParam and GetCapture are provided by libwyn31 (wyn_user.c). */
 UINT GetDoubleClickTime(void) { return 400; }
 UINT GetMenuItemID(HMENU hMenu, int nPos) { (void)hMenu; (void)nPos; return (UINT)-1; }
 int GetMenuString(HMENU hMenu, UINT uIDItem, LPSTR lpString, int nMaxCount, UINT uFlag) {

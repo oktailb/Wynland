@@ -1,0 +1,13 @@
+--- privcomd.h
++++ privcomd.h
+@@ -128,8 +128,8 @@
+ extern short nBoxHeight, nBoxWidth;
+ extern HWND hSave;
+ extern FARPROC  qfnColorDlg;
+-BOOL FAR PASCAL ColorDlgProc(HWND, WORD, WORD, LONG);
+-LONG FAR PASCAL WantArrows(HWND, WORD, WPARAM, LPARAM);
++BOOL FAR PASCAL ColorDlgProc(HWND, WORD, WORD, LPARAM);
++LRESULT FAR PASCAL WantArrows(HWND, UINT, WPARAM, LPARAM);
+ 
+ void RainbowPaint(PCOLORINFO, HDC, LPRECT);
+ VOID NearestSolid(PCOLORINFO);

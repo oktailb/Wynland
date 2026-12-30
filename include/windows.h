@@ -894,7 +894,7 @@ typedef struct tagABC {
     int  abcC;
 } ABC, *LPABC;
 #define DN_DEFAULTPRN      0x0001
-#define FR_ENABLETEMPLATE  0x00000040L
+#define FR_ENABLETEMPLATE  0x00000200L
 #define NOPARITY           0
 #define ODDPARITY          1
 #define EVENPARITY         2

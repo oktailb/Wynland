@@ -31,10 +31,10 @@ long GetUnixTime(void) { return (long)time(NULL); }
 
 void *_fmemmove(void *dst, const void *src, size_t n) { return memmove(dst, src, n); }
 int DeletePathname(LPCSTR path) { return (path && unlink(path) == 0) ? 0 : -1; }
-int wvsprintf(LPSTR out, LPCSTR fmt, va_list ap) { return vsprintf(out, fmt, ap); }
+/* wvsprintf is provided by libwyn31 (wyn_kernel.c). */
 DWORD GlobalHandle(WORD seg) { return MAKELONG(seg, seg); }
 UINT LocalShrink(HLOCAL h, UINT cb) { (void)h; (void)cb; return 0; }
-HWND GetCapture(void) { return 0; }
+/* GetCapture is provided by libwyn31 (wyn_user.c). */
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h; (void)inv; return FALSE; }
 void ReplyMessage(LRESULT r) { (void)r; }
 int OKToClose(int flags) { (void)flags; return 1; }

@@ -1,0 +1,14 @@
+--- find.h
++++ find.h
+@@ -50,9 +50,9 @@
+ 		HWND,
+ 		unsigned,
+ 		WORD,
+-		LONG);
++		LPARAM);
+ BOOL  FAR PASCAL ReplaceTextDlgProc(
+ 		HWND,
+ 		unsigned,
+ 		WORD,
+-		LONG);
++		LPARAM);

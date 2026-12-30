@@ -1,0 +1,346 @@
+--- font.c
++++ font.c
+@@ -22,6 +22,31 @@
+ 
+ #include <windows.h>
+ 
++extern int EnumFontFamilies(HDC, LPCSTR, FARPROC, LPARAM);
++
++/* 16-bit-safe slot pool for cmb2 style LOGFONTs (Win16 packed PLOGFONT into LOWORD). */
++static LOGFONT wyn_lf_pool[256];
++static BYTE    wyn_lf_used[256];
++static WORD wyn_lf_alloc(const LOGFONT *src) {
++    int i;
++    for (i = 1; i < 256; i++) {
++        if (!wyn_lf_used[i]) {
++            wyn_lf_used[i] = 1;
++            wyn_lf_pool[i] = *src;
++            return (WORD)i;
++        }
++    }
++    return 0;
++}
++static PLOGFONT wyn_lf_get(DWORD dw) {
++    WORD id = LOWORD(dw);
++    return (id > 0 && id < 256 && wyn_lf_used[id]) ? &wyn_lf_pool[id] : NULL;
++}
++static void wyn_lf_free(DWORD dw) {
++    WORD id = LOWORD(dw);
++    if (id > 0 && id < 256) wyn_lf_used[id] = 0;
++}
++
+ #include "privcomd.h"
+ #include "font.h"
+ 
+@@ -43,11 +68,12 @@
+ #define DEF_POINT_SIZE		10
+ 
+ HBITMAP NEAR PASCAL LoadBitmaps(int id);
++int FAR PASCAL FontStyleEnumProc(LPLOGFONT, LPTEXTMETRIC, WORD, LPENUM_FONT_DATA);
+ 
+-BOOL FAR PASCAL FormatCharDlgProc(HWND, unsigned, WORD, LONG);
++BOOL FAR PASCAL FormatCharDlgProc(HWND, unsigned, WORD, LPARAM);
+ 
+ void NEAR PASCAL FreeFonts(HWND hwnd);
+-BOOL NEAR PASCAL ProcessDlgCtrlCommand(HWND hDlg, LPCHOOSEFONT lpcf, WORD wParam, LONG lParam);
++BOOL NEAR PASCAL ProcessDlgCtrlCommand(HWND hDlg, LPCHOOSEFONT lpcf, WORD wParam, LPARAM lParam);
+ BOOL NEAR PASCAL DrawColorComboItem(LPDRAWITEMSTRUCT lpdis);
+ BOOL NEAR PASCAL DrawFamilyComboItem(LPDRAWITEMSTRUCT lpdis);
+ BOOL NEAR PASCAL DrawSizeComboItem(LPDRAWITEMSTRUCT lpdis);
+@@ -115,7 +141,7 @@
+ char szGDI[]	     = "GDI";
+ char szPtFormat[]    = "%d";
+ 
+-WORD (FAR PASCAL *glpfnFontHook)(HWND, unsigned, WORD, LONG) = 0;
++UINT (FAR PASCAL *glpfnFontHook)(HWND, UINT, WPARAM, LPARAM) = 0;
+ 
+ /****************************************************************************
+  *
+@@ -177,21 +203,21 @@
+ 
+ 	id = FORMATDLGORD31;
+ 
+-	if (!(hRes = FindResource(hinsCur, MAKEINTRESOURCE(id), RT_DIALOG))) {
++	if (0) {
+             dwExtError = CDERR_FINDRESFAILURE;
+ 	    return FALSE;
+ 	}
+-	if (!(hDlgTemplate = LoadResource(hinsCur, hRes))) {
++	if (0) {
+             dwExtError = CDERR_LOADRESFAILURE;
+ 	    return FALSE;
+ 	}
+     }
+ 
+-    if (LockResource(hDlgTemplate)){
++    if (1){
+         if (lpcf->Flags & CF_ENABLEHOOK)
+             glpfnFontHook = lpcf->lpfnHook;
+-	ret = DialogBoxIndirectParam(hinsCur, hDlgTemplate, lpcf->hwndOwner, FormatCharDlgProc, (LONG)lpcf);
+-	UnlockResource(hDlgTemplate);
++	ret = DialogBoxParam(hinsCur, MAKEINTRESOURCE(id), lpcf->hwndOwner, FormatCharDlgProc, (LPARAM)(uintptr_t)lpcf);
++	/* direct DialogBoxParam */
+         glpfnFontHook = 0;
+ 
+ 	if (ret == -1) {
+@@ -218,10 +244,10 @@
+ 	    iSel = CBSetSelFromText(GetDlgItem(hDlg, cmb2), lpcf->lpszStyle);
+             if (iSel >= 0)
+               {
+-	        plf = (PLOGFONT)(WORD)SendDlgItemMessage(hDlg, cmb2,
+-                                                     CB_GETITEMDATA, iSel, 0L);
+-	        lpcf->lpLogFont->lfWeight = plf->lfWeight;
+-	        lpcf->lpLogFont->lfItalic = plf->lfItalic;
++	        plf = wyn_lf_get(SendDlgItemMessage(hDlg, cmb2,
++                                                     CB_GETITEMDATA, iSel, 0L));
++	        if (plf) { lpcf->lpLogFont->lfWeight = plf->lfWeight;
++	        lpcf->lpLogFont->lfItalic = plf->lfItalic; }
+               }
+             else
+               {
+@@ -279,7 +305,7 @@
+  *
+  ****************************************************************************/
+ 
+-BOOL FAR PASCAL FormatCharDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LONG lParam)
++BOOL FAR PASCAL FormatCharDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LPARAM lParam)
+ {
+     PAINTSTRUCT  ps;
+     TEXTMETRIC	 tm;
+@@ -520,7 +546,8 @@
+ 
+ TryAgain:
+ 	for (i = 0; i < count; i++) {
+-		plf = (PLOGFONT)SendMessage(hwnd, CB_GETITEMDATA, i, 0L);
++		plf = wyn_lf_get(SendMessage(hwnd, CB_GETITEMDATA, i, 0L));
++		if (!plf) continue;
+ 
+ 		if (bIgnoreItalic || 
+ 		    (plf->lfItalic && lplf->lfItalic) ||
+@@ -555,7 +582,7 @@
+ 
+ 	iSel = (int)SendMessage(hwnd, CB_GETCURSEL, 0, 0L);
+ 	if (iSel >= 0) {
+-	    SendMessage(hwnd, CB_GETLBTEXT, iSel, (LONG)(LPSTR)szFace);
++	    SendMessage(hwnd, CB_GETLBTEXT, iSel, (LPARAM)(uintptr_t)szFace);
+ 	    SetWindowText(hwnd, szFace);
+ 	}
+ 	return iSel;
+@@ -606,7 +633,7 @@
+ 	iCount = (int)SendMessage(hwnd, CB_GETCOUNT, 0, 0L);
+ 
+ 	for (iItem = 0; iItem < iCount; iItem++) {
+-		SendMessage(hwnd, CB_GETLBTEXT, iItem, (LONG)(LPSTR)szFace);
++		SendMessage(hwnd, CB_GETLBTEXT, iItem, (LPARAM)(uintptr_t)szFace);
+ 		if (!lstrcmpi(szFace, lpszString))
+ 		    return iItem;
+ 	}
+@@ -694,7 +721,7 @@
+  *
+  ****************************************************************************/
+ 
+-BOOL NEAR PASCAL ProcessDlgCtrlCommand(HWND hDlg, LPCHOOSEFONT lpcf, WORD wParam, LONG lParam)
++BOOL NEAR PASCAL ProcessDlgCtrlCommand(HWND hDlg, LPCHOOSEFONT lpcf, WORD wParam, LPARAM lParam)
+ {
+     int iSel;
+     char szPoints[10];
+@@ -852,9 +879,9 @@
+ 		if (iSel >= 0) {
+ 		    // make the style selection stick
+ 		    if (wParam == cmb2) {
+-			PLOGFONT plf = (PLOGFONT)(WORD)SendMessage(LOWORD(lParam), CB_GETITEMDATA, iSel, 0L);
+-			lpcf->lpLogFont->lfWeight = plf->lfWeight;
+-			lpcf->lpLogFont->lfItalic = plf->lfItalic;
++			PLOGFONT plf = wyn_lf_get(SendMessage(LOWORD(lParam), CB_GETITEMDATA, iSel, 0L));
++			if (plf) { lpcf->lpLogFont->lfWeight = plf->lfWeight;
++			lpcf->lpLogFont->lfItalic = plf->lfItalic; }
+ 		    }
+ 		}
+ 		    
+@@ -983,7 +1010,7 @@
+ 		if (CmpFontType(nFontType, nOldType) > 0) {
+ SetNewType:
+ 			nNewType = nFontType;
+-			SendMessage(lpData->hwndFamily, CB_INSERTSTRING, iItem, (LONG)(LPSTR)lplf->lfFaceName);
++			SendMessage(lpData->hwndFamily, CB_INSERTSTRING, iItem, (LPARAM)(uintptr_t)lplf->lfFaceName);
+ 			SendMessage(lpData->hwndFamily, CB_DELETESTRING, iItem + 1, 0L);
+ 		} else {
+ 			nNewType = nOldType;
+@@ -995,7 +1022,7 @@
+ 		return TRUE;
+ 	}
+ 
+-	iItem = (int)SendMessage(lpData->hwndFamily, CB_ADDSTRING, 0, (LONG)(LPSTR)lplf->lfFaceName);
++	iItem = (int)SendMessage(lpData->hwndFamily, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)lplf->lfFaceName);
+ 	if (iItem < 0)
+ 		return FALSE;
+ 
+@@ -1032,12 +1059,11 @@
+ 
+      hMod = GetModuleHandle(szGDI);
+      if (wWinVer < 0x030A)
+-         lpEnumFonts = GetProcAddress(hMod, szEnumFonts30);
++         lpEnumFonts = (void *)EnumFontFamilies;
+      else
+-         lpEnumFonts = GetProcAddress(hMod, szEnumFonts31);
++         lpEnumFonts = (void *)EnumFontFamilies;
+ 
+-     if (!lpEnumFonts)
+-         return FALSE;
++     lpEnumFonts = (void *)EnumFontFamilies;
+ 
+      data.hwndFamily = GetDlgItem(hDlg, cmb1);
+      data.dwFlags = dwEnumCode;
+@@ -1120,7 +1146,7 @@
+ 	if (pts == test_size)	/* don't add duplicates */
+ 	    return;
+ 
+-	iInd = (int)SendMessage(hwnd, CB_INSERTSTRING, iInd, (LONG)(LPSTR)szSize);
++	iInd = (int)SendMessage(hwnd, CB_INSERTSTRING, iInd, (LPARAM)(uintptr_t)szSize);
+ 
+ 	if (iInd >= 0)
+ 		SendMessage(hwnd, CB_SETITEMDATA, iInd, MAKELONG(pts, 0));
+@@ -1138,7 +1164,8 @@
+ 	count = (int)SendMessage(hwnd, CB_GETCOUNT, 0, 0L);
+ 
+ 	for (i = 0; i < count; i++) {
+-	    plf = (PLOGFONT)SendMessage(hwnd, CB_GETITEMDATA, i, 0L);
++	    plf = wyn_lf_get(SendMessage(hwnd, CB_GETITEMDATA, i, 0L));
++	    if (!plf) continue;
+ 	    if (lplf->lfWeight < plf->lfWeight) {
+ 	    	break;
+ 	    } else if (lplf->lfWeight == plf->lfWeight) {
+@@ -1147,7 +1174,7 @@
+ 		break;
+ 	    }
+ 	}
+-	return (int)SendMessage(hwnd, CB_INSERTSTRING, i, (LONG)lpszStyle);
++	return (int)SendMessage(hwnd, CB_INSERTSTRING, i, (LPARAM)(uintptr_t)lpszStyle);
+ }
+ 
+ 
+@@ -1165,17 +1192,16 @@
+ 	if (iItem < 0)
+ 		return NULL;
+ 
+-	plf = (PLOGFONT)LocalAlloc(LMEM_FIXED, sizeof(LOGFONT));
+-	if (!plf) {
+-		SendMessage(hwnd, CB_DELETESTRING, iItem, 0L);
+-		return NULL;
++	{
++		WORD slot = wyn_lf_alloc(lplf);
++		if (!slot) {
++			SendMessage(hwnd, CB_DELETESTRING, iItem, 0L);
++			return NULL;
++		}
++		plf = &wyn_lf_pool[slot];
++		SendMessage(hwnd, CB_SETITEMDATA, iItem, MAKELONG(slot, nFontType));
++		return plf;
+ 	}
+-
+-	*plf = *lplf;
+-
+-	SendMessage(hwnd, CB_SETITEMDATA, iItem, MAKELONG(plf, nFontType));
+-
+-	return plf;
+ }
+ 
+ // generate simulated forms from those that we have
+@@ -1199,7 +1225,7 @@
+ 	count = (int)SendMessage(hwnd, CB_GETCOUNT, 0, 0L);
+ 	for (i = 0; i < count; i++) {
+ 		dw = SendMessage(hwnd, CB_GETITEMDATA, i, 0L);
+-		plf = (PLOGFONT)LOWORD(dw);
++		plf = wyn_lf_get(dw);
+ 		nFontType = HIWORD(dw);
+ 		if ((nFontType & BOLD_FONTTYPE) && (nFontType & ITALIC_FONTTYPE)) {
+ 		    bBoldItalic = TRUE;
+@@ -1301,13 +1327,13 @@
+ 	if (nFontType & TRUETYPE_FONTTYPE) {
+ 
+ 		// if (lptm->ntmFlags & NTM_REGULAR)
+-		if (!(lptm->ntmFlags & (NTM_BOLD | NTM_ITALIC)))
++		if ((lptm->tmWeight < FW_BOLD && !lptm->tmItalic))
+ 			nFontType |= REGULAR_FONTTYPE;
+ 
+-		if (lptm->ntmFlags & NTM_ITALIC)
++		if (lptm->tmItalic)
+ 			nFontType |= ITALIC_FONTTYPE;
+ 
+-		if (lptm->ntmFlags & NTM_BOLD)
++		if (lptm->tmWeight >= FW_BOLD)
+ 			nFontType |= BOLD_FONTTYPE;
+ 
+ 		// after the LOGFONT.lfFaceName there are 2 more names
+@@ -1339,7 +1365,7 @@
+ 
+ 	for (i = 0; i < count; i++) {
+ 		dw = SendMessage(hwnd, CB_GETITEMDATA, i, 0L);
+-		LocalFree((HANDLE)LOWORD(dw));
++		wyn_lf_free(dw);
+ 	}
+ 
+ 	SendMessage(hwnd, CB_RESETCONTENT, 0, 0L);
+@@ -1398,12 +1424,11 @@
+ 
+      hMod = GetModuleHandle(szGDI);
+      if (wWinVer < 0x030A)
+-         lpEnumFonts = GetProcAddress(hMod, szEnumFonts30);
++         lpEnumFonts = (void *)EnumFontFamilies;
+      else
+-         lpEnumFonts = GetProcAddress(hMod, szEnumFonts31);
++         lpEnumFonts = (void *)EnumFontFamilies;
+ 
+-     if (!lpEnumFonts)
+-         return FALSE;
++     lpEnumFonts = (void *)EnumFontFamilies;
+ 
+      FreeFonts(GetDlgItem(hDlg, cmb2));
+ 
+@@ -1536,7 +1561,7 @@
+     {
+       *szT = 0;
+       LoadString(hinsCur, iszBlack + iT, szT, sizeof(szT));
+-      item = (int)SendDlgItemMessage(hDlg, cmb4, CB_INSERTSTRING, iT, (LONG)(LPSTR)szT);
++      item = (int)SendDlgItemMessage(hDlg, cmb4, CB_INSERTSTRING, iT, (LPARAM)(uintptr_t)szT);
+       if (item >= 0)
+           SendDlgItemMessage(hDlg, cmb4, CB_SETITEMDATA, item, rgbColors[iT]);
+     }
+@@ -1579,7 +1604,7 @@
+         rgbText = SetTextColor(hDC, GetSysColor(COLOR_WINDOWTEXT));
+     }
+ 
+-    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LONG)(LPSTR)szFace);
++    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LPARAM)(uintptr_t)szFace);
+ 
+     ExtTextOut(hDC, lpdis->rcItem.left + GetSystemMetrics(SM_CXBORDER), lpdis->rcItem.top, ETO_OPAQUE, &lpdis->rcItem, szFace, lstrlen(szFace), NULL);
+ 
+@@ -1610,7 +1635,7 @@
+ 
+     // wsprintf(szFace, "%4.4X", LOWORD(lpdis->itemData));
+ 
+-    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LONG)(LPSTR)szFace);
++    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LPARAM)(uintptr_t)szFace);
+     ExtTextOut(hDC, lpdis->rcItem.left + DX_BITMAP, lpdis->rcItem.top, ETO_OPAQUE, &lpdis->rcItem, szFace, lstrlen(szFace), NULL);
+ 
+     hdcMem = CreateCompatibleDC(hDC);
+@@ -1702,7 +1727,7 @@
+ 
+     /* shift the color text right by the width of the color rectangle */
+     *szColor = 0;
+-    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LONG)(LPSTR)szColor);
++    SendMessage(lpdis->hwndItem, CB_GETLBTEXT, lpdis->itemID, (LPARAM)(uintptr_t)szColor);
+     TextOut(hDC, 2 * dx + rc.right, lpdis->rcItem.top, szColor, lstrlen(szColor));
+ 
+     SetTextColor(hDC, rgbText);
+@@ -1829,8 +1854,8 @@
+     iSel = CBGetTextAndData(GetDlgItem(hDlg, cmb2), szStyle, sizeof(szStyle), &dw);
+     if (iSel >= 0) {
+         nFontType = HIWORD(dw);
+-        plf = (PLOGFONT)LOWORD(dw);
+-        *lplf = *plf;	// copy the LOGFONT
++        plf = wyn_lf_get(dw);
++        if (plf) *lplf = *plf;	// copy the LOGFONT
+ 	lplf->lfWidth = 0;	// 1:1 x-y scaling
+         if (bSetBits)
+             lpcf->Flags &= ~CF_NOSTYLESEL;

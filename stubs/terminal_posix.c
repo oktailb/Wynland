@@ -45,9 +45,7 @@ int GetClipBox(HDC hdc, LPRECT rc) { (void)hdc; if (rc) SetRect(rc, 0, 0, 1280, 
 extern HRGN CreateRectRgn(int l, int t, int r, int b);
 HRGN CreateRectRgnIndirect(const RECT *rc) { return rc ? CreateRectRgn(rc->left, rc->top, rc->right, rc->bottom) : 0; }
 int SelectClipRgn(HDC hdc, HRGN rgn) { (void)hdc;(void)rgn; return 1; }
-int DlgDirList(HWND d, LPSTR p, int idl, int ids, UINT ft) { (void)d;(void)p;(void)idl;(void)ids;(void)ft; return 0; }
-BOOL DlgDirSelect(HWND d, LPSTR s, int idl) { (void)d;(void)idl; if (s) s[0] = '\0'; return FALSE; }
-int EnumFonts(HDC hdc, LPCSTR face, FARPROC cb, LPARAM lp) { (void)hdc;(void)face;(void)cb;(void)lp; return 0; }
+/* DlgDirList, DlgDirSelect, EnumFonts are provided by libwyn31. */
 void GetKeyboardState(BYTE *ks) { if (ks) memset(ks, 0, 256); }
 void SetKeyboardState(const BYTE *ks) { (void)ks; }
 HWND GetTopWindow(HWND h) { return h ? GetWindow(h, GW_CHILD) : 0; }

@@ -1,0 +1,99 @@
+--- find.c
++++ find.c
+@@ -35,7 +35,7 @@
+ 
+ #define cbFindMax   1024
+ 
+-WORD (FAR PASCAL *glpfnFindHook)(HWND, unsigned, WORD, LONG) = 0;
++UINT (FAR PASCAL *glpfnFindHook)(HWND, UINT, WPARAM, LPARAM) = 0;
+ 
+ /****************************************************************************
+  *
+@@ -123,29 +123,24 @@
+ 	 * load it
+ 	 * Use ordinal, not string   27 March 1991    clarkc
+ 	 */
+-	if (!(hRes = FindResource (hinsCur,
+-				   (LPSTR) MAKELONG(FINDDLGORD, 0), RT_DIALOG)))
++	if (0)
+           {
+ 	    dwExtError = CDERR_FINDRESFAILURE;
+ 	    return HNULL;
+           }
+-	if (!(hDlgTemplate = LoadResource (hinsCur, hRes)))
++	if (0)
+           {
+ 	    dwExtError = CDERR_FINDRESFAILURE;
+ 	    return HNULL;
+           }
+     }
+ 
+-    if (lpDlgTemplate = (LPSTR)LockResource (hDlgTemplate))
++    if (1)
+       {
+         dwExtError = 0;
+         glpfnFindHook = lpfr -> lpfnHook;
+-	hWndDlg = CreateDialogIndirectParam ( hinsCur,
+-					      lpDlgTemplate,
+-					      lpfr ->hwndOwner,
+-					      (FARPROC) FindTextDlgProc,
+-					      (LONG) lpfr);
+-	UnlockResource (hDlgTemplate);
++	hWndDlg = CreateDialogParam(hinsCur, MAKEINTRESOURCE(FINDDLGORD), lpfr->hwndOwner, (FARPROC)FindTextDlgProc, (LPARAM)(uintptr_t)lpfr);
++	/* direct CreateDialogParam */
+         if (!hWndDlg)
+             glpfnFindHook = 0;
+       }
+@@ -254,13 +249,12 @@
+ 	/* Standard case... Locate the dialog in DLL's instance block and
+ 	 * load it
+ 	 */
+-	if (!(hRes = FindResource (hinsCur,
+-			   (LPSTR) MAKELONG(REPLACEDLGORD, 0), RT_DIALOG)))
++	if (0)
+           {
+ 	    dwExtError = CDERR_FINDRESFAILURE;
+ 	    return HNULL;
+           }
+-	if (!(hDlgTemplate = LoadResource (hinsCur, hRes)))
++	if (0)
+           {
+ 	    dwExtError = CDERR_LOADRESFAILURE;
+ 	    return HNULL;
+@@ -268,15 +262,11 @@
+ 
+     }
+ 
+-    if (lpDlgTemplate = (LPSTR)LockResource (hDlgTemplate)){
++    if (1){
+         dwExtError = 0;
+         glpfnFindHook = lpfr -> lpfnHook;
+-	hWndDlg = CreateDialogIndirectParam ( hinsCur,
+-					      lpDlgTemplate,
+-					      lpfr ->hwndOwner,
+-					      (FARPROC) ReplaceTextDlgProc,
+-					      (LONG) lpfr);
+-	UnlockResource (hDlgTemplate);
++	hWndDlg = CreateDialogParam(hinsCur, MAKEINTRESOURCE(REPLACEDLGORD), lpfr->hwndOwner, (FARPROC)ReplaceTextDlgProc, (LPARAM)(uintptr_t)lpfr);
++	/* direct CreateDialogParam */
+         if (!hWndDlg)
+             glpfnFindHook = 0;
+     }
+@@ -312,7 +302,7 @@
+ HWND hDlg,
+ unsigned wMsg,
+ WORD wParam,
+-LONG lParam)
++LPARAM lParam)
+ 
+ {
+     LPFINDREPLACE lpfr; 	 /* ptr. to struct. passed to FindText ()  */
+@@ -448,7 +438,7 @@
+ HWND hDlg,
+ unsigned wMsg,
+ WORD wParam,
+-LONG lParam)
++LPARAM lParam)
+ 
+ {
+     LPFINDREPLACE lpfr; 	 /* ptr. to struct. passed to FindText ()  */

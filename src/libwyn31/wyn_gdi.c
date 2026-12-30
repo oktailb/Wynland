@@ -479,7 +479,7 @@ static WynWindow *compute_win_dc_target(WynWindow *win, int client_only, int *ox
         h = win->client_h;
     }
     WynWindow *top = win;
-    while (!top->is_top_level && top->parent) {
+    while (!top->is_top_level && !top->is_dialog && top->parent) {
         WynWindow *p = wyn_get_window(top->parent);
         if (!p) break;
         ox += top->x + p->client_x;
@@ -2096,9 +2096,12 @@ void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w,
 /* ---- Mapping mode, palette, metafile, and printer Escape shims ---- */
 BOOL SetWindowOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
 BOOL SetWindowExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
+DWORD GetWindowExt(HDC hdc) { (void)hdc; return MAKELONG(1, 1); }
 BOOL SetViewportOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
 BOOL SetViewportExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
+DWORD GetViewportExt(HDC hdc) { (void)hdc; return MAKELONG(1, 1); }
 int  SetMapMode(HDC hdc, int fnMapMode) { (void)hdc; (void)fnMapMode; return MM_TEXT; }
+int  GetMapMode(HDC hdc) { (void)hdc; return MM_TEXT; }
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl) { (void)lplgpl; return 0; }
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) { (void)hdc; (void)hpal; (void)bForceBackground; return 0; }
 UINT RealizePalette(HDC hdc) { (void)hdc; return 0; }
@@ -2419,26 +2422,48 @@ int EnumFontFamilies(HDC hdc, LPCSTR lpszFamily, FARPROC lpEnumFontFamProc, LPAR
     int ret = 1;
     for (size_t i = 0; i < sizeof(families) / sizeof(families[0]); ++i) {
         if (lpszFamily && lpszFamily[0] && strcasecmp(lpszFamily, families[i].name) != 0) continue;
-        LOGFONT lf;
-        TEXTMETRIC tm;
-        memset(&lf, 0, sizeof(lf));
-        memset(&tm, 0, sizeof(tm));
-        lf.lfHeight = -12;
-        lf.lfWeight = FW_NORMAL;
-        lf.lfCharSet = families[i].charset;
-        lf.lfPitchAndFamily = families[i].pitch;
-        snprintf(lf.lfFaceName, sizeof(lf.lfFaceName), "%s", families[i].name);
-        tm.tmHeight = 14;
-        tm.tmAscent = 11;
-        tm.tmDescent = 3;
-        tm.tmAveCharWidth = 7;
-        tm.tmMaxCharWidth = 14;
-        tm.tmCharSet = families[i].charset;
-        tm.tmPitchAndFamily = families[i].pitch;
-        ret = cb(&lf, &tm, families[i].tt ? TRUETYPE_FONTTYPE : 0, lParam);
-        if (!ret) break;
+        static const struct { LONG weight; BYTE italic; const char *style; } k_styles[] = {
+            { FW_NORMAL, 0, "Regular" },
+            { FW_BOLD,   0, "Bold" },
+            { FW_NORMAL, 1, "Italic" },
+            { FW_BOLD,   1, "Bold Italic" }
+        };
+        int nst = (lpszFamily && lpszFamily[0]) ? 4 : 1;
+        for (int s = 0; s < nst; ++s) {
+            struct {
+                LOGFONT lf;
+                char    full_name[LF_FACESIZE * 2];
+                char    style[LF_FACESIZE];
+            } elf;
+            TEXTMETRIC tm;
+            memset(&elf, 0, sizeof(elf));
+            memset(&tm, 0, sizeof(tm));
+            elf.lf.lfHeight = -12;
+            elf.lf.lfWeight = k_styles[s].weight;
+            elf.lf.lfItalic = k_styles[s].italic;
+            elf.lf.lfCharSet = families[i].charset;
+            elf.lf.lfPitchAndFamily = families[i].pitch;
+            snprintf(elf.lf.lfFaceName, sizeof(elf.lf.lfFaceName), "%s", families[i].name);
+            snprintf(elf.full_name, sizeof(elf.full_name), "%s %s", families[i].name, k_styles[s].style);
+            snprintf(elf.style, sizeof(elf.style), "%s", k_styles[s].style);
+            tm.tmHeight = 14;
+            tm.tmAscent = 11;
+            tm.tmDescent = 3;
+            tm.tmAveCharWidth = 7;
+            tm.tmMaxCharWidth = 14;
+            tm.tmWeight = (int)k_styles[s].weight;
+            tm.tmItalic = k_styles[s].italic;
+            tm.tmCharSet = families[i].charset;
+            tm.tmPitchAndFamily = families[i].pitch | (families[i].tt ? 0x04 : 0);
+            ret = cb(&elf.lf, &tm, families[i].tt ? TRUETYPE_FONTTYPE : 0, lParam);
+            if (!ret) return ret;
+        }
     }
     return ret;
+}
+
+int EnumFonts(HDC hdc, LPCSTR lpszFaceName, FARPROC lpEnumProc, LPARAM lParam) {
+    return EnumFontFamilies(hdc, lpszFaceName, lpEnumProc, lParam);
 }
 
 int GetTextFace(HDC hdc, int nCount, LPSTR lpFaceName) {

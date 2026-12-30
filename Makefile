@@ -26,6 +26,14 @@ LIBWYN_SRCS   := \
 	src/libwyn31/wyn_audio.c \
 	src/libwyn31/backend_sdl3.c
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
+COMMDLG_SRC   := $(EXTRACTED_DIR)/win31/sdk/commdlg
+COMMDLG_WORK  := $(WORK_DIR)/commdlg
+COMMDLG_SRCS  := data.c dlgs.c find.c font.c color.c color2.c
+COMMDLG_OBJS  := $(patsubst %.c,$(OBJ_DIR)/commdlg_%.o,$(COMMDLG_SRCS))
+COMMDLG_INIT_O := $(OBJ_DIR)/libwyn_wyn_commdlg_init.o
+COMMDLG_RES_C := $(GEN_DIR)/commdlg_res.c
+COMMDLG_RES_O := $(OBJ_DIR)/commdlg_res.o
+COMMDLG_DLL_O := $(OBJ_DIR)/commdlg_dll.o
 LIBWYN_A      := $(BUILD_DIR)/libwyn31.a
 
 WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude \
@@ -44,7 +52,53 @@ $(OBJ_DIR)/libwyn_%.o: src/libwyn31/%.c include/windows.h include/wyn_compat.h i
 	@mkdir -p $(OBJ_DIR)
 	$(CC) $(LIBWYN_CFLAGS) -c $< -o $@
 
-$(LIBWYN_A): $(LIBWYN_OBJS)
+$(COMMDLG_WORK)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/commdlg/*.patch)
+	@rm -rf $(COMMDLG_WORK)
+	@mkdir -p $(COMMDLG_WORK)
+	@cp -r $(COMMDLG_SRC)/* $(COMMDLG_WORK)/
+	@for p in patches/commdlg/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(COMMDLG_WORK) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(COMMDLG_RES_C): $(COMMDLG_WORK)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(COMMDLG_WORK)/messages/usa/commdlg.rc \
+		--hinstance 35 --prefix commdlg_ \
+		-D DS_NOIDLEMSG=0x100L \
+		-I include -I $(COMMDLG_WORK) -I $(EXTRACTED_DIR)/win31/core/inc \
+		-A $(COMMDLG_WORK) -o $@
+
+$(COMMDLG_RES_O): $(COMMDLG_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(COMMDLG_OBJS): $(OBJ_DIR)/commdlg_%.o: $(COMMDLG_WORK)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -DWIN31 -DNOCOMM -DNOWH \
+		-DCB_SETEDITSEL=0x0402 -DCB_SETITEMHEIGHT=0x0413 -DCB_GETITEMHEIGHT=0x0414 \
+		-DCBN_KILLFOCUS=4 -DCBN_EDITUPDATE=6 -DLPNEWTEXTMETRIC=LPTEXTMETRIC \
+		-I$(COMMDLG_WORK) -I$(EXTRACTED_DIR)/win31/core/inc \
+		-c $(COMMDLG_WORK)/$*.c -o $@
+
+# Link original commdlg sources into a single DLL-scoped object so internal
+# Win3.1 symbols (WantArrows, InitColor, szNull, LoadBitmaps, HourGlass, etc.)
+# do not collide with apps like control, winfile, or sol.
+$(COMMDLG_DLL_O): $(COMMDLG_OBJS) $(COMMDLG_RES_O) $(COMMDLG_INIT_O)
+	ld -r -o $@ $^
+	objcopy \
+		--keep-global-symbol=FindText \
+		--keep-global-symbol=ReplaceText \
+		--keep-global-symbol=ChooseFont \
+		--keep-global-symbol=ChooseColor \
+		--keep-global-symbol=CommDlgExtendedError \
+		--keep-global-symbol=wyn_commdlg_init \
+		$@
+
+$(LIBWYN_A): $(LIBWYN_OBJS) $(COMMDLG_DLL_O)
 	@rm -f $@
 	$(AR) rcs $@ $^
 

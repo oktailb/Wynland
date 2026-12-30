@@ -1,0 +1,20 @@
+--- commdlg.h
++++ commdlg.h
+@@ -14,7 +14,7 @@
+ #define _INC_COMMDLG
+ 
+ #ifndef RC_INVOKED
+-#pragma pack(1)         /* Assume byte packing throughout */
++/* natural alignment on 64-bit host */
+ #endif /* !RC_INVOKED */
+ 
+ #ifdef __cplusplus
+@@ -312,7 +312,7 @@
+ #endif	/* __cplusplus */
+ 
+ #ifndef RC_INVOKED
+-#pragma pack()
++/* end struct alignment */
+ #endif  /* !RC_INVOKED */
+ 
+ #endif  /* !_INC_COMMDLG */

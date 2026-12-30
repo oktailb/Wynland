@@ -1,0 +1,102 @@
+--- color.c
++++ color.c
+@@ -26,7 +26,7 @@
+ 
+ WORD msgCOLOROK;
+ WORD msgSETRGB;
+-WORD (FAR PASCAL *glpfnColorHook)(HWND, unsigned, WORD, LONG) = 0;
++UINT (FAR PASCAL *glpfnColorHook)(HWND, UINT, WPARAM, LPARAM) = 0;
+ 
+ VOID FAR TermColor()
+ {
+@@ -68,7 +68,7 @@
+ 
+ /* Color Dialog */
+ 
+-BOOL FAR PASCAL ColorDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LONG lParam)
++BOOL FAR PASCAL ColorDlgProc(HWND hDlg, WORD wMsg, WORD wParam, LPARAM lParam)
+ {
+   WORD wTemp;
+   int temp;
+@@ -356,7 +356,7 @@
+                 wReturn = (wParam == IDOK);
+                 if (wReturn && pCI->lpChooseColor->lpfnHook &&
+                              (*pCI->lpChooseColor->lpfnHook)(hDlg, msgCOLOROK,
+-                                           0, (LONG)(LPSTR)pCI->lpChooseColor))
++                                           0, (LPARAM)(uintptr_t)pCI->lpChooseColor))
+                     break;
+ 
+               case IDABORT:
+@@ -659,29 +659,27 @@
+           lpDlg = szDialog;
+         }
+ 
+-      if (!(hRes = FindResource(hInst, lpDlg, RT_DIALOG)))
++      if (0)
+         {
+           dwExtError = CDERR_FINDRESFAILURE;
+           goto TERMINATE;
+         }
+-      if (!(hDlgTemplate = LoadResource(hInst, hRes)))
++      if (0)
+         {
+           dwExtError = CDERR_LOADRESFAILURE;
+           goto TERMINATE;
+         }
+     }
+ 
+-  if (LockResource(hDlgTemplate))
++  if (1)
+     {
+-      bReturn = DialogBoxIndirectParam(hinsCur, hDlgTemplate,
+-                        lpChooseColor->hwndOwner, (DLGPROC) ColorDlgProc,
+-                        (LPARAM) lpChooseColor);
++      bReturn = DialogBoxParam(hInst, lpDlg, lpChooseColor->hwndOwner, (DLGPROC)ColorDlgProc, (LPARAM)(uintptr_t)lpChooseColor);
+       if (bReturn == -1)
+         {
+           dwExtError = CDERR_DIALOGFAILURE;
+           bReturn = 0;
+         }
+-      UnlockResource(hDlgTemplate);
++      /* direct DialogBoxParam */
+     }
+ TERMINATE:
+   glpfnColorHook = 0;
+@@ -864,8 +862,8 @@
+   hBox1 = GetDlgItem(hDlg, COLOR_BOX1);
+   hCustom1 = GetDlgItem(hDlg, COLOR_CUSTOM1);
+   lpprocStatic = (WNDPROC) GetWindowLong(hBox1, GWL_WNDPROC);
+-  SetWindowLong(hBox1, GWL_WNDPROC, (LPARAM)(LONG)(FARPROC)WantArrows);
+-  SetWindowLong(hCustom1, GWL_WNDPROC, (LPARAM)(LONG)(FARPROC)WantArrows);
++  SetWindowLong(hBox1, GWL_WNDPROC, (LPARAM)(uintptr_t)WantArrows);
++  SetWindowLong(hCustom1, GWL_WNDPROC, (LPARAM)(uintptr_t)WantArrows);
+ 
+   GetWindowRect(hBox1, (LPRECT)&rRect);
+   ScreenToClient(hDlg, (LPPOINT)&rRect.left);
+@@ -1093,7 +1091,7 @@
+                 GetWindowLong(hCtlSolid, GWL_STYLE) & (~WS_TABSTOP));
+ 
+   if (lpCC->Flags & CC_ENABLEHOOK)
+-     return((*lpCC->lpfnHook)(hDlg, WM_INITDIALOG, wParam,(LONG)lpCC));
++     return((*lpCC->lpfnHook)(hDlg, WM_INITDIALOG, wParam,(LPARAM)(uintptr_t)lpCC));
+   return(TRUE);
+ }
+ 
+@@ -1134,7 +1132,7 @@
+ }
+ 
+ 
+-LONG FAR PASCAL WantArrows(HWND hWnd, unsigned msg, WPARAM wParam, LPARAM lParam)
++LRESULT FAR PASCAL WantArrows(HWND hWnd, unsigned msg, WPARAM wParam, LPARAM lParam)
+ {
+   PCOLORINFO pCI;
+   RECT rcTemp;
+@@ -1149,7 +1147,7 @@
+ 
+       case WM_KEYDOWN:
+       case WM_CHAR:
+-        return((LONG)SendMessage(GetParent(hWnd), msg, wParam, lParam));
++        return(SendMessage(GetParent(hWnd), msg, wParam, lParam));
+         break;
+ 
+       case WM_SETFOCUS:

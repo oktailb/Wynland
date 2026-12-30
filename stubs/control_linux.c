@@ -257,16 +257,7 @@ WORD WNetGetErrorText(WORD nErr, LPSTR buf, LPWORD cb) {
 }
 
 /* ---- Minimal Win16 UI / string / setup helpers required by control applets ---- */
-/* CallWindowProc is provided by libwyn31 (wyn_user.c). */
-
-int DialogBoxParam(HINSTANCE hInst, LPCSTR tmpl, HWND hwndParent, FARPROC lpfn, LPARAM lp) {
-    (void)lp;
-    return DialogBox(hInst, tmpl, hwndParent, lpfn);
-}
-
-int wvsprintf(LPSTR out, LPCSTR fmt, va_list ap) {
-    return vsprintf(out, fmt, ap);
-}
+/* CallWindowProc, DialogBoxParam, and wvsprintf are provided by libwyn31. */
 
 UINT LocalSize(HLOCAL hMem) {
     (void)hMem;
@@ -312,12 +303,7 @@ LPSTR StrRChr(LPCSTR s, LPCSTR end, char ch) {
 LPSTR StrStr(LPCSTR s, LPCSTR sub) { return (s && sub) ? strstr((char *)s, sub) : NULL; }
 LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, sub) : NULL; }
 
-BOOL EqualRect(const RECT *a, const RECT *b) {
-    return a && b && a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
-}
-
-HWND ChildWindowFromPoint(HWND hWnd, POINT pt) { (void)pt; return hWnd; }
-BOOL ClipCursor(const RECT *rc) { (void)rc; return TRUE; }
+/* EqualRect, ChildWindowFromPoint, ClipCursor are provided by libwyn31. */
 /* CreateBitmap is provided by libwyn31 (wyn_gdi.c). */
 HBRUSH CreatePatternBrush(HBITMAP hbmp) { (void)hbmp; return GetStockObject(LTGRAY_BRUSH); }
 HRGN CreateRectRgnIndirect(const RECT *rc) { (void)rc; return 0; }

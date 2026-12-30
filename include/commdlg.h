@@ -42,7 +42,7 @@ typedef struct tagCHOOSEFONT {
     LPCSTR    lpTemplateName;
     HINSTANCE hInstance;
     LPSTR     lpszStyle;
-    WORD      nFontType;
+    UINT      nFontType;
     INT       nSizeMin;
     INT       nSizeMax;
 } CHOOSEFONT, *LPCHOOSEFONT;
@@ -102,9 +102,15 @@ DWORD CommDlgExtendedError(void);
 #define FR_REPLACEALL         0x00000020L
 #define FR_DIALOGTERM         0x00000040L
 #define FR_SHOWHELP           0x00000080L
-#define FR_HIDEUPDOWN         0x00000400L
-#define FR_HIDEMATCHCASE      0x00000800L
-#define FR_HIDEWHOLEWORD      0x00001000L
+#define FR_ENABLEHOOK         0x00000100L
+#define FR_ENABLETEMPLATE     0x00000200L
+#define FR_NOUPDOWN           0x00000400L
+#define FR_NOMATCHCASE        0x00000800L
+#define FR_NOWHOLEWORD        0x00001000L
+#define FR_ENABLETEMPLATEHANDLE 0x00002000L
+#define FR_HIDEUPDOWN         0x00004000L
+#define FR_HIDEMATCHCASE      0x00008000L
+#define FR_HIDEWHOLEWORD      0x00010000L
 
 #define FINDMSGSTRING "commdlg_FindReplace"
 #define HELPMSGSTRING "commdlg_help"
@@ -116,8 +122,8 @@ typedef struct tagFINDREPLACE {
     DWORD     Flags;
     LPSTR     lpstrFindWhat;
     LPSTR     lpstrReplaceWith;
-    WORD      wFindWhatLen;
-    WORD      wReplaceWithLen;
+    UINT      wFindWhatLen;
+    UINT      wReplaceWithLen;
     LPARAM    lCustData;
     UINT      (*lpfnHook)(HWND, UINT, WPARAM, LPARAM);
     LPCSTR    lpTemplateName;

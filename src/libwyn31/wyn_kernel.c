@@ -673,10 +673,7 @@ BOOL WINNLSEnableIME(HWND hwnd, BOOL bEnable) {
     return FALSE;
 }
 
-BOOL ChooseFont(LPCHOOSEFONT lpcf) {
-    (void)lpcf;
-    return FALSE;
-}
+BOOL ChooseFont(LPCHOOSEFONT lpcf); /* provided by compiled sdk/commdlg/font.c */
 
 /* ---- Strings ---- */
 LPSTR lstrcpy(LPSTR lpDst, LPCSTR lpSrc) {

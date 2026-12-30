@@ -79,12 +79,12 @@ ATOM DeleteAtom(ATOM a) { (void)a; return 0; }
 UINT GetAtomName(ATOM a, LPSTR b, int n) { (void)a; if (b && n > 0) b[0] = '\0'; return 0; }
 /* CreateDC/CreateIC provided by libwyn31 (wyn_gdi.c). */
 HMENU CreatePopupMenu(void) { return 0; }
-int DialogBoxParam(HINSTANCE hi, LPCSTR t, HWND p, FARPROC f, LPARAM lp) { (void)lp; return DialogBox(hi, t, p, f); }
+/* DialogBoxParam is provided by libwyn31 (wyn_user.c). */
 BOOL DPtoLP(HDC h, POINT *pts, int n) { (void)h;(void)pts;(void)n; return TRUE; }
 BOOL LPtoDP(HDC h, POINT *pts, int n) { (void)h;(void)pts;(void)n; return TRUE; }
 BOOL EnumChildWindows(HWND p, FARPROC cb, LPARAM lp) { (void)p;(void)cb;(void)lp; return TRUE; }
 BOOL EnumWindows(FARPROC cb, LPARAM lp) { (void)cb;(void)lp; return TRUE; }
-int EnumFonts(HDC h, LPCSTR f, FARPROC cb, LPARAM lp) { (void)h;(void)f;(void)cb;(void)lp; return 0; }
+/* EnumFonts is provided by libwyn31 (wyn_gdi.c). */
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
 UINT GetCaretBlinkTime(void) { return 530; }
 UINT GetMenuState(HMENU m, UINT id, UINT f) { (void)m;(void)id;(void)f; return 0; }
