@@ -738,20 +738,27 @@ LONG _llseek(HFILE hFile, LONG lOffset, int iOrigin) {
 }
 
 HFILE OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle) {
-    if (!lpFileName) return (HFILE)-1;
+    char target[sizeof(((OFSTRUCT *)0)->szPathName)];
+    if ((uStyle & OF_REOPEN) && lpReOpenBuff && lpReOpenBuff->szPathName[0]) {
+        snprintf(target, sizeof(target), "%s", lpReOpenBuff->szPathName);
+    } else if (lpFileName) {
+        snprintf(target, sizeof(target), "%s", lpFileName);
+    } else {
+        return (HFILE)-1;
+    }
     if (lpReOpenBuff) {
         memset(lpReOpenBuff, 0, sizeof(*lpReOpenBuff));
         lpReOpenBuff->cBytes = (BYTE)sizeof(*lpReOpenBuff);
-        snprintf(lpReOpenBuff->szPathName, sizeof(lpReOpenBuff->szPathName), "%s", lpFileName);
+        snprintf(lpReOpenBuff->szPathName, sizeof(lpReOpenBuff->szPathName), "%s", target);
     }
     if (uStyle & OF_DELETE) {
-        return (unlink(lpFileName) == 0) ? 0 : (HFILE)-1;
+        return (unlink(target) == 0) ? 0 : (HFILE)-1;
     }
     if (uStyle & OF_PARSE) {
         return 0;
     }
     if (uStyle & OF_EXIST) {
-        return (access(lpFileName, F_OK) == 0) ? 0 : (HFILE)-1;
+        return (access(target, F_OK) == 0) ? 0 : (HFILE)-1;
     }
     int flags = O_RDONLY;
     if (uStyle & OF_CREATE) {
@@ -761,7 +768,7 @@ HFILE OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle) {
     } else if ((uStyle & 3) == OF_READWRITE) {
         flags = O_RDWR;
     }
-    int fd = open(lpFileName, flags, 0644);
+    int fd = open(target, flags, 0644);
     if (fd < 0 && lpReOpenBuff) lpReOpenBuff->nErrCode = 2;
     return (HFILE)fd;
 }
