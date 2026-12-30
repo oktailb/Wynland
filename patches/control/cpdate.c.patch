@@ -1,0 +1,13 @@
+--- cpdate.c
++++ cpdate.c
+@@ -298,8 +298,8 @@
+   if (!bDate && !bAMPM)
+     {
+       MoveWindow(hAMPMList, X, Rect.top, nAMPMlength, nHeight, FALSE);
+-      SendMessage(hAMPMList, LB_INSERTSTRING, -1, (DWORD)(LPSTR)sz1159);
+-      SendMessage(hAMPMList, LB_INSERTSTRING, -1, (DWORD)(LPSTR)sz2359);
++      SendMessage(hAMPMList, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)sz1159);
++      SendMessage(hAMPMList, LB_INSERTSTRING, -1, (LPARAM)(uintptr_t)(LPSTR)sz2359);
+       SendMessage(hAMPMList, LB_SETCURSEL, -1, 0);
+     }
+   EnableWindow(hAMPMList, !bAMPM);

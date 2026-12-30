@@ -1,0 +1,82 @@
+--- cpnet.c
++++ cpnet.c
+@@ -86,7 +86,7 @@
+ 
+   /* Set tab stops at 1.5 * the error string length */
+   i = wErrLen * 6;
+-  SendMessage(hLB, LB_SETTABSTOPS, 1, (LONG)(LPINT)&i);
++  SendMessage(hLB, LB_SETTABSTOPS, 1, (LPARAM)(uintptr_t)(LPINT)&i);
+ 
+   EnableWindow(GetDlgItem(hDlg, NETPRN_DISCON), FALSE);
+ 
+@@ -95,7 +95,7 @@
+   for (i = 0; i < nTotalEntries; i++)
+     {
+       szPort = szLine + wErrLen;
+-      SendMessage(hCB, CB_GETLBTEXT, i, (LONG)(LPSTR)szPort);
++      SendMessage(hCB, CB_GETLBTEXT, i, (LPARAM)(uintptr_t)(LPSTR)szPort);
+ 
+       wLen = sizeof(szLine) - wErrLen;
+       switch (WNetGetConnection(szPort, szPath, (LPWORD)&wLen))
+@@ -110,7 +110,7 @@
+ 	  case WN_SUCCESS:
+ 	    lstrcat(szPort, "   ");
+ 	    lstrcat(szPort, szPath);
+-	    j = (short) SendMessage(hLB, LB_ADDSTRING, 0, (LONG)(LPSTR)szPort);
++	    j = (short) SendMessage(hLB, LB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szPort);
+ 	    switch (j)
+ 	      {
+ 		case LB_ERR:
+@@ -190,7 +190,7 @@
+ {
+   LPSTR psz;
+ 
+-  SendMessage(hLB, LB_GETTEXT, i, (LONG)(LPSTR)szPort);
++  SendMessage(hLB, LB_GETTEXT, i, (LPARAM)(uintptr_t)(LPSTR)szPort);
+   if (psz = StrChr(szPort, ':'))
+       *psz = '\0';
+   if (psz = StrChr(szPort, '\t'))
+@@ -367,13 +367,13 @@
+               hLB = GetDlgItem(hDlg, NETPRN_PORT);
+               nCurSel = (int)SendMessage(hLB, CB_GETCURSEL, 0, 0L);
+               i = (short) SendMessage(hLB, CB_GETLBTEXT, nCurSel,
+-		    (LONG)(LPSTR)szPort);
++		    (LPARAM)(uintptr_t)(LPSTR)szPort);
+               if (bColonStripped = (szPort[lstrlen(szPort) - 1] == ':'))
+                   szPort[lstrlen(szPort) - 1] = '\0';
+               SendDlgItemMessage(hDlg, NETPRN_PATH, WM_GETTEXT, 128,
+-		    (LONG)(LPSTR)szPath);
++		    (LPARAM)(uintptr_t)(LPSTR)szPath);
+               SendDlgItemMessage(hDlg, NETPRN_PASSWD, WM_GETTEXT, 32,
+-		    (LONG)(LPSTR)szPassword);
++		    (LPARAM)(uintptr_t)(LPSTR)szPassword);
+               i = WNetAddConnection(szPath, szPassword, szPort);
+               switch (i)
+                 {
+@@ -484,7 +484,7 @@
+ 
+          pstrT = szBuffer;
+          while (*pstrT) {
+-            SendMessage (hwndLB,LB_ADDSTRING,0,(DWORD)(LPSTR) pstrT);
++            SendMessage (hwndLB,LB_ADDSTRING,0,(LPARAM)(uintptr_t)(LPSTR) pstrT);
+             while (*pstrT)
+                pstrT++;
+             pstrT++;
+@@ -500,7 +500,7 @@
+                iSel = (int) SendMessage (hwndLB,LB_GETCURSEL,0,0L);
+                if (iSel == LB_ERR)
+                   break;
+-               SendMessage (hwndLB,LB_GETTEXT,iSel,(LONG)(LPSTR)szTempField);
++               SendMessage (hwndLB,LB_GETTEXT,iSel,(LPARAM)(uintptr_t)(LPSTR)szTempField);
+                SendMessage (hwndLB,LB_DELETESTRING,iSel,0L);
+                SendMessage (hwndLB,LB_SETCURSEL,0,0L);
+                WritePrivateProfileString (szPrevious,szTempField,NULL,
+@@ -517,7 +517,7 @@
+                *szTempField = NULL;
+                iSel = (int) SendMessage (hwndLB,LB_GETCURSEL,0,0L);
+                if (iSel != LB_ERR)
+-                  SendMessage (hwndLB,LB_GETTEXT,iSel,(LONG)(LPSTR)
++                  SendMessage (hwndLB,LB_GETTEXT,iSel,(LPARAM)(uintptr_t)(LPSTR)
+                                szTempField);
+                EndDialog(hDlg, TRUE);
+                break;

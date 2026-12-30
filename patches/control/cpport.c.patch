@@ -1,0 +1,74 @@
+--- cpport.c
++++ cpport.c
+@@ -56,7 +56,7 @@
+   char szTest[133];
+   LPSTR pszVerify;
+ 
+-  SendDlgItemMessage(hDlg,PORT_BAUDRATE, WM_GETTEXT, sizeof(szTest), (LONG)(LPSTR)szTest);
++  SendDlgItemMessage(hDlg,PORT_BAUDRATE, WM_GETTEXT, sizeof(szTest), (LPARAM)(uintptr_t)(LPSTR)szTest);
+   for (pszVerify = szTest; *pszVerify != '\0'; pszVerify++)
+     {
+       if ((*pszVerify < '0') || (*pszVerify > '9'))
+@@ -114,7 +114,7 @@
+               break;
+         }
+       if (nBaudRates[nIndex] == 0)
+-          SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_ADDSTRING, 0, (LONG)(LPSTR)pszCur);
++          SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)pszCur);
+       SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_SETCURSEL, nIndex, 0L);
+     }
+ 
+@@ -202,7 +202,7 @@
+ 
+    /* Get the baud rate */
+ 
+-   SendDlgItemMessage (hDlg,PORT_BAUDRATE,WM_GETTEXT,18, (LONG)(LPSTR)szBuild);
++   SendDlgItemMessage (hDlg,PORT_BAUDRATE,WM_GETTEXT,18, (LPARAM)(uintptr_t)(LPSTR)szBuild);
+ 
+    /* Get the parity setting */
+ 
+@@ -389,7 +389,7 @@
+         for (nIndex = 0; nBaudRates[nIndex]; nIndex++)
+           {
+             itoa(nBaudRates[nIndex], szTitle);
+-            SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_ADDSTRING, 0, (LONG)(LPSTR) szTitle);
++            SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR) szTitle);
+           }
+         SendDlgItemMessage(hDlg, PORT_BAUDRATE, CB_SETCURSEL, DEF_BAUD, 0L);
+ 
+@@ -397,7 +397,7 @@
+           {
+             itoa(nDataBits[nIndex], szTitle);
+             SendDlgItemMessage (hDlg,PORT_DATABITS,CB_ADDSTRING,0, 
+-                                (LONG)(LPSTR) szTitle);
++                                (LPARAM)(uintptr_t)(LPSTR) szTitle);
+           }
+         SendDlgItemMessage (hDlg,PORT_DATABITS,CB_SETCURSEL,DEF_WORD,0L);
+ 
+@@ -518,10 +518,10 @@
+ 	  */
+          LoadString(hInst, MYPORT, szDef, sizeof(szDef));
+          SendDlgItemMessage(hDlg, PORT_BASEIO, CB_ADDSTRING, 0,
+-	       (LONG)(LPSTR)szDef);
++	       (LPARAM)(uintptr_t)(LPSTR)szDef);
+          for (nIndex = 0; *pszBaseIO[nIndex]; nIndex++)
+             SendDlgItemMessage(hDlg, PORT_BASEIO, CB_ADDSTRING, 0,
+-		  (LONG)(LPSTR)pszBaseIO[nIndex]);
++		  (LPARAM)(uintptr_t)(LPSTR)pszBaseIO[nIndex]);
+ 
+          /* Put initial values in edit boxes; note that szDef still
+ 	  * contains "(None)"
+@@ -534,11 +534,11 @@
+ 	 SetDlgItemText(hDlg, PORT_BASEIO, szTitle);
+ 
+          SendDlgItemMessage(hDlg, PORT_IRQ, CB_ADDSTRING, 0,
+-	       (LONG)(LPSTR)szDef);
++	       (LPARAM)(uintptr_t)(LPSTR)szDef);
+          for (nIndex=IRQMAX; nIndex>=IRQMIN; --nIndex) {
+ 	    wsprintf(szTitle, "%d", nIndex);
+             SendDlgItemMessage(hDlg, PORT_IRQ, CB_ADDSTRING, 0,
+-		  (LONG)(LPSTR)szTitle);
++		  (LPARAM)(uintptr_t)(LPSTR)szTitle);
+ 	 }
+ 	 SendDlgItemMessage(hDlg, PORT_IRQ, CB_SETCURSEL,
+ 	       (HIWORD(dwBaseIrq)>=IRQMIN && HIWORD(dwBaseIrq)<=IRQMAX) ?

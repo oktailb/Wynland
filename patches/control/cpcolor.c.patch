@@ -1,0 +1,137 @@
+--- cpcolor.c
++++ cpcolor.c
+@@ -452,7 +452,7 @@
+    /* Get scheme name */
+ 
+    if (temp = (short) SendMessage (hSchemeList,CB_GETCURSEL,0,0L)) {
+-      SendMessage (hSchemeList,CB_GETLBTEXT,temp,(LONG)(LPSTR) szSchemeName);
++      SendMessage (hSchemeList,CB_GETLBTEXT,temp,(LPARAM)(uintptr_t)(LPSTR) szSchemeName);
+ 
+    pszScan = szSchemeName;
+ 
+@@ -475,7 +475,7 @@
+    /* Get string id in list box and delete it */
+ 
+    if ((id = (short) SendMessage (hSchemeList,CB_FINDSTRING,
+-                                  -1, (LONG)(LPSTR) szNew)) != CB_ERR)
++                                  -1, (LPARAM)(uintptr_t)(LPSTR) szNew)) != CB_ERR)
+       SendMessage (hSchemeList, CB_DELETESTRING, id, 0L);
+                     
+    /* Generate new scheme string for 3.1 format */
+@@ -500,7 +500,7 @@
+    lstrcat( szSchemeName, szEqual);
+    lstrcat( szSchemeName, szNew);
+    temp = (short) SendMessage(hSchemeList,(id == CB_ERR) ? CB_ADDSTRING : 
+-                              CB_INSERTSTRING,id,(LONG)(LPSTR) szSchemeName);
++                              CB_INSERTSTRING,id,(LPARAM)(uintptr_t)(LPSTR) szSchemeName);
+    SendMessage (hSchemeList,CB_SETCURSEL,temp,0L);
+ }
+ 
+@@ -644,7 +644,7 @@
+   if ((!(lpDIS->itemAction & (ODA_SELECT | ODA_FOCUS | ODA_DRAWENTIRE))) || (lpDIS->itemID == -1))
+       return FALSE;
+ 
+-  SendMessage(lpDIS->hwndItem, CB_GETLBTEXT, lpDIS->itemID, (LONG)(LPSTR)szEntry);
++  SendMessage(lpDIS->hwndItem, CB_GETLBTEXT, lpDIS->itemID, (LPARAM)(uintptr_t)(LPSTR)szEntry);
+   nLen = (*lpStrFunc)((LPSTR)szEntry);
+ 
+   if (lpDIS->itemAction & (ODA_DRAWENTIRE | ODA_SELECT))
+@@ -1222,7 +1222,7 @@
+           /* Note current Scheme, search through all schemes? */
+                 temp = (short) SendMessage(hSchemeList,CB_GETCURSEL, 0, 0L);
+                 if ((temp < 0) || (SendMessage(hSchemeList, CB_GETLBTEXT, temp,
+-                                                      (LONG)(LPSTR)szNew) < 0))
++                                                      (LPARAM)(uintptr_t)(LPSTR)szNew) < 0))
+                     szNew[0] = '\0';
+ 
+                 bTemp = WritePrivateProfileString(szCurrent,
+@@ -1278,7 +1278,7 @@
+ 
+               case COLOR_REMOVE:
+                 id = (short) SendMessage(hSchemeList, CB_GETCURSEL, 0, 0L);
+-                SendMessage(hSchemeList, CB_GETLBTEXT, id, (LONG)(LPSTR)szNew);
++                SendMessage(hSchemeList, CB_GETLBTEXT, id, (LPARAM)(uintptr_t)(LPSTR)szNew);
+                 pszScan = szNew;
+ #ifdef DBCS
+                 while (*(pszScan=AnsiNext(pszScan)) != '=')
+@@ -1326,7 +1326,7 @@
+                      --id;
+                   SendMessage(hSchemeList, CB_SETCURSEL, id, 0L);
+                   SendMessage(hSchemeList, CB_GETLBTEXT, id,
+-                                                       (LONG)(LPSTR)szNew);
++                                                       (LPARAM)(uintptr_t)(LPSTR)szNew);
+                   SchemeSelection(szNew);
+                   }
+                 break;
+@@ -1337,7 +1337,7 @@
+ 		      >= 0)
+                   {
+                     SendMessage(hSchemeList, CB_GETLBTEXT, temp,
+-                                                    (LONG)(LPSTR)szSchemeName);
++                                                    (LPARAM)(uintptr_t)(LPSTR)szSchemeName);
+ #ifdef DBCS
+                     while (*(pszScan=AnsiNext(pszScan)) != '=')
+ 			;
+@@ -1355,7 +1355,7 @@
+                     lstrcpy(szNew, szSchemeName);
+                     lstrcat(szNew, szEqual);
+                     if ((id = (short) SendMessage(hSchemeList, CB_FINDSTRING,
+-                                      -1, (LONG)(LPSTR)szNew)) != CB_ERR)
++                                      -1, (LPARAM)(uintptr_t)(LPSTR)szNew)) != CB_ERR)
+                       {
+                         SendMessage(hSchemeList, CB_DELETESTRING, id, 0L);
+                       }
+@@ -1373,7 +1373,7 @@
+                     lstrcat(szSchemeName,  szNew);
+                     temp = (short) SendMessage(hSchemeList,
+                             (id == CB_ERR) ? CB_ADDSTRING : CB_INSERTSTRING,
+-                                                id, (LONG)(LPSTR) szSchemeName);
++                                                id, (LPARAM)(uintptr_t)(LPSTR) szSchemeName);
+                     SendMessage(hSchemeList, CB_SETCURSEL, temp, 0L);
+                     EnableWindow(GetDlgItem(hDlg, COLOR_REMOVE), TRUE);
+                   }
+@@ -1387,7 +1387,7 @@
+                     if (temp >= 0)
+                       {
+                         SendMessage(hSchemeList, CB_GETLBTEXT, temp,
+-                                                       (LONG)(LPSTR)szNew);
++                                                       (LPARAM)(uintptr_t)(LPSTR)szNew);
+                         SchemeSelection(szNew);
+ 
+ 			/* We need to invalidate this Window so that it will
+@@ -2031,7 +2031,7 @@
+                                             szTemp2, pszCtlIni);
+       lstrcat(szTemp, szEqual);
+       lstrcat(szTemp, szTemp2);
+-      SendMessage(hSchemeList, CB_ADDSTRING, 0, (LONG)(LPSTR) szTemp);
++      SendMessage(hSchemeList, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR) szTemp);
+     }
+ 
+   hInstDisplay = GetModuleHandle(szDisplay);
+@@ -2063,7 +2063,7 @@
+                    pszScan += lstrlen(pszScan);
+                 }
+ 	      lstrcpy(pszScan, "0,ffffff");
+-              SendMessage(hSchemeList,CB_INSERTSTRING,0,(LONG)(LPSTR)szDefStr);
++              SendMessage(hSchemeList,CB_INSERTSTRING,0,(LPARAM)(uintptr_t)(LPSTR)szDefStr);
+               UnlockResource (hCT);
+             }
+           FreeResource (hCT);
+@@ -2082,7 +2082,7 @@
+                     pszCtlIni);
+       szTemp[i] = '=';
+       if (SendMessage(hSchemeList, CB_SELECTSTRING, -1,
+-                                       (LONG)(LPSTR)szTemp) == CB_ERR)
++                                       (LPARAM)(uintptr_t)(LPSTR)szTemp) == CB_ERR)
+           SendMessage(hSchemeList, CB_SETCURSEL, 0, 0L);
+     }
+ /* Enable the Remove button only if a scheme is selected, and if the
+@@ -2106,7 +2106,7 @@
+       bErrMem = bErrMem || !LoadString(hInst, nElementIndex + COLOR,
+ 	    szTemp, PATHMAX);
+       bErrMem = bErrMem || (SendMessage(hElementList, CB_ADDSTRING, 0,
+-	    (LONG)(LPSTR) szTemp) == CBN_ERRSPACE);
++	    (LPARAM)(uintptr_t)(LPSTR) szTemp) == CBN_ERRSPACE);
+     }
+ 
+   /* The following was modofied by C. Stevens, Sept 90.  The indeces

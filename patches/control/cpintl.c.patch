@@ -1,0 +1,110 @@
+--- cpintl.c
++++ cpintl.c
+@@ -664,7 +664,7 @@
+   while (1)
+     {
+       if((nCurCountry=(short)SendMessage(hLBName, CB_FINDSTRING, count,
+-            (DWORD)(LPSTR)Current.sCountry)) <= count)
++            (LPARAM)(uintptr_t)(LPSTR)Current.sCountry)) <= count)
+         {
+           nCurCountry = nCountry - 1;
+           break;
+@@ -694,7 +694,7 @@
+       while (1)
+         {
+           if((nCurLang=(short)SendMessage(hLBName, CB_FINDSTRING, count,
+-                (DWORD)(LPSTR)szLBEntry)) <= count)
++                (LPARAM)(uintptr_t)(LPSTR)szLBEntry)) <= count)
+               goto LangDLLFailure;
+           if((short)SendMessage(hLBName, CB_GETLBTEXTLEN, nCurLang, 0L) == nLen)
+               break;
+@@ -706,7 +706,7 @@
+ LangDLLFailure:
+       LoadString(hInst, KBD+1, szLBEntry, sizeof(szLBEntry));
+       if ((nCurLang=(short)SendMessage(hLBDBase, LB_FINDSTRING, -1,
+-            (DWORD)(LPSTR)szLBEntry)) < 0)
++            (LPARAM)(uintptr_t)(LPSTR)szLBEntry)) < 0)
+           nCurLang = 0;
+     }
+   SendMessage(hLBName, CB_SETCURSEL, nCurLang, 0L);
+@@ -728,7 +728,7 @@
+   else
+       pszTemp = "usadll";
+   if ((nCurKbd=(short)SendMessage(hLBDBase, LB_FINDSTRING, -1,
+-        (DWORD)(LPSTR)pszTemp)) >= 0)
++        (LPARAM)(uintptr_t)(LPSTR)pszTemp)) >= 0)
+     {
+       SendMessage(hLBName, CB_DELETESTRING, nCurKbd, 0L);
+       SendMessage(hLBDBase, LB_DELETESTRING, nCurKbd, 0L);
+@@ -747,7 +747,7 @@
+       LocalFree(hTemp);
+ 
+       if ((nCurKbd=(short)SendMessage(hLBDBase, LB_FINDSTRING, -1,
+-            (DWORD)(LPSTR)szLBEntry)) < 0)
++            (LPARAM)(uintptr_t)(LPSTR)szLBEntry)) < 0)
+           goto CannotFindKbdDll;
+     }
+   else
+@@ -755,7 +755,7 @@
+ CannotFindKbdDll:
+       LoadString(hInst, KBD + 2, szLBEntry, sizeof(szLBEntry));
+       if ((nCurKbd=(short)SendMessage(hLBDBase, LB_FINDSTRING, -1,
+-            (DWORD)(LPSTR)szLBEntry)) < 0)
++            (LPARAM)(uintptr_t)(LPSTR)szLBEntry)) < 0)
+           nCurKbd = 0;
+     }
+   SendMessage(hLBName, CB_SETCURSEL, nCurKbd, 0L);
+@@ -767,7 +767,7 @@
+     {
+       LoadString(hInst, count + MEASUREMENTSYS, szLBEntry, sizeof(szLBEntry));
+       SendDlgItemMessage(hDlg, INTL_MEASUREMENT, CB_ADDSTRING, NULL,
+-            (LONG)(LPSTR)szLBEntry);
++            (LPARAM)(uintptr_t)(LPSTR)szLBEntry);
+     }
+ 
+ /* now fill the dialog box */
+@@ -834,7 +834,7 @@
+       return;
+ 
+   SendDlgItemMessage(hDlg, INTL_COUNTRY_DBASE, LB_GETTEXT, nCurCountry=nNation,
+-	(DWORD)(LPSTR)(spszCountry=szCountry));
++	(LPARAM)(uintptr_t)(LPSTR)(spszCountry=szCountry));
+   DecodeCountryString(&Current);
+   TranslateShortDate(&Current);
+   FillIntlDlg(hDlg, &Current);
+@@ -898,7 +898,7 @@
+    */
+   if ((nCurrent=(short)SendMessage(hCB, CB_GETCURSEL, NULL, 0L)) == nOriginal)
+       return(TRUE);
+-  SendMessage(hLB, LB_GETTEXT, nCurrent, (DWORD)(LPSTR)(pszDName=szDriverName));
++  SendMessage(hLB, LB_GETTEXT, nCurrent, (LPARAM)(uintptr_t)(LPSTR)(pszDName=szDriverName));
+ 
+   if (StrChr(szDriverName, ':'))
+     {
+@@ -925,7 +925,7 @@
+     {
+       if (SystemParametersInfo(SPI_LANGDRIVER, 0, (LPSTR)szDrv, TRUE))
+ 	{
+-	  SendMessage(hCB, CB_GETLBTEXT, nCurrent, (LONG)(LPSTR)szTemp);
++	  SendMessage(hCB, CB_GETLBTEXT, nCurrent, (LPARAM)(uintptr_t)(LPSTR)szTemp);
+ 	  LoadString(hInst, UTILS + 7, szSection, sizeof(szSection));
+ 	  LoadString(hInst, UTILS + 4, szDriver, sizeof(szDriver));
+ 	  WritePrivateProfileString(szSection, szDriver, szTemp,
+@@ -1030,7 +1030,7 @@
+   if (item != CB_ERR)
+     {
+       SendDlgItemMessage(hDlg, INTL_COUNTRY, CB_GETLBTEXT, item,
+-            (LONG)(LPSTR)szCountry);
++            (LPARAM)(uintptr_t)(LPSTR)szCountry);
+     }
+   else
+     {
+@@ -1093,7 +1093,7 @@
+   // WriteProfileString(szIntl, pszWinIntl[item++], Current.sLanguage);
+   SendDlgItemMessage(hDlg, INTL_LANGUAGE_DBASE, LB_GETTEXT,
+ 	(WORD)SendDlgItemMessage(hDlg, INTL_LANGUAGE, CB_GETCURSEL, NULL, 0L),
+-	(LONG)(LPSTR)szCountry);
++	(LPARAM)(uintptr_t)(LPSTR)szCountry);
+   /* We know that our inf parsing code strips off leading blanks, and the
+    * language code is exactly 3 chars
+    */

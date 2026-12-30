@@ -9,6 +9,15 @@
  
  BOOL FAR PASCAL LibMain(HANDLE hInstance, WORD wHeapSize, LPSTR lpszCmdLine)
  {
+@@ -246,7 +246,7 @@
+       else 
+ 	{
+ 	  temp = DoDialogBoxParam(DLG_NETPRN, hDlg, NetPrnDlg,
+-		IDH_DLG_NETPRINT, (LONG)(LPSTR)pszPort);
++		IDH_DLG_NETPRINT, (LPARAM)(uintptr_t)(LPSTR)pszPort);
+ 	  hwndNetPrnDlg = 0;
+ 	}
+     }
 @@ -290,11 +290,9 @@
  	/* Get the "Close" and "Continue" strings
  	 */
@@ -76,3 +85,12 @@
                  break;
  
  #endif
+@@ -683,7 +679,7 @@
+ 	       * invalid ID for all resources
+ 	       */
+ 	      ci.idIcon = 0;
+-	      (*lpfnDriver)(NULL, CPL_INQUIRE, 0L, (LONG)(LPSTR)&ci);
++	      (*lpfnDriver)(NULL, CPL_INQUIRE, 0L, (LPARAM)(uintptr_t)(LPSTR)&ci);
+ 
+ 	      if (ci.idIcon
+ 		    && (hIcon=LoadIcon(hMod, MAKEINTRESOURCE(ci.idIcon)))) {

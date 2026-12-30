@@ -1,0 +1,80 @@
+--- cpidate.c
++++ cpidate.c
+@@ -86,7 +86,7 @@
+   *szSample = '\0';
+   for (i = 0; i < 7; i++)
+     {
+-      SendMessage(hOrder[i], WM_GETTEXT, sizeof(szTemp), (LONG)(LPSTR)szTemp);
++      SendMessage(hOrder[i], WM_GETTEXT, sizeof(szTemp), (LPARAM)(uintptr_t)(LPSTR)szTemp);
+       lstrcat(szSample, szTemp);
+ 
+       /* Only put spaces after separators
+@@ -230,7 +230,7 @@
+        * and "'" is changed to "''"
+        */
+       if (pszFormat + SendMessage(hOrder[i++], WM_GETTEXT, sizeof(szTemp),
+-            (LONG)(LPSTR)szTemp) < pszEnd)
++            (LPARAM)(uintptr_t)(LPSTR)szTemp) < pszEnd)
+         {
+           *pszFormat++ = '\'';
+           pszTemp = szTemp;
+@@ -323,9 +323,9 @@
+ 
+   /* Put the separators into the appropriate controls
+    */
+-  SendMessage(hECSpace1, WM_SETTEXT, 0, (LONG)(LPSTR) (LongDF.LeadinSep));
+-  SendMessage(hECSpace2, WM_SETTEXT, 0, (LONG)(LPSTR) (LongDF.Sep[0]));
+-  SendMessage(hECSpace3, WM_SETTEXT, 0, (LONG)(LPSTR) (LongDF.Sep[1]));
++  SendMessage(hECSpace1, WM_SETTEXT, 0, (LPARAM)(uintptr_t)(LPSTR) (LongDF.LeadinSep));
++  SendMessage(hECSpace2, WM_SETTEXT, 0, (LPARAM)(uintptr_t)(LPSTR) (LongDF.Sep[0]));
++  SendMessage(hECSpace3, WM_SETTEXT, 0, (LPARAM)(uintptr_t)(LPSTR) (LongDF.Sep[1]));
+ 
+   return(nOrder);
+ }
+@@ -388,9 +388,9 @@
+    */
+   GetDate();
+   itoa(wDateTime[YEAR] % 100, szInput);
+-  SendMessage(hCBYear, CB_ADDSTRING, NULL,(LONG)(LPSTR)szInput);
++  SendMessage(hCBYear, CB_ADDSTRING, NULL,(LPARAM)(uintptr_t)(LPSTR)szInput);
+   itoa(wDateTime[YEAR], szInput);
+-  SendMessage(hCBYear, CB_ADDSTRING, NULL,(LONG)(LPSTR)szInput);
++  SendMessage(hCBYear, CB_ADDSTRING, NULL,(LPARAM)(uintptr_t)(LPSTR)szInput);
+ 
+   /* Initialize the DayOfWeek combobox
+    */
+@@ -398,7 +398,7 @@
+     {
+       if (!LoadString(hInst, DATE + i, szInput, sizeof(szInput)))
+           return(FALSE);
+-      SendMessage(hCBDayOfWeek, CB_ADDSTRING, NULL,(LONG)(LPSTR)szInput);
++      SendMessage(hCBDayOfWeek, CB_ADDSTRING, NULL,(LPARAM)(uintptr_t)(LPSTR)szInput);
+     }
+ 
+   /* Initialize the Day combobox
+@@ -406,20 +406,20 @@
+   szInput[0] = '0';
+   szInput[1] = '5';
+   szInput[2] = '\0';
+-  SendMessage(hCBDay, CB_ADDSTRING, 0, (LONG)(LPSTR)szInput+1);
+-  SendMessage(hCBDay, CB_ADDSTRING, 0, (LONG)(LPSTR)szInput);
++  SendMessage(hCBDay, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szInput+1);
++  SendMessage(hCBDay, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szInput);
+ 
+   /* Initialize the Month combobox; note that we assume szInput has
+    * "03" in it at this time.
+    */
+   szInput[1] = '3';
+-  SendMessage(hCBMonth, CB_ADDSTRING, 0, (LONG)(LPSTR)szInput+1);
+-  SendMessage(hCBMonth, CB_ADDSTRING, 0, (LONG)(LPSTR)szInput);
++  SendMessage(hCBMonth, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szInput+1);
++  SendMessage(hCBMonth, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szInput);
+   for (i = 0; i < 2; i++)
+     {
+       if (!LoadString(hInst, DATE + 3 + i, szInput, sizeof(szInput)))
+           return(FALSE);
+-      SendMessage(hCBMonth, CB_ADDSTRING, 0, (LONG)(LPSTR)szInput);
++      SendMessage(hCBMonth, CB_ADDSTRING, 0, (LPARAM)(uintptr_t)(LPSTR)szInput);
+     }
+ 
+   /* Parse the long date string, get the order, and set defaults if invalid
