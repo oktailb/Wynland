@@ -1,0 +1,11 @@
+--- scrolimg.c
++++ scrolimg.c
+@@ -22,7 +22,7 @@
+ extern RECT imageView;
+ extern int imageWid, imageHgt, paintWid, paintHgt;
+ 
+-void ScrolImg(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++void ScrolImg(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int     x, y, maxPos;
+    POINT   origin;

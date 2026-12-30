@@ -1,0 +1,11 @@
+--- brushdlg.c
++++ brushdlg.c
+@@ -19,7 +19,7 @@
+ 
+ extern int theBrush;
+ 
+-BOOL FAR PASCAL BrushDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL BrushDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static int selected, tempbrush;
+    static BOOL firstHilite;

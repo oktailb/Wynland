@@ -1,0 +1,11 @@
+--- zoomindp.c
++++ zoomindp.c
+@@ -61,7 +61,7 @@
+ 
+    switch(code) {
+    case WM_PAINT:
+-      lpps = (LPPAINTSTRUCT )MAKELONG(newPt.x, newPt.y);
++      lpps = *(LPPAINTSTRUCT *)&newPt;
+       XorCsr(lpps->hdc,csrPt,ZOOMINcsr);
+       break;
+ 

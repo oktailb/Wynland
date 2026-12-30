@@ -1,0 +1,11 @@
+--- parentwp.c
++++ parentwp.c
+@@ -64,7 +64,7 @@
+     WORD wParam, 
+     HWND hwnd);
+ 
+-long FAR PASCAL ParentWP(HWND hWnd, WORD message, WORD wParam, LONG lParam)
++long FAR PASCAL ParentWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static int Thing;
+    static int RepeatCount = 0;

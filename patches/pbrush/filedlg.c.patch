@@ -1,0 +1,11 @@
+--- filedlg.c
++++ filedlg.c
+@@ -51,7 +51,7 @@
+ 
+ extern WORD wFileType;
+ extern int fileMode;
+-extern char *namePtr, *pathPtr, *wildCard;
++extern char *namePtr, *pathPtr, wildCard[32];
+ extern int DlgCaptionNo;
+ extern BITMAPFILEHEADER_VER1 BitmapHeader;
+ extern RECT pickRect;

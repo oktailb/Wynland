@@ -1,0 +1,11 @@
+--- brushdp.c
++++ brushdp.c
+@@ -266,7 +266,7 @@
+ 
+    switch (code) {
+    case WM_PAINT:
+-      lpps = (LPPAINTSTRUCT)MAKELONG(thePt.x, thePt.y);
++      lpps = *(LPPAINTSTRUCT *)&thePt;
+       XorCsr(lpps->hdc, csrPt, theBrush);
+       break;
+ 

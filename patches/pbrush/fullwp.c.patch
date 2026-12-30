@@ -1,0 +1,11 @@
+--- fullwp.c
++++ fullwp.c
+@@ -24,7 +24,7 @@
+ extern HPALETTE hPalette;
+ extern int imageWid, imageHgt;
+ 
+-long FAR PASCAL FullWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++long FAR PASCAL FullWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int x, y, wid, hgt;
+    PAINTSTRUCT ps;

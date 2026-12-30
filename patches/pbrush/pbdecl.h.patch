@@ -1,0 +1,215 @@
+--- pbdecl.h
++++ pbdecl.h
+@@ -2,7 +2,7 @@
+ * Copyright (c) 1987 - 1991  Microsoft Corporation                      *
+ \***********************************************************************/
+ /* FILE: abortdlg.c */
+-BOOL PUBLIC AbortDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL PUBLIC AbortDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: abortprt.c */
+ BOOL PUBLIC AbortPrt(HDC printDC, short code);
+@@ -14,10 +14,10 @@
+ BOOL AllocTemp(int wid, int hgt, int planes, int pixelBits);
+ 
+ /* FILE: brushdlg.c */
+-BOOL FAR PASCAL BrushDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL BrushDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: brushdp.c */
+-void BrushDP(HWND hWnd, WORD code, WORD wParam, POINT thePt);
++void BrushDP(HWND hWnd, unsigned code, unsigned wParam, POINT thePt);
+ 
+ /* FILE: calcview.c */
+ void CalcView(void);
+@@ -27,21 +27,21 @@
+ int recalc(REGISTER int source, REGISTER int multip);
+ 
+ /* FILE: cleardlg.c */
+-BOOL FAR PASCAL ClearDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL ClearDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: coleradp.c */
+ void ColEraDP(HWND hWnd, WORD code, WORD wParam, POINT newPt);
+ 
+ /* FILE: colordlg.c */
+-BOOL FAR PASCAL ColorDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL ColorDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: colorwp.c */
+ void DrawMonoRect(HDC hDC, int left, int top, int right, int bottom);
+-long FAR PASCAL ColorWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++long FAR PASCAL ColorWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ void PUBLIC PickupColor(void);
+ 
+ /* FILE: curvedp.c */
+-void CurveDP(HWND hWnd, WORD message, WORD wParam, POINT newPt);
++void CurveDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt);
+ 
+ /* FILE: dotparal.c */
+ void DotParal(HDC dc, PARAL *p);
+@@ -61,7 +61,7 @@
+ void SetControls(HWND hDlg, WORD wEnable);
+ void Collapse(HWND hDlg);
+ void Foldout(HWND hDlg);
+-BOOL FAR PASCAL FileDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL FileDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: fixedpt.c */
+ LONG NumToPels(LONG lNum, BOOL bHoriz, BOOL bInches);
+@@ -82,7 +82,7 @@
+ void FreePick(void);
+ 
+ /* FILE: fullwp.c */
+-long FAR PASCAL FullWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++long FAR PASCAL FullWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: getaspct.c */
+ void GetAspct(int size, int *h, int *v);
+@@ -105,7 +105,7 @@
+ void HideCsr(HDC dc, HWND hWnd, int csr);
+ 
+ /* FILE: infodlg.c */
+-BOOL FAR PASCAL InfoDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL InfoDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: initglob.c */
+ void SetupFileVars(
+@@ -136,13 +136,13 @@
+ 
+ /* FILE: menucmd.c */
+ void PUBLIC EnablePaintMenuItems(HMENU hMenu, BOOL bEnable);
+-void PUBLIC Help(HWND hWnd, WORD wCommand, LONG lParam);
+-BOOL FAR PASCAL NullWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++void PUBLIC Help(HWND hWnd, WORD wCommand, LPARAM lParam);
++BOOL FAR PASCAL NullWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ void PUBLIC MenuCmd(HWND hWnd, int item);
+ void PUBLIC Terminatewnd(void);
+ int PUBLIC GetImageFileType(int Pixels);
+ BOOL SaveFileNameOK(char szPath[], char szFile[]);
+-BOOL FAR PASCAL ObjectUpdateDlgProc(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL ObjectUpdateDlgProc(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: message.c */
+ WORD SimpleMessage(WORD StringId, LPSTR lpText, WORD style);
+@@ -156,7 +156,7 @@
+ BOOL PlayMetafileIntoDC(HANDLE hMF, RECT *pRect, HDC hDC);
+ 
+ /* FILE: mousedlg.c */
+-BOOL FAR PASCAL MouseDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL MouseDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: newpick.c */
+ AlocPick(HDC hDC);
+@@ -177,22 +177,22 @@
+ 
+ /* FILE: ovaldp.c */
+ int FAR PASCAL DrawOval(HDC dstDC, LPRECT lprBounds, WORD wParam);
+-void OvalDP(HWND hWnd, WORD message, WORD wParam, POINT newPt);
++void OvalDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt);
+ 
+ /* FILE: packbuff.c */
+ BOOL PackBuff(BYTE *buff, int row, int byteWid, int fh);
+ 
+ /* FILE: paintwp.c */
+ void SetNewproc(int (*newproc)());
+-long FAR PASCAL PaintWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++long FAR PASCAL PaintWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: parentwp.c */
+-long FAR PASCAL ParentWP(HWND hWnd, WORD message, WORD wParam, LONG lParam);
++long FAR PASCAL ParentWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ BOOL FAR SaveAsNeeded(void);
+ 
+ /* FILE: polydp.c */
+ int FAR PASCAL DrawPoly(HDC dstDC, LPRECT lprBounds, WORD wParam);
+-void PolyDP(HWND hWnd, WORD message, WORD wParam, POINT newPt);
++void PolyDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt);
+ 
+ /* FILE: polyrect.c */
+ void PolyRect(LPPOINT polyPts, int numPts, LPRECT dstRect);
+@@ -205,10 +205,10 @@
+ BOOL GetPrintParms(HDC printDC);
+ void PUBLIC ComputePrintRect(NPRECT lpImageRect, NPRECT lpPrintRect, NPRECT lpHeaderRect, NPRECT lpFooterRect);
+ #ifndef PRINTERDLG
+-BOOL FAR PASCAL PrintFileDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL PrintFileDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ #endif
+-BOOL FAR PASCAL PrinterSetDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
+-BOOL FAR PASCAL PageSetDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam);
++BOOL FAR PASCAL PrinterSetDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
++BOOL FAR PASCAL PageSetDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: printdp.c */
+ int FAR PASCAL DrawPrint(HDC dstDC, LPRECT lprBounds, WORD wParam);
+@@ -262,11 +262,11 @@
+ 
+ /* FILE: rectdp.c */
+ int FAR PASCAL DrawRect(HDC dstDC, LPRECT lprBounds, WORD wParam);
+-void RectDP(HWND hWnd, WORD message, WORD wParam, POINT newPt);
++void RectDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt);
+ 
+ /* FILE: rndrctdp.c */
+ int FAR PASCAL DrawRndRct(HDC dstDC, LPRECT lprBounds, WORD wParam);
+-void RndRctDP(HWND hWnd, WORD message, WORD wParam, POINT newPt);
++void RndRctDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt);
+ 
+ /* FILE: rollerdp.c */
+ void RollerDP(HWND hWnd, WORD code, WORD mouseKeys, POINT newPt);
+@@ -286,10 +286,10 @@
+              int bytewid, HDC srcDC);
+ 
+ /* FILE: scrolimg.c */
+-void ScrolImg(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++void ScrolImg(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: scrolmag.c */
+-void ScrolMag(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++void ScrolMag(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: setcurs.c */
+ int SetCursorOn(void);
+@@ -323,10 +323,10 @@
+ void ShrGroDP(HWND hWnd, WORD code, WORD wParam, POINT newPt);
+ 
+ /* FILE: sizewp.c */
+-long FAR PASCAL SizeWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++long FAR PASCAL SizeWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: textdp.c */
+-void Text2DP(HWND hWnd, WORD code, WORD wParam, POINT newPt);
++void Text2DP(HWND hWnd, unsigned code, unsigned wParam, POINT newPt);
+ int PasteTextFromClipbrd(void);
+ 
+ /* FILE: tiltblt.c */
+@@ -339,7 +339,7 @@
+ /* FILE: toolwp.c */
+ void InvertButton(HDC hdc, int tool);
+ void xToolPaint(LPPAINTSTRUCT ps);
+-long FAR PASCAL ToolWP(HWND hWnd, WORD message, WORD wParam, LONG lParam);
++long FAR PASCAL ToolWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: trcktool.c */
+ BOOL TrackTool(HWND hWnd, FARPROC lpfnDrawTool, LPRECT lprReturn, WORD *wParam, HDC paintDC);
+@@ -394,18 +394,18 @@
+ void ZoomedInDP(HWND hWnd, WORD code, WORD wParam, POINT thePt);
+ 
+ /* FILE: zoominwp.c */
+-long ZoomInWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++long ZoomInWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: zoomotwp.c */
+ BOOL MyPtInRect(LPRECT lprect, POINT pt);
+ void ClipPointToRect(LPPOINT lppt, LPRECT lprect);
+ void ComputeZoomRect(LPRECT lprWind, LPRECT lprZoom);
+-long FAR PASCAL ZoomOtWP(HWND hWnd, WORD message, WORD wParam, LONG lParam);
++long FAR PASCAL ZoomOtWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam);
+ 
+ /* FILE: newdlg.c */
+ BOOL PUBLIC InitNewDialogs(HANDLE hInst);
+ BOOL PUBLIC DoFileDialog(int id, HWND hwnd);    /* Wrap for New dialogs */
+-BOOL FAR PASCAL FileDialog(HWND, WORD, WORD, DWORD);
++BOOL FAR PASCAL FileDialog(HWND, WORD, WORD, LPARAM);
+ 
+ #ifdef DEBUG
+ void FAR PASCAL OutputDebugString(LPSTR);

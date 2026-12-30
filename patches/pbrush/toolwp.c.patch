@@ -1,0 +1,11 @@
+--- toolwp.c
++++ toolwp.c
+@@ -110,7 +110,7 @@
+        DeleteDC(hDCsrc);
+ }
+ 
+-long FAR PASCAL ToolWP(HWND hWnd, WORD message, WORD wParam, LONG lParam)
++long FAR PASCAL ToolWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static int oldTool;
+ 

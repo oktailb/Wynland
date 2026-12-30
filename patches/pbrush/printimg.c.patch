@@ -1,0 +1,11 @@
+--- printimg.c
++++ printimg.c
+@@ -41,7 +41,7 @@
+ #define INITOK  40
+ 
+ #define BiToByAl(bi,al) (((bi)+(al)*8-1)/((al)*8)*(al))
+-#define PollPrint() (*lpfnAbortPrt)((HDC)NULL, 0)
++#define PollPrint() (*((BOOL (*)(HDC, int))lpfnAbortPrt))((HDC)NULL, 0)
+ 
+       /*------------------------------------------------*/
+       /* nSizeFactor is available for setting the size  */

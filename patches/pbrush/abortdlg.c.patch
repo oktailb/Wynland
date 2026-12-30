@@ -1,0 +1,11 @@
+--- abortdlg.c
++++ abortdlg.c
+@@ -23,7 +23,7 @@
+ extern HWND pbrushWnd[];
+ extern char pgmTitle[];
+ 
+-BOOL FAR PASCAL AbortDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL AbortDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    switch(message) {
+    case WM_COMMAND:

@@ -1,0 +1,11 @@
+--- scrolmag.c
++++ scrolmag.c
+@@ -21,7 +21,7 @@
+ extern RECT imageView, zoomView;
+ extern int zoomWid, zoomHgt;
+ 
+-void ScrolMag(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++void ScrolMag(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int maxPos, ix, iy;
+ 

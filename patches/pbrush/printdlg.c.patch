@@ -1,0 +1,20 @@
+--- printdlg.c
++++ printdlg.c
+@@ -113,7 +113,7 @@
+ 
+ #define BUFSIZE 255
+ 
+-BOOL FAR PASCAL PrintFileDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL PrintFileDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static int amount;
+    RECT printRect;
+@@ -286,7 +286,7 @@
+  * The final value entered by the user is always stored in nmLeft, nmRight, nmTop, nmBottom
+  * in Inches. 
+  */
+-BOOL FAR PASCAL PageSetDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL PageSetDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    HCURSOR oldcsr;
+    NUM tnmLeft, tnmTop, tnmRight, tnmBottom;

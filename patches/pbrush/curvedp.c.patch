@@ -1,0 +1,11 @@
+--- curvedp.c
++++ curvedp.c
+@@ -71,7 +71,7 @@
+    return(TRUE);
+ }
+ 
+-static int numPts;
++/* uses global numPts */
+ 
+ int FAR PASCAL DrawCurve(HDC dstDC, LPRECT lprBounds, WORD wParam)
+ {

@@ -1,0 +1,11 @@
+--- newdlg.c
++++ newdlg.c
+@@ -246,7 +246,7 @@
+ 
+ 
+ /* This is now a subclass of the standard file dialog routine */
+-BOOL FAR PASCAL FileDialog(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL FileDialog(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+   int i;
+ 

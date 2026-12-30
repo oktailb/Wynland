@@ -1,0 +1,38 @@
+--- menucmd.c
++++ menucmd.c
+@@ -33,7 +33,7 @@
+ extern DWORD *rgbColor;
+ extern DWORD colorColor[], bwColor[];
+ extern char fileName[], clipName[], tempName[];
+-extern char *wildCard, *namePtr, *pathPtr, noFile[];
++extern char wildCard[32], *namePtr, *pathPtr, noFile[];
+ extern int defaultWid, defaultHgt;
+ extern BOOL imageFlag;
+ extern char filePath[], clipPath[], colorPath[];
+@@ -62,7 +62,7 @@
+ char    szTemplate[WARNMSGMAX*3];
+ char    szMessage[WARNMSGMAX*4];
+ 
+-void PUBLIC Help(HWND hWnd, WORD wCommand, LONG lParam)
++void PUBLIC Help(HWND hWnd, WORD wCommand, LPARAM lParam)
+ {
+    char szHelpPath[100], *pPath;
+    BOOL result;
+@@ -100,7 +100,7 @@
+ 
+ /* dummy window function.  Used to shield input if virtual allocations fail.
+ */
+-BOOL FAR PASCAL NullWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL NullWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    switch(message) {
+    case WM_SHOWWINDOW:
+@@ -1282,7 +1282,7 @@
+ }
+ 
+ 
+-BOOL FAR PASCAL ObjectUpdateDlgProc(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL ObjectUpdateDlgProc(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+ 
+    switch (message) {

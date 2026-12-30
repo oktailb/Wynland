@@ -1,0 +1,11 @@
+--- cleardlg.c
++++ cleardlg.c
+@@ -42,7 +42,7 @@
+ char   szCOLOR[] = "COLOR";
+ int uAttrUnit = IDIN;
+ 
+-BOOL FAR PASCAL ClearDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL ClearDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static int button;
+    static LONG lWidth, lHeight;

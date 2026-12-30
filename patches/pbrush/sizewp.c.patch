@@ -1,0 +1,11 @@
+--- sizewp.c
++++ sizewp.c
+@@ -114,7 +114,7 @@
+    return SizeTable[min(NUM_SIZES - 1, i)];
+ }
+    
+-long FAR PASCAL SizeWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++long FAR PASCAL SizeWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int         newSize;
+    PAINTSTRUCT ps;

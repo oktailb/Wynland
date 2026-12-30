@@ -777,7 +777,7 @@ LPSTR lstrbskip(LPSTR lpString, LPSTR lpChars) {
 }
 
 /* ---- Misc Win16 kernel/shell shims (version, OEM, drag-drop, data lock) ---- */
-DWORD GetVersion(void) { return 0x00030A00U; /* Windows 3.10 */ }
+DWORD GetVersion(void) { return 0x00000A03U; /* Windows 3.10: LOBYTE=major(3), HIBYTE=minor(10) */ }
 HANDLE LockData(int dummy) { (void)dummy; return 1; }
 HANDLE UnlockData(int dummy) { (void)dummy; return 1; }
 

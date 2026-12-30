@@ -1,0 +1,11 @@
+--- airbrudp.c
++++ airbrudp.c
+@@ -24,7 +24,7 @@
+ 
+ int cntr, dir, wid, hgt, halfWid, halfHgt;
+ 
+-static HDC monoDC;
++/* uses global monoDC */
+ 
+ int FAR PASCAL DrawAirBru(HDC dstDC, LPRECT lprBounds, WORD wParam)
+ {

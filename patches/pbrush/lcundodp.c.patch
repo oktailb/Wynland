@@ -1,0 +1,11 @@
+--- lcundodp.c
++++ lcundodp.c
+@@ -100,7 +100,7 @@
+ 
+    switch (code) {
+    case WM_PAINT:
+-      lpps = (LPPAINTSTRUCT) MAKELONG(thePt.x, thePt.y);
++      lpps = *(LPPAINTSTRUCT *)&thePt;
+       XorCsr(lpps->hdc, csrPt, BOXXcsr);
+       break;
+ 

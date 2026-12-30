@@ -1,0 +1,20 @@
+--- pbrush.h
++++ pbrush.h
+@@ -549,7 +549,7 @@
+ extern char pgmTitle[],*pbrushWndClass[];
+ extern char fileName[],clipName[],tempName[];
+ extern char filePath[],clipPath[],colorPath[], szHelpPath[];
+-extern char *wildCard,*namePtr,*pathPtr,noFile[];
++extern char wildCard[32],*namePtr,*pathPtr,noFile[];
+ extern char deviceStr[];
+ extern BOOL bIsPrinterDefault;
+ extern int CurrentWindow;
+@@ -596,7 +596,7 @@
+ extern BOOL TerminateKill;
+ 
+ /* drawing procs */
+-extern int (*DrawProc)(HWND hWnd, WORD message, WORD wParam, DWORD lParam);
++extern int (*DrawProc)();
+ extern PROC dpArray[];
+ extern char *cuArray[];
+ extern LPSTR DrawCursor;

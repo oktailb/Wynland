@@ -1,0 +1,11 @@
+--- zoomotwp.c
++++ zoomotwp.c
+@@ -161,7 +161,7 @@
+ long FAR PASCAL ZoomOtWP(hWnd,message,wParam,lParam)
+ HWND hWnd;
+ WORD message,wParam;
+-LONG lParam;
++LPARAM lParam;
+ {
+    static BOOL cutmade;
+    static int nClipSource, nPickWidth, nPickHeight;

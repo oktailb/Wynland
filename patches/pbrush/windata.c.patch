@@ -1,0 +1,11 @@
+--- windata.c
++++ windata.c
+@@ -126,7 +126,7 @@
+ char deviceStr[100];
+ BOOL bIsPrinterDefault = TRUE;
+ int fileMode = 0;
+-char *wildCard = { "01234567890123456789" }; /* just allocate some space */
++char wildCard[32] = "01234567890123456789"; /* just allocate some space */
+ char *pathPtr = { "\0" };
+ char *namePtr = { "\0" };
+ char noFile[_MAX_PATH];

@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman pbrush compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -857,6 +857,54 @@ $(PMAN_BIN): $(PMAN_OBJS) $(PMAN_STUB_O) $(PMAN_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 printman: $(PMAN_BIN)
+
+# --- Win3.1 Paintbrush (original 90 C sources from build/extracted/) ---
+PBR_SRC_DIR  := $(EXTRACTED_DIR)/win31/apps/pbrush
+PBR_WORK_DIR := $(WORK_DIR)/apps/pbrush
+PBR_SRCS     := $(filter-out scoolvm.c curve.c curvedp.c polydp.c palwnd.c,$(notdir $(wildcard $(PBR_SRC_DIR)/*.c)))
+PBR_OBJS     := $(patsubst %.c,$(OBJ_DIR)/pbr_%.o,$(PBR_SRCS))
+PBR_STUB_O   := $(OBJ_DIR)/pbr_posix_stub.o
+PBR_RES_C    := $(GEN_DIR)/pbrush_res.c
+PBR_RES_O    := $(OBJ_DIR)/pbr_res.o
+PBR_BIN      := $(BIN_DIR)/pbrush
+
+$(PBR_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/pbrush/*.patch)
+	@rm -rf $(PBR_WORK_DIR)
+	@mkdir -p $(PBR_WORK_DIR)
+	@cp -r $(PBR_SRC_DIR)/* $(PBR_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(PBR_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/pbrush/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(PBR_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(PBR_RES_C): $(PBR_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(PBR_WORK_DIR)/messages/usa/pbrush.rc \
+		-I include -I $(PBR_WORK_DIR) -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I $(EXTRACTED_DIR)/win31/core/inc -A $(PBR_WORK_DIR) -o $@
+
+$(PBR_RES_O): $(PBR_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/pbr_%.o: $(PBR_WORK_DIR)/.patched include/windows.h include/ole.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(PBR_WORK_DIR) -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-I$(EXTRACTED_DIR)/win31/core/inc -c $(PBR_WORK_DIR)/$*.c -o $@
+
+$(PBR_STUB_O): stubs/pbrush_posix.c include/windows.h include/ole.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(PBR_BIN): $(PBR_OBJS) $(PBR_STUB_O) $(PBR_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+pbrush: $(PBR_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

@@ -1,0 +1,11 @@
+--- zoominwp.c
++++ zoominwp.c
+@@ -34,7 +34,7 @@
+ /* uncomment next line to use PatBlt to generate gridlines */
+ //#define FASTGRIDLINES
+ 
+-long ZoomInWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++long ZoomInWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int         i;
+    PAINTSTRUCT ps;

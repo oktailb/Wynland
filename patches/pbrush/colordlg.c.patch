@@ -1,0 +1,11 @@
+--- colordlg.c
++++ colordlg.c
+@@ -26,7 +26,7 @@
+ extern HWND colorWnd, hDlgModeless;
+ 
+ 
+-BOOL FAR PASCAL ColorDlg(HWND hDlg, WORD message, WORD wParam, DWORD lParam)
++BOOL FAR PASCAL ColorDlg(HWND hDlg, WORD message, WORD wParam, LPARAM lParam)
+ {
+    static first = TRUE;
+    static bRedraw = TRUE;

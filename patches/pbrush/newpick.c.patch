@@ -1,0 +1,11 @@
+--- newpick.c
++++ newpick.c
+@@ -529,7 +529,7 @@
+    dstDC = NULL;
+    switch (code) {
+        case WM_PAINT:
+-           lpps = (LPPAINTSTRUCT) MAKELONG(newPt.x, newPt.y);
++           lpps = *(LPPAINTSTRUCT *)&newPt;
+            if (IsRectEmpty(&pickRect)) 
+                break;
+            comboDC = LockDiscardableBM(&dComboBM, pickWid, pickHgt);

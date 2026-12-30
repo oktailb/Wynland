@@ -1,0 +1,11 @@
+--- eraserdp.c
++++ eraserdp.c
+@@ -55,7 +55,7 @@
+ 
+    switch (code) {
+    case WM_PAINT:
+-      lpps = (LPPAINTSTRUCT) MAKELONG(newPt.x, newPt.y);
++      lpps = *(LPPAINTSTRUCT *)&newPt;
+       XorCsr(lpps->hdc, csrPt, BOXcsr);
+       break;
+ 

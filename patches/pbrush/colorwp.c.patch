@@ -1,0 +1,20 @@
+--- colorwp.c
++++ colorwp.c
+@@ -96,7 +96,7 @@
+    return;
+ }
+ 
+-long FAR PASCAL ColorWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++long FAR PASCAL ColorWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int i,wid,hgt,newColor;
+    PAINTSTRUCT ps;
+@@ -402,7 +402,7 @@
+ 
+ #else
+ 
+-LONG FAR PASCAL PalWndProc(HWND hwnd, short msg, WORD wParam, LONG lParam)
++LONG FAR PASCAL PalWndProc(HWND hwnd, short msg, WORD wParam, LPARAM lParam)
+ {
+    return 0L;
+ }

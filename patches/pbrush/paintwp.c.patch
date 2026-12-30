@@ -1,0 +1,20 @@
+--- paintwp.c
++++ paintwp.c
+@@ -102,7 +102,7 @@
+    SendMessage(hWnd, WM_MOUSEMOVE, 0, MAKELONG(oldPt.x, oldPt.y));
+ }
+ 
+-long FAR PASCAL PaintWP(HWND hWnd, WORD message, WORD wParam, DWORD lParam)
++long FAR PASCAL PaintWP(HWND hWnd, WORD message, WORD wParam, LPARAM lParam)
+ {
+    int             i, j;
+    PAINTSTRUCT     ps;
+@@ -221,7 +221,7 @@
+            VBitBlt(ps.hdc, i, j,
+                    1 + ps.rcPaint.right  - i, 1 + ps.rcPaint.bottom - j,
+                    hWorkVBM, i + imageView.left, j + imageView.top, SRCCOPY);
+-           (*DrawProc)(hWnd, message, wParam, (DWORD)(LPPAINTSTRUCT) &ps);
++           (*DrawProc)(hWnd, message, wParam, (LPARAM)(uintptr_t)&ps);
+ 
+            EndPaint(hWnd, &ps);
+            SetCursor(oldcsr);

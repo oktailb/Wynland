@@ -1,0 +1,8 @@
+--- ncwnd.h
++++ ncwnd.h
+@@ -5,4 +5,4 @@
+ //  Routines for creating windows with custom NON-CLIENT areas
+ //
+ 
+-LONG FAR PASCAL ncMsgFilter (HWND hwnd, short msg, WORD wParam, LONG lParam);
++LONG FAR PASCAL ncMsgFilter (HWND hwnd, short msg, WORD wParam, LPARAM lParam);

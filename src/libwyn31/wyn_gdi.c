@@ -1095,6 +1095,41 @@ int SetROP2(HDC hdc, int fnDrawMode) {
     return prev;
 }
 
+int GetROP2(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    return dc ? dc->rop2 : R2_COPYPEN;
+}
+
+BOOL Polyline(HDC hdc, const POINT *lppt, int cPoints) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lppt || cPoints < 2) return FALSE;
+    WynPenObj *p = wyn_handle_get(dc->selected_pen, WYN_OBJ_PEN);
+    if (!p || p->style == PS_NULL) {
+        if (dc->rop2 != R2_NOT && dc->rop2 != R2_WHITE && dc->rop2 != R2_BLACK) return TRUE;
+    }
+    cairo_new_path(dc->cr);
+    cairo_move_to(dc->cr, (double)lppt[0].x + 0.5, (double)lppt[0].y + 0.5);
+    for (int i = 1; i < cPoints; ++i) {
+        cairo_line_to(dc->cr, (double)lppt[i].x + 0.5, (double)lppt[i].y + 0.5);
+    }
+    if (dc->rop2 != R2_COPYPEN) {
+        cairo_path_t *path = cairo_copy_path(dc->cr);
+        double sw = (p && p->width > 0) ? (double)p->width : 1.0;
+        COLORREF col = p ? p->color : RGB(0, 0, 0);
+        rop2_apply_mask_bbox(dc, path, 0, 1, sw, col);
+        cairo_path_destroy(path);
+    } else {
+        cairo_save(dc->cr);
+        double r, g, b;
+        wyn_colorref_to_rgb(p ? p->color : RGB(0, 0, 0), &r, &g, &b);
+        cairo_set_source_rgb(dc->cr, r, g, b);
+        cairo_set_line_width(dc->cr, (double)((p && p->width > 0) ? p->width : 1));
+        cairo_stroke(dc->cr);
+        cairo_restore(dc->cr);
+    }
+    return TRUE;
+}
+
 BOOL MoveTo(HDC hdc, int X, int Y) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return FALSE;

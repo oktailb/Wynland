@@ -1,0 +1,11 @@
+--- ncwnd.c
++++ ncwnd.c
+@@ -54,7 +54,7 @@
+ //      WM_COMMAND
+ //      WM_INITMENU
+ //
+-LONG PUBLIC ncMsgFilter (HWND hwnd, short msg, WORD wParam, LONG lParam)
++LONG PUBLIC ncMsgFilter (HWND hwnd, short msg, WORD wParam, LPARAM lParam)
+ {
+     switch (msg)
+     {

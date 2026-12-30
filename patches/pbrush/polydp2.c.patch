@@ -1,0 +1,11 @@
+--- polydp2.c
++++ polydp2.c
+@@ -84,7 +84,7 @@
+    return(TRUE);
+ }
+ 
+-void PolyDP(HWND hWnd, WORD message, WORD wParam, POINT newPt)
++void PolyDP(HWND hWnd, unsigned message, unsigned wParam, POINT newPt)
+ {
+    static HDC dstDC = NULL;
+    static int nSavedDC;
