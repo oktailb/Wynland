@@ -72,6 +72,7 @@ typedef struct WynDialogResource {
     const char             *font_name;
     const WynDialogItemDef *items;
     size_t                  item_count;
+    const char             *menu_name;
 } WynDialogResource;
 
 typedef struct WynResourceTable {

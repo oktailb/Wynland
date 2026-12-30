@@ -33,9 +33,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee ssdefault winfile control sol charmap sysedit calendar cardfile printman pbrush terminal write mplayer compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -1055,6 +1055,61 @@ $(WRT_BIN): $(WRT_OBJS) $(WRT_STUB_O) $(WRT_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 write: $(WRT_BIN)
+
+# --- Win3.1 Media Player (original sonic/mplayer sources from build/extracted/) ---
+MPLAYER_SRC_DIR  := $(EXTRACTED_DIR)/sonic/mplayer
+MPLAYER_WORK_DIR := $(WORK_DIR)/mplayer
+MPLAYER_SRCS     := app.c errorbox.c init.c mci.c mplayer.c open.c sbutton.c sscroll.c sscrollt.c trackmap.c
+MPLAYER_OBJS     := $(patsubst %.c,$(OBJ_DIR)/mplayer_%.o,$(MPLAYER_SRCS))
+MPLAYER_STUB_O   := $(OBJ_DIR)/mplayer_posix_stub.o
+MPLAYER_RES_C    := $(GEN_DIR)/mplayer_res.c
+MPLAYER_RES_O    := $(OBJ_DIR)/mplayer_res.o
+MPLAYER_BIN      := $(BIN_DIR)/mplayer
+
+$(MPLAYER_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/mplayer/*.patch)
+	@rm -rf $(MPLAYER_WORK_DIR)
+	@mkdir -p $(MPLAYER_WORK_DIR)
+	@cp -r $(MPLAYER_SRC_DIR)/* $(MPLAYER_WORK_DIR)/
+	@for p in patches/mplayer/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(MPLAYER_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(MPLAYER_RES_C): $(MPLAYER_WORK_DIR)/.patched tools/win16rc.py
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(MPLAYER_WORK_DIR)/messages/usa/mplayer.rc \
+		-I include -I $(MPLAYER_WORK_DIR) -I $(EXTRACTED_DIR)/sonic/inc \
+		-I $(EXTRACTED_DIR)/win31/core/inc -I $(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-A $(MPLAYER_WORK_DIR) -o $@
+
+$(MPLAYER_RES_O): $(MPLAYER_RES_C)
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(MPLAYER_OBJS): $(OBJ_DIR)/mplayer_%.o: $(MPLAYER_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) \
+		-DHHOOK=HANDLE -DHFILE_ERROR='((HFILE)-1)' \
+		-DOBM_RGARROW=32751 -DOBM_LFARROW=32750 -DOBM_RGARROWD=32741 -DOBM_LFARROWD=32740 \
+		-DSM_CXHTHUMB=10 -DESB_ENABLE_BOTH=0x0000 -DESB_DISABLE_BOTH=0x0003 \
+		-DDLG_NONE=0 -DDLGC_DEFPUSHBUTTON=0x0010 -DDLGC_UNDEFPUSHBUTTON=0x0020 -DDLGC_BUTTON=0x2000 \
+		-DSBS_TOPALIGN=0x0002L -DSBS_LEFTALIGN=0x0002L -DSBS_BOTTOMALIGN=0x0004L \
+		-I$(MPLAYER_WORK_DIR) -I$(EXTRACTED_DIR)/sonic/inc \
+		-I$(EXTRACTED_DIR)/win31/core/inc -I$(EXTRACTED_DIR)/win31/sdk/commdlg \
+		-c $(MPLAYER_WORK_DIR)/$*.c -o $@
+
+$(MPLAYER_STUB_O): stubs/mplayer_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(MPLAYER_BIN): $(MPLAYER_OBJS) $(MPLAYER_STUB_O) $(MPLAYER_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+mplayer: $(MPLAYER_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

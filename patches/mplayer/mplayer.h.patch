@@ -1,0 +1,53 @@
+--- mplayer.h
++++ mplayer.h
+@@ -156,7 +156,7 @@
+ 
+ void FAR PASCAL UpdateDisplay(void);
+ void FAR PASCAL EnableTimer(BOOL fEnable);
+-BOOL FAR PASCAL MPlayerDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LONG lParam);
++BOOL FAR PASCAL MPlayerDlgProc(HWND hwnd, WORD wMsg, WORD wParam, LPARAM lParam);
+ 
+ /* function prototypes from "init.c" */
+ BOOL FAR PASCAL AppInit(HANDLE hInst, HANDLE hPrev, LPSTR szCmdLine);
+@@ -172,8 +172,8 @@
+ 
+ /* function prototype from "trackmap.c" */
+ 
+-LONG FAR PASCAL fnMPlayerTrackMap(HWND hwnd, WORD wMsg, WORD wParam,
+-    LONG lParam);
++LRESULT FAR PASCAL fnMPlayerTrackMap(HWND hwnd, WORD wMsg, WORD wParam,
++    LPARAM lParam);
+ 
+ /* function prototypes from "mci.c" */
+ 
+@@ -217,6 +217,9 @@
+ 
+ 
+ #include "sscroll.h"
++#include <stdint.h>
++extern DWORD wyn_mci_send_command(UINT, UINT, DWORD, uintptr_t);
++#define mciSendCommand(id,msg,fl,p) wyn_mci_send_command((id),(msg),(fl),(uintptr_t)(p))
+ 
+ #define SetScrollRange(hwnd,min,max,fRedraw)	SendMessage(hwnd,SBM_SETRANGE,(WPARAM)(fRedraw),(LPARAM)MAKELONG(min,max))
+     
+@@ -236,13 +239,14 @@
+         #define DPF4 if (__iDebugLevel >= 4) dprintf
+ 	#define CPF
+ #else
+-	#define DPF	; / ## /
+-	#define DPF1	; / ## /
+-	#define DPF2	; / ## /
+-	#define DPF3	; / ## /
+-	#define DPF4	; / ## /
++	static inline void _wyn_dpf(const char *f, ...) { (void)f; }
++	#define DPF  if (0) _wyn_dpf
++	#define DPF1 if (0) _wyn_dpf
++	#define DPF2 if (0) _wyn_dpf
++	#define DPF3 if (0) _wyn_dpf
++	#define DPF4 if (0) _wyn_dpf
+ 
+-	#define CPF	  / ## /
++	#define CPF
+ #endif
+ 
+ /*----Constants--------------------------------------------------------------*/

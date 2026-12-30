@@ -1,0 +1,11 @@
+--- sscrollt.c
++++ sscrollt.c
+@@ -275,7 +275,7 @@
+ SBTrackEnd(
+ 
+ HWND wnd,	// Scrollbar
+-long lParam)	// lParam from mouse up message.
++LONG lParam)	// lParam from mouse up message.
+ 
+ {
+ 	LPScrollBar sb;

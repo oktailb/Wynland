@@ -1,0 +1,254 @@
+--- mci.c
++++ mci.c
+@@ -137,7 +137,7 @@
+      *
+      */
+ 
+-    dw = mciSendCommand(NULL, MCI_OPEN, dwFlags, (DWORD) (LPSTR) &mciOpen);
++    dw = mciSendCommand(NULL, MCI_OPEN, dwFlags, (uintptr_t)&mciOpen);
+ 
+     DPF("MCI_OPEN returned %lu, wDeviceID=%u\n", dw, mciOpen.wDeviceID);
+ 
+@@ -175,7 +175,7 @@
+     //
+     mciGDC.dwItem = MCI_GETDEVCAPS_CAN_PLAY;
+     dw = mciSendCommand(mciOpen.wDeviceID, MCI_GETDEVCAPS,
+-        MCI_GETDEVCAPS_ITEM, (DWORD) (LPSTR) &mciGDC);
++        MCI_GETDEVCAPS_ITEM, (uintptr_t)&mciGDC);
+     
+     if (dw != 0) {
+         /* Should this be a different error? */
+@@ -211,7 +211,7 @@
+     mciSet.dwTimeFormat = MCI_FORMAT_MILLISECONDS;
+     
+     dw = mciSendCommand(gwDeviceID, MCI_SET, MCI_SET_TIME_FORMAT,
+-        (DWORD) (LPSTR) &mciSet);
++        (uintptr_t)&mciSet);
+ 
+     DPF("MCI_SET TIME FORMAT (MCI_MILLISECONDS) returned %lu\n", dw);
+ 
+@@ -222,7 +222,7 @@
+ 	mciSet.dwTimeFormat = MCI_FORMAT_FRAMES;
+ 
+ 	dw = mciSendCommand(gwDeviceID, MCI_SET, MCI_SET_TIME_FORMAT,
+-	    (DWORD) (LPSTR) &mciSet);
++	    (uintptr_t)&mciSet);
+ 
+         DPF("MCI_SET TIME FORMAT (MCI_FRAMES) returned %lu\n", dw);
+ 
+@@ -291,7 +291,7 @@
+ 
+     mciGetDevCaps.dwItem = MCI_GETDEVCAPS_CAN_EJECT;
+     dw = mciSendCommand(gwDeviceID, MCI_GETDEVCAPS, MCI_GETDEVCAPS_ITEM,
+-        (DWORD) (LPSTR) &mciGetDevCaps);
++        (uintptr_t)&mciGetDevCaps);
+ 
+ #ifdef DEBUG
+     DPF("MCI_GETDEVCAPS (MCI_GETDEVCAPS_CAN_EJECT) returned %lu,"
+@@ -313,7 +313,7 @@
+ 					    : MCI_FORMAT_MILLISECONDS;
+     
+     dw = mciSendCommand(gwDeviceID, MCI_SET, MCI_SET_TIME_FORMAT,
+-        (DWORD) (LPSTR) &mciSet);
++        (uintptr_t)&mciSet);
+ 
+     DPF("MCI_SET TIME FORMAT (to old value) returned %lu\n", dw);
+     
+@@ -325,7 +325,7 @@
+ 
+     mciStatus.dwItem = MCI_STATUS_LENGTH;
+     dw = mciSendCommand(gwDeviceID, MCI_STATUS,	MCI_STATUS_ITEM,
+-        (DWORD) (LPSTR) &mciStatus);
++        (uintptr_t)&mciStatus);
+ 
+     DPF("MCI_STATUS (MCI_STATUS_LENGTH) returned %lu, media length %ld\n", dw, mciStatus.dwReturn);
+ 
+@@ -347,7 +347,7 @@
+ 
+     mciStatus.dwItem = MCI_STATUS_NUMBER_OF_TRACKS;
+     dw = mciSendCommand(gwDeviceID, MCI_STATUS,	MCI_STATUS_ITEM,
+-        (DWORD) (LPSTR) &mciStatus);
++        (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG    
+     DPF("MCI_STATUS (MCI_STATUS_NUMBER_OF_TRACKS) returned %lu,"
+@@ -368,7 +368,7 @@
+ 
+     mciStatus.dwItem = MCI_STATUS_POSITION;
+     dw = mciSendCommand(gwDeviceID, MCI_STATUS,
+-	MCI_STATUS_START | MCI_STATUS_ITEM, (DWORD) (LPSTR) &mciStatus);
++	MCI_STATUS_START | MCI_STATUS_ITEM, (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG
+     DPF2("MCI_STATUS (MCI_STATUS_START) returned %lu, start %ld\n",
+@@ -408,7 +408,7 @@
+ 	mciStatus.dwItem = MCI_STATUS_POSITION;
+ 	mciStatus.dwTrack = (DWORD) 0;
+ 	dw = mciSendCommand(gwDeviceID, MCI_STATUS,
+-	    MCI_TRACK | MCI_STATUS_ITEM, (DWORD) (LPSTR) &mciStatus);
++	    MCI_TRACK | MCI_STATUS_ITEM, (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG
+       DPF2("MCI_STATUS (MCI_STATUS_START for track %lu)"
+@@ -428,7 +428,7 @@
+ 	    mciStatus.dwItem = MCI_STATUS_POSITION;
+             mciStatus.dwTrack = (DWORD) wTrack + gwFirstTrack;
+             dw = mciSendCommand(gwDeviceID, MCI_STATUS,
+-                MCI_TRACK | MCI_STATUS_ITEM, (DWORD) (LPSTR) &mciStatus);
++                MCI_TRACK | MCI_STATUS_ITEM, (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG	    
+             DPF2("MCI_STATUS (MCI_STATUS_START for track %lu)"
+@@ -515,7 +515,7 @@
+ 
+     /* Send the MCI CLOSE message, and set the current device to NULL */ 
+ 
+-    dw = mciSendCommand(gwDeviceID, MCI_CLOSE, 0L, (DWORD) (LPSTR) &mciGeneric);
++    dw = mciSendCommand(gwDeviceID, MCI_CLOSE, 0L, (uintptr_t)&mciGeneric);
+     gwDeviceID = NULL;
+ 
+     DPF("MCI_CLOSE returned %lu\n", dw);
+@@ -585,7 +585,7 @@
+     mciPlay.dwCallback = (DWORD)(WORD) ghwndApp;
+     
+     dw = mciSendCommand(gwDeviceID, MCI_PLAY, F_NOTIFY,
+-				    (DWORD) (LPSTR) &mciPlay);
++				    (uintptr_t)&mciPlay);
+ 
+     DPF("MCI_PLAY returned %lu\n", dw);
+     
+@@ -619,7 +619,7 @@
+     mciGeneric.dwCallback = (DWORD)(WORD) ghwndApp;
+     
+     dw = mciSendCommand(gwDeviceID, MCI_PAUSE, F_NOTIFY,
+-					(DWORD) (LPSTR) &mciGeneric);
++					(uintptr_t)&mciGeneric);
+ 
+     DPF("MCI_PAUSE returned %lu\n", dw);
+     
+@@ -655,7 +655,7 @@
+ 
+     dw = mciSendCommand(gwDeviceID, MCI_SET, 
+ 		MCI_SET_AUDIO | (fAudioOn ? MCI_SET_ON : MCI_SET_OFF), 
+-		(DWORD) (LPSTR) &mciSet);
++		(uintptr_t)&mciSet);
+ 
+     DPF("MCI_SET returned %lu\n", dw);
+     
+@@ -689,7 +689,7 @@
+     mciGeneric.dwCallback = (DWORD)(WORD) ghwndApp;
+     
+     dw = mciSendCommand(gwDeviceID, MCI_STOP, F_NOTIFY,
+-				    (DWORD) (LPSTR) &mciGeneric);
++				    (uintptr_t)&mciGeneric);
+ 
+     DPF("MCI_STOP returned %lu\n", dw);
+     
+@@ -732,7 +732,7 @@
+     
+     dw = mciSendCommand(gwDeviceID, MCI_SET, 
+         (fOpen ? MCI_SET_DOOR_OPEN : MCI_SET_DOOR_CLOSED) | F_NOTIFY,
+-        (DWORD) (LPSTR) &mciGeneric);
++        (uintptr_t)&mciGeneric);
+ 
+ #ifdef DEBUG    
+     DPF("MCI_SET (MCI_SET_DOOR_%s) returned %lu\n",
+@@ -795,7 +795,7 @@
+ 	mciPlay.dwCallback = (DWORD)(WORD) ghwndApp;
+     
+         dw = mciSendCommand(gwDeviceID, MCI_PLAY, MCI_FROM | F_NOTIFY,
+-            (DWORD) (LPSTR) &mciPlay);
++            (uintptr_t)&mciPlay);
+ 
+         DPF("MCI_PLAY (from %lu) returned %lu\n", mciPlay.dwFrom, dw);
+     }
+@@ -814,7 +814,7 @@
+ 	mciSeek.dwCallback = (DWORD)(WORD) ghwndApp;
+     
+         dw = mciSendCommand(gwDeviceID, MCI_SEEK, MCI_TO | F_NOTIFY,
+-            (DWORD) (LPSTR) &mciSeek);
++            (uintptr_t)&mciSeek);
+ 
+         DPF("MCI_SEEK (to %lu) returned %lu\n", mciSeek.dwTo, dw);
+     }
+@@ -872,7 +872,7 @@
+     } else {
+ 	mciStatus.dwItem = MCI_STATUS_CURRENT_TRACK;
+         dw = mciSendCommand(gwDeviceID, MCI_STATUS, MCI_STATUS_ITEM,
+-            (DWORD) (LPSTR) &mciStatus);
++            (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG	
+         DPF("MCI_STATUS (MCI_STATUS_CURRENT_TRACK) returned %lu,"
+@@ -955,7 +955,7 @@
+ 
+     mciStatus.dwItem = MCI_STATUS_MODE;
+     dw = mciSendCommand(gwDeviceID, MCI_STATUS, MCI_STATUS_ITEM,
+-        (DWORD) (LPSTR) &mciStatus);
++        (uintptr_t)&mciStatus);
+ 
+ #ifdef DEBUG    
+    DPF3("MCI_STATUS (MCI_STATUS_MODE) returned %lu," " mode %lu\n", dw,
+@@ -1051,7 +1051,7 @@
+ 
+ 	mciStatus.dwItem = MCI_STATUS_POSITION;
+ 	dw = mciSendCommand(gwDeviceID, MCI_STATUS,	MCI_STATUS_ITEM,
+-	    (DWORD) (LPSTR) &mciStatus);
++	    (uintptr_t)&mciStatus);
+ 
+         DPF2("position = %lu (%lu)\r", mciStatus.dwReturn, dw);
+ 
+@@ -1142,7 +1142,7 @@
+ 
+     DPF("mciOpen.lpstrDeviceType='%s'", (LPSTR) mciOpen.lpstrDeviceType);
+ 
+-    dw = mciSendCommand(NULL, MCI_OPEN, MCI_OPEN_TYPE,(DWORD)(LPSTR)&mciOpen);
++    dw = mciSendCommand(NULL, MCI_OPEN, MCI_OPEN_TYPE,(uintptr_t)&mciOpen);
+ 
+     DPF("MCI_OPEN returned %lu, wDeviceID=%u\n", dw, mciOpen.wDeviceID);
+ 
+@@ -1164,7 +1164,7 @@
+ 
+     mciGDC.dwItem = MCI_GETDEVCAPS_CAN_PLAY;
+     dw = mciSendCommand(mciOpen.wDeviceID, MCI_GETDEVCAPS,
+-        MCI_GETDEVCAPS_ITEM, (DWORD) (LPSTR) &mciGDC);
++        MCI_GETDEVCAPS_ITEM, (uintptr_t)&mciGDC);
+     
+     if (dw == 0 && mciGDC.dwReturn != 0)
+         wRet |= DTMCI_CANPLAY;
+@@ -1175,7 +1175,7 @@
+     
+     mciGDC.dwItem = MCI_GETDEVCAPS_COMPOUND_DEVICE;
+     dw = mciSendCommand(mciOpen.wDeviceID, MCI_GETDEVCAPS,
+-        MCI_GETDEVCAPS_ITEM, (DWORD) (LPSTR) &mciGDC);
++        MCI_GETDEVCAPS_ITEM, (uintptr_t)&mciGDC);
+ 
+     DPF("MCI_GETDEVCAPS_COMPOUND_DEVICE: %lu  (ret=%lu)\n", dw, mciGDC.dwReturn);
+ 
+@@ -1189,7 +1189,7 @@
+     if (wRet & DTMCI_COMPOUNDDEV) {
+ 	mciGDC.dwItem = MCI_GETDEVCAPS_USES_FILES;
+ 	dw = mciSendCommand(mciOpen.wDeviceID, MCI_GETDEVCAPS,
+-	    MCI_GETDEVCAPS_ITEM, (DWORD) (LPSTR) &mciGDC);
++	    MCI_GETDEVCAPS_ITEM, (uintptr_t)&mciGDC);
+ 
+         DPF("MCI_GETDEVCAPS_USES_FILES: %lu  (ret=%lu)\n", dw, mciGDC.dwReturn);
+ 
+@@ -1212,7 +1212,7 @@
+         lstrcpy(szDeviceName, szDevice);
+ 
+         dw = mciSendCommand(mciOpen.wDeviceID, MCI_INFO,
+-            MCI_INFO_PRODUCT, (DWORD)(LPVOID)&mciInfo);
++            MCI_INFO_PRODUCT, (uintptr_t)&mciInfo);
+ 
+         if (dw != 0)
+             lstrcpy(szDeviceName, szDevice);
+@@ -1221,7 +1221,7 @@
+     /* Close the device, and exit */
+ 
+     dw = mciSendCommand(mciOpen.wDeviceID, MCI_CLOSE, 0L,
+-        (DWORD) (LPSTR) &mciGeneric);
++        (uintptr_t)&mciGeneric);
+ 
+     DPF("MCI_CLOSE returned %lu\n", dw);
+ 

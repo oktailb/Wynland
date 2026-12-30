@@ -1,0 +1,35 @@
+--- sbutton.c
++++ sbutton.c
+@@ -519,7 +519,7 @@
+ 			}
+ 		}
+ 		else {
+-			GrayString(hdc,NULL,NULL,(LONG)(LPSTR)sz,len,
++			GrayString(hdc,NULL,NULL,(LPARAM)(uintptr_t)sz,len,
+ 							rc.left,rc.top,0,0);
+ 		}
+ 	}
+@@ -536,7 +536,7 @@
+ 		Standard window proc
+ */
+ 
+-LONG
++LRESULT
+ FAR PASCAL _export
+ fnButton(
+ HWND hwnd,
+@@ -683,12 +683,12 @@
+         case WM_GETDLGCODE:
+ 		switch (LOBYTE(GetStyle(hwnd))) {
+                 case BS_DEFPUSHBUTTON:
+-			(WORD)wParam = DLGC_DEFPUSHBUTTON;
++			wParam = DLGC_DEFPUSHBUTTON;
+ 
+ 			break;
+ 
+                 case BS_PUSHBUTTON:
+-			(WORD)wParam = DLGC_UNDEFPUSHBUTTON;
++			wParam = DLGC_UNDEFPUSHBUTTON;
+ 			break;
+ 
+                 default:

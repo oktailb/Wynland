@@ -1,0 +1,11 @@
+--- open.c
++++ open.c
+@@ -245,7 +245,7 @@
+     
+     dw = mciSendCommand(gwDeviceID, MCI_SYSINFO, 
+ 	    MCI_SYSINFO_INSTALLNAME,
+-            (DWORD)(LPVOID)&mciSysInfo);
++            (uintptr_t)&mciSysInfo);
+ 
+     for (w=1; w<=gwNumDevices; w++)
+     {

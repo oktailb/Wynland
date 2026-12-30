@@ -1,0 +1,24 @@
+--- init.c
++++ init.c
+@@ -1,3 +1,4 @@
++#include <sys/stat.h>
+ /* (C) Copyright Microsoft Corporation 1991.  All Rights Reserved */
+ /*
+  * init.c
+@@ -793,13 +794,9 @@
+     if (fh == HFILE_ERROR)
+         return 0L;
+     
+-    _asm {
+-        mov     ax, 5700h           ; get file date/time
+-        mov     bx, fh
+-        int     21h
+-
+-        mov     WORD PTR dwTime[0], cx
+-        mov     WORD PTR dwTime[2], dx
++    {
++        struct stat _st;
++        dwTime = (fstat((int)fh, &_st) == 0) ? (DWORD)_st.st_mtime : 0L;
+     }        
+ 
+     _lclose(fh);

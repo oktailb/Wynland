@@ -1,0 +1,11 @@
+--- mplayer.c
++++ mplayer.c
+@@ -641,7 +641,7 @@
+ 		    goto fakethumbposition;
+ 		    
+ 		case SB_BOTTOM:
+-		    (LONG)lParam = SCROLL_RANGE;
++		    lParam = SCROLL_RANGE;
+ 		    goto fakethumbposition;
+ 
+                 case SB_THUMBPOSITION:          /* thumb has been positioned */

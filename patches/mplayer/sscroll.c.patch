@@ -1,0 +1,28 @@
+--- sscroll.c
++++ sscroll.c
+@@ -12,7 +12,7 @@
+ 
+ #define SZCODE char _based(_segname("_CODE"))
+ 
+-LONG FAR PASCAL _export SBWndProc(HWND, WORD, WORD, LONG);
++LRESULT FAR PASCAL _export SBWndProc(HWND, WORD, WORD, LPARAM);
+ 
+ void FAR PASCAL CalcSBStuff();
+ WORD NEAR PASCAL GetWndSBDisableFlags(HWND, BOOL);
+@@ -448,14 +448,14 @@
+ /*									    */
+ /*--------------------------------------------------------------------------*/
+ 
+-LONG 
++LRESULT 
+ FAR PASCAL _export
+ SBWndProc(
+ 
+ HWND wnd,
+ WORD	     message,
+ WORD	     wParam,
+-LONG	     lParam)
++LPARAM	     lParam)
+ 
+ {
+ 	LPScrollBar sb;

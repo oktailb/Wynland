@@ -36,16 +36,24 @@ static void seed_default_sounds_ini(void) {
     if (g_sounds_seeded) return;
     g_sounds_seeded = 1;
     char existing[64];
-    if (GetProfileString("sounds", NULL, "", existing, (int)sizeof(existing)) > 0) {
-        return;
+    if (GetProfileString("sounds", NULL, "", existing, (int)sizeof(existing)) <= 0) {
+        WriteProfileString("sounds", "SystemDefault",     "ding.wav,Default Beep");
+        WriteProfileString("sounds", "SystemAsterisk",    "chord.wav,Asterisk");
+        WriteProfileString("sounds", "SystemExclamation", "chord.wav,Exclamation");
+        WriteProfileString("sounds", "SystemHand",        "chord.wav,Critical Stop");
+        WriteProfileString("sounds", "SystemQuestion",    "chord.wav,Question");
+        WriteProfileString("sounds", "SystemStart",       "tada.wav,Windows Start");
+        WriteProfileString("sounds", "SystemExit",        "chimes.wav,Windows Exit");
     }
-    WriteProfileString("sounds", "SystemDefault",     "ding.wav,Default Beep");
-    WriteProfileString("sounds", "SystemAsterisk",    "chord.wav,Asterisk");
-    WriteProfileString("sounds", "SystemExclamation", "chord.wav,Exclamation");
-    WriteProfileString("sounds", "SystemHand",        "chord.wav,Critical Stop");
-    WriteProfileString("sounds", "SystemQuestion",    "chord.wav,Question");
-    WriteProfileString("sounds", "SystemStart",       "tada.wav,Windows Start");
-    WriteProfileString("sounds", "SystemExit",        "chimes.wav,Windows Exit");
+
+    /* Register built-in waveaudio MCI device for Media Player. */
+    char mci_chk[64];
+    if (GetPrivateProfileString("mci", "waveaudio", "", mci_chk, (int)sizeof(mci_chk), "system.ini") <= 0) {
+        WritePrivateProfileString("mci", "waveaudio", "mciwave.drv", "system.ini");
+    }
+    if (GetProfileString("mci extensions", "wav", "", mci_chk, (int)sizeof(mci_chk)) <= 0) {
+        WriteProfileString("mci extensions", "wav", "WaveAudio");
+    }
 
     /* Link original Win3.1 WAVs into ~/.config/wynland/ so SND.CPL lists them out of the box. */
     char cfg_dir[512];
@@ -129,7 +137,11 @@ int wyn_audio_resolve_sound_file(const char *name, char *out, size_t out_sz) {
 
     char base[256];
     const char *sl = strrchr(src, '/');
-    snprintf(base, sizeof(base), "%s", sl ? sl + 1 : src);
+    const char *leaf = sl ? sl + 1 : src;
+    size_t leaf_len = strlen(leaf);
+    if (leaf_len >= sizeof(base)) leaf_len = sizeof(base) - 1;
+    memcpy(base, leaf, leaf_len);
+    base[leaf_len] = '\0';
     for (char *p = base; *p; ++p) *p = (char)tolower((unsigned char)*p);
 
     static const char *const k_dirs[] = {
@@ -326,4 +338,298 @@ UINT WINAPI waveOutGetNumDevs(void) {
 
 UINT WINAPI waveInGetNumDevs(void) {
     return ensure_audio() ? 1 : 0;
+}
+
+UINT WINAPI midiOutGetNumDevs(void) { return 0; }
+UINT WINAPI midiInGetNumDevs(void)  { return 0; }
+UINT WINAPI auxGetNumDevs(void)     { return 0; }
+
+/* ---- MCI waveaudio driver backed by SDL3 audio (for original sonic/mplayer) ---- */
+typedef struct WynMciDevice {
+    int              in_use;
+    UINT             id;
+    char             path[PATH_MAX];
+    SDL_AudioSpec    spec;
+    Uint8           *buf;
+    Uint32           len;
+    Uint32           pos_bytes;
+    Uint32           length_ms;
+    Uint32           pos_ms;
+    UINT             time_format; /* MCI_FORMAT_MILLISECONDS etc. */
+    int              playing;
+    int              paused;
+    Uint64           play_start_tick;
+    Uint32           play_start_ms;
+    SDL_AudioStream *stream;
+} WynMciDevice;
+
+static WynMciDevice g_mci_devs[8];
+
+static WynMciDevice *mci_get_dev(UINT id) {
+    if (id == 0 || id > 8 || !g_mci_devs[id - 1].in_use) return NULL;
+    return &g_mci_devs[id - 1];
+}
+
+static void mci_update_clock(WynMciDevice *d) {
+    if (!d || !d->playing || d->paused) return;
+    Uint64 elapsed = SDL_GetTicks() - d->play_start_tick;
+    Uint32 cur = d->play_start_ms + (Uint32)elapsed;
+    if (cur >= d->length_ms) {
+        d->pos_ms = d->length_ms;
+        d->playing = 0;
+        d->paused = 0;
+        if (d->stream) {
+            SDL_DestroyAudioStream(d->stream);
+            d->stream = NULL;
+        }
+    } else {
+        d->pos_ms = cur;
+    }
+}
+
+static void mci_stop_stream(WynMciDevice *d) {
+    if (!d) return;
+    mci_update_clock(d);
+    if (d->stream) {
+        SDL_DestroyAudioStream(d->stream);
+        d->stream = NULL;
+    }
+    d->playing = 0;
+    d->paused = 0;
+}
+
+static DWORD mci_start_play(WynMciDevice *d, Uint32 from_ms) {
+    if (!d || !d->buf || d->len == 0) return MCIERR_FILE_NOT_FOUND;
+    if (!ensure_audio()) return MCIERR_HARDWARE;
+    mci_stop_stream(d);
+    if (from_ms > d->length_ms) from_ms = d->length_ms;
+    int fsz = SDL_AUDIO_FRAMESIZE(d->spec);
+    if (fsz <= 0) fsz = 1;
+    Uint32 byte_off = 0;
+    if (d->spec.freq > 0) {
+        Uint64 frames = ((Uint64)from_ms * (Uint64)d->spec.freq) / 1000ULL;
+        byte_off = (Uint32)(frames * (Uint64)fsz);
+        if (byte_off > d->len) byte_off = d->len;
+    }
+    SDL_AudioStream *st = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                                      &d->spec, NULL, NULL);
+    if (!st) return MCIERR_HARDWARE;
+    if (byte_off < d->len) {
+        (void)SDL_PutAudioStreamData(st, d->buf + byte_off, (int)(d->len - byte_off));
+    }
+    (void)SDL_FlushAudioStream(st);
+    (void)SDL_ResumeAudioStreamDevice(st);
+    d->stream = st;
+    d->pos_ms = from_ms;
+    d->play_start_ms = from_ms;
+    d->play_start_tick = SDL_GetTicks();
+    d->playing = 1;
+    d->paused = 0;
+    return 0;
+}
+
+static int mci_load_wav(WynMciDevice *d, const char *elem) {
+    char resolved[PATH_MAX];
+    if (!wyn_audio_resolve_sound_file(elem, resolved, sizeof(resolved))) {
+        return 0;
+    }
+    SDL_AudioSpec spec;
+    Uint8 *buf = NULL;
+    Uint32 len = 0;
+    if (!SDL_LoadWAV(resolved, &spec, &buf, &len)) {
+        return 0;
+    }
+    if (d->buf) SDL_free(d->buf);
+    d->spec = spec;
+    d->buf = buf;
+    d->len = len;
+    snprintf(d->path, sizeof(d->path), "%s", resolved);
+    int fsz = SDL_AUDIO_FRAMESIZE(spec);
+    if (fsz > 0 && spec.freq > 0) {
+        d->length_ms = (Uint32)(((Uint64)(len / (Uint32)fsz) * 1000ULL) / (Uint64)spec.freq);
+    } else {
+        d->length_ms = 0;
+    }
+    d->pos_ms = 0;
+    return 1;
+}
+
+DWORD wyn_mci_send_command(UINT uDeviceID, UINT uMessage, DWORD dwParam1, uintptr_t dwParam2) {
+    switch (uMessage) {
+        case MCI_OPEN: {
+            LPMCI_OPEN_PARMS op = (LPMCI_OPEN_PARMS)dwParam2;
+            if (!op) return MCIERR_NULL_PARAMETER_BLOCK;
+            int slot = -1;
+            for (int i = 0; i < 8; ++i) {
+                if (!g_mci_devs[i].in_use) { slot = i; break; }
+            }
+            if (slot < 0) return MCIERR_OUT_OF_MEMORY;
+            WynMciDevice *d = &g_mci_devs[slot];
+            memset(d, 0, sizeof(*d));
+            d->in_use = 1;
+            d->id = (UINT)(slot + 1);
+            d->time_format = MCI_FORMAT_MILLISECONDS;
+
+            const char *dtype = ((dwParam1 & MCI_OPEN_TYPE) && !(dwParam1 & MCI_OPEN_TYPE_ID))
+                ? op->lpstrDeviceType : NULL;
+            if (dtype && strcasecmp(dtype, "waveaudio") != 0 &&
+                strcasecmp(dtype, "sound") != 0 &&
+                strncasecmp(dtype, "mciwave", 7) != 0) {
+                d->in_use = 0;
+                return MCIERR_INVALID_DEVICE_NAME;
+            }
+            if ((dwParam1 & MCI_OPEN_ELEMENT) && !(dwParam1 & MCI_OPEN_ELEMENT_ID) &&
+                op->lpstrElementName && op->lpstrElementName[0]) {
+                if (!mci_load_wav(d, op->lpstrElementName)) {
+                    d->in_use = 0;
+                    return MCIERR_FILE_NOT_FOUND;
+                }
+            }
+            op->wDeviceID = (WORD)d->id;
+            return 0;
+        }
+        case MCI_CLOSE: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            if (!d) return MCIERR_INVALID_DEVICE_ID;
+            mci_stop_stream(d);
+            if (d->buf) { SDL_free(d->buf); d->buf = NULL; }
+            d->in_use = 0;
+            return 0;
+        }
+        case MCI_GETDEVCAPS: {
+            LPMCI_GETDEVCAPS_PARMS cp = (LPMCI_GETDEVCAPS_PARMS)dwParam2;
+            if (!cp) return MCIERR_NULL_PARAMETER_BLOCK;
+            switch (cp->dwItem) {
+                case MCI_GETDEVCAPS_CAN_PLAY:        cp->dwReturn = 1; return 0;
+                case MCI_GETDEVCAPS_CAN_EJECT:       cp->dwReturn = 0; return 0;
+                case MCI_GETDEVCAPS_CAN_RECORD:      cp->dwReturn = 1; return 0;
+                case MCI_GETDEVCAPS_COMPOUND_DEVICE: cp->dwReturn = 1; return 0;
+                case MCI_GETDEVCAPS_USES_FILES:      cp->dwReturn = 1; return 0;
+                case MCI_GETDEVCAPS_HAS_AUDIO:       cp->dwReturn = 1; return 0;
+                case MCI_GETDEVCAPS_HAS_VIDEO:       cp->dwReturn = 0; return 0;
+                case MCI_GETDEVCAPS_DEVICE_TYPE:     cp->dwReturn = MCI_DEVTYPE_WAVEFORM_AUDIO; return 0;
+                default:                             cp->dwReturn = 0; return 0;
+            }
+        }
+        case MCI_INFO: {
+            LPMCI_INFO_PARMS ip = (LPMCI_INFO_PARMS)dwParam2;
+            if (!ip || !ip->lpstrReturn || ip->dwRetSize == 0) return MCIERR_NULL_PARAMETER_BLOCK;
+            if (dwParam1 & MCI_INFO_PRODUCT) {
+                snprintf(ip->lpstrReturn, (size_t)ip->dwRetSize, "Sound");
+                return 0;
+            }
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            snprintf(ip->lpstrReturn, (size_t)ip->dwRetSize, "%s", d ? d->path : "");
+            return 0;
+        }
+        case MCI_SYSINFO: {
+            LPMCI_SYSINFO_PARMS sp = (LPMCI_SYSINFO_PARMS)dwParam2;
+            if (!sp || !sp->lpstrReturn || sp->dwRetSize == 0) return MCIERR_NULL_PARAMETER_BLOCK;
+            snprintf(sp->lpstrReturn, (size_t)sp->dwRetSize, "waveaudio");
+            return 0;
+        }
+        case MCI_SET: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            LPMCI_SET_PARMS sp = (LPMCI_SET_PARMS)dwParam2;
+            if (!d || !sp) return 0;
+            if (dwParam1 & MCI_SET_TIME_FORMAT) {
+                d->time_format = (UINT)sp->dwTimeFormat;
+            }
+            return 0;
+        }
+        case MCI_STATUS: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            LPMCI_STATUS_PARMS sp = (LPMCI_STATUS_PARMS)dwParam2;
+            if (!d || !sp) return MCIERR_INVALID_DEVICE_ID;
+            mci_update_clock(d);
+            switch (sp->dwItem) {
+                case MCI_STATUS_LENGTH:      sp->dwReturn = d->length_ms; return 0;
+                case MCI_STATUS_POSITION:    sp->dwReturn = d->pos_ms; return 0;
+                case MCI_STATUS_READY:       sp->dwReturn = (d->buf != NULL) ? 1 : 0; return 0;
+                case MCI_STATUS_TIME_FORMAT: sp->dwReturn = d->time_format; return 0;
+                case MCI_STATUS_NUMBER_OF_TRACKS: sp->dwReturn = 1; return 0;
+                case MCI_STATUS_MEDIA_PRESENT:    sp->dwReturn = (d->buf != NULL) ? 1 : 0; return 0;
+                case MCI_STATUS_MODE:
+                    if (d->playing && !d->paused) sp->dwReturn = MCI_MODE_PLAY;
+                    else if (d->paused) sp->dwReturn = MCI_MODE_PAUSE;
+                    else sp->dwReturn = MCI_MODE_STOP;
+                    return 0;
+                default: sp->dwReturn = 0; return 0;
+            }
+        }
+        case MCI_PLAY: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            LPMCI_PLAY_PARMS pp = (LPMCI_PLAY_PARMS)dwParam2;
+            if (!d) return MCIERR_INVALID_DEVICE_ID;
+            Uint32 from_ms = (pp && (dwParam1 & MCI_FROM)) ? (Uint32)pp->dwFrom : d->pos_ms;
+            if (from_ms >= d->length_ms) from_ms = 0;
+            return mci_start_play(d, from_ms);
+        }
+        case MCI_PAUSE: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            if (!d) return MCIERR_INVALID_DEVICE_ID;
+            mci_update_clock(d);
+            if (d->stream) SDL_PauseAudioStreamDevice(d->stream);
+            d->paused = 1;
+            return 0;
+        }
+        case MCI_STOP: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            if (!d) return MCIERR_INVALID_DEVICE_ID;
+            mci_stop_stream(d);
+            return 0;
+        }
+        case MCI_SEEK: {
+            WynMciDevice *d = mci_get_dev(uDeviceID);
+            LPMCI_SEEK_PARMS sp = (LPMCI_SEEK_PARMS)dwParam2;
+            if (!d) return MCIERR_INVALID_DEVICE_ID;
+            mci_stop_stream(d);
+            if (dwParam1 & MCI_SEEK_TO_START) d->pos_ms = 0;
+            else if (dwParam1 & MCI_SEEK_TO_END) d->pos_ms = d->length_ms;
+            else if (sp && (dwParam1 & MCI_TO)) {
+                d->pos_ms = (sp->dwTo > d->length_ms) ? d->length_ms : (Uint32)sp->dwTo;
+            }
+            return 0;
+        }
+        default:
+            return 0;
+    }
+}
+
+DWORD WINAPI mciSendCommand(UINT uDeviceID, UINT uMessage, DWORD dwParam1, DWORD dwParam2) {
+    return wyn_mci_send_command(uDeviceID, uMessage, dwParam1, (uintptr_t)dwParam2);
+}
+
+DWORD WINAPI mciSendString(LPCSTR lpstrCommand, LPSTR lpstrReturnString,
+                           UINT uReturnLength, HWND hwndCallback) {
+    (void)hwndCallback;
+    if (lpstrReturnString && uReturnLength > 0) lpstrReturnString[0] = '\0';
+    if (!lpstrCommand) return MCIERR_INVALID_DEVICE_ID;
+    if (strncasecmp(lpstrCommand, "status ", 7) == 0 && lpstrReturnString && uReturnLength > 0) {
+        for (int i = 0; i < 8; ++i) {
+            if (g_mci_devs[i].in_use) {
+                mci_update_clock(&g_mci_devs[i]);
+                const char *mode = g_mci_devs[i].paused ? "paused"
+                    : (g_mci_devs[i].playing ? "playing" : "stopped");
+                snprintf(lpstrReturnString, (size_t)uReturnLength, "%s", mode);
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
+BOOL WINAPI mciGetErrorString(DWORD wError, LPSTR lpstrBuffer, UINT uLength) {
+    if (!lpstrBuffer || uLength == 0) return FALSE;
+    const char *msg = "MCI device error.";
+    switch (wError) {
+        case 0: msg = "No error."; break;
+        case MCIERR_FILE_NOT_FOUND: msg = "The specified file was not found."; break;
+        case MCIERR_INVALID_DEVICE_ID: msg = "Invalid device identifier."; break;
+        case MCIERR_INVALID_DEVICE_NAME: msg = "Device not available on this system."; break;
+        case MCIERR_HARDWARE: msg = "Audio hardware is not available."; break;
+        default: break;
+    }
+    snprintf(lpstrBuffer, (size_t)uLength, "%s", msg);
+    return TRUE;
 }

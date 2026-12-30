@@ -251,6 +251,7 @@ class DialogRes:
     font_size: int = 0
     font_name: str = ""
     items: list[DialogItem] = field(default_factory=list)
+    menu_name: str | None = None
 
 
 def unquote_rc_string(tok: str) -> str:
@@ -837,6 +838,7 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
             style = 0x80C00000  # WS_POPUP | WS_CAPTION default
             caption = ""
             class_name = None
+            menu_name = None
             font_size = 0
             font_name = ""
             while i < len(lines):
@@ -854,6 +856,8 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
                     caption = unquote_rc_string(htoks[1][1])
                 elif hkw == "CLASS":
                     class_name = unquote_rc_string(htoks[1][1]) if htoks[1][0] == "string" else htoks[1][1]
+                elif hkw == "MENU":
+                    menu_name = unquote_rc_string(htoks[1][1]) if htoks[1][0] == "string" else htoks[1][1]
                 elif hkw == "FONT":
                     fp = split_top_level_commas(htoks[1:])
                     if len(fp) >= 2:
@@ -864,7 +868,7 @@ def parse_rc(text: str, asset_dirs: list[Path]) -> tuple[
                         font_name = unquote_rc_string(htoks[2][1])
                 i += 1
             block, i = read_block(lines, i)
-            dialogs.append(DialogRes(res_id, res_name, caption, style, x, y, cx, cy, class_name, font_size, font_name, parse_dialog_items(block)))
+            dialogs.append(DialogRes(res_id, res_name, caption, style, x, y, cx, cy, class_name, font_size, font_name, parse_dialog_items(block), menu_name))
         elif rtype == "VERSIONINFO":
             # Skip VERSIONINFO block cleanly.
             while i < len(lines) and lines[i].strip().upper() not in ("BEGIN", "{"):
@@ -969,10 +973,11 @@ def emit_c(
     for didx, d in enumerate(dialogs):
         name_c = c_escape(d.name) if d.name is not None else "NULL"
         cls_c = c_escape(d.class_name) if d.class_name is not None else "NULL"
+        menu_c = c_escape(d.menu_name) if d.menu_name is not None else "NULL"
         out.append(
             f"    {{ {d.res_id}, {name_c}, {cls_c}, {c_escape(d.caption)}, 0x{d.style:08x}UL, "
             f"{d.x}, {d.y}, {d.cx}, {d.cy}, {d.font_size}, {c_escape(d.font_name)}, "
-            f"wyn_dlg_items_{didx}, sizeof(wyn_dlg_items_{didx}) / sizeof(wyn_dlg_items_{didx}[0]) }},"
+            f"wyn_dlg_items_{didx}, sizeof(wyn_dlg_items_{didx}) / sizeof(wyn_dlg_items_{didx}[0]), {menu_c} }},"
         )
     out.append("};")
     out.append("")

@@ -1622,8 +1622,11 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
     }
 }
 
+static int s_in_render_dlg = 0;
+
 static void render_dialog_window(WynWindow *dlg) {
-    if (!dlg || !dlg->fb) return;
+    if (!dlg || !dlg->fb || s_in_render_dlg) return;
+    s_in_render_dlg = 1;
     cairo_t *cr = cairo_create(dlg->fb);
     cairo_set_source_rgb(cr, 0.75, 0.75, 0.75);
     cairo_paint(cr);
@@ -1638,6 +1641,7 @@ static void render_dialog_window(WynWindow *dlg) {
                           cairo_image_surface_get_width(dlg->fb),
                           cairo_image_surface_get_height(dlg->fb),
                           cairo_image_surface_get_stride(dlg->fb));
+    s_in_render_dlg = 0;
 }
 
 static int g_in_present = 0;
@@ -2754,7 +2758,17 @@ BOOL ReleaseCapture(void) { g_capture_hwnd = 0; return TRUE; }
 BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return FALSE;
-    snprintf(w->text, sizeof(w->text), "%s", lpString ? lpString : "");
+    const char *txt = lpString ? lpString : "";
+    snprintf(w->text, sizeof(w->text), "%s", txt);
+    if (!w->is_top_level && !w->is_dialog && w->wndclass && w->wndclass->proc &&
+        w->wndclass->proc != DefWindowProc && w->wndclass->proc != std_control_proc) {
+        static int s_in_settext = 0;
+        if (!s_in_settext) {
+            s_in_settext = 1;
+            w->wndclass->proc(hWnd, WM_SETTEXT, 0, (LPARAM)(uintptr_t)txt);
+            s_in_settext = 0;
+        }
+    }
     if (w->is_top_level) {
         wyn_be_set_title(w->text);
     } else if (w->visible && w->parent) {
@@ -2762,7 +2776,7 @@ BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
         while (top && !top->is_top_level && !top->is_dialog && top->parent) {
             top = wyn_get_window(top->parent);
         }
-        if (top && top->visible && top->fb) {
+        if (top && top->visible && top->fb && !s_in_render_dlg && !g_in_paint) {
             if (top->is_dialog) render_dialog_window(top);
             else wyn_present_top_window(top);
         }
@@ -4133,7 +4147,8 @@ static void dialog_dlu_scale(const WynDialogResource *dr, int *bx, int *by) {
     }
 }
 
-HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {
+HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
+                       FARPROC lpDialogFunc, LPARAM dwInitParam) {
     const WynDialogResource *dr = find_dialog_res(hInstance, lpTemplate);
     if (!dr) return 0;
     int bx = 9, by = 16;
@@ -4150,6 +4165,10 @@ HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPR
     if (!w) return 0;
     w->is_dialog = 1;
     w->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
+    if (dr->menu_name && dr->menu_name[0]) {
+        HMENU hm = LoadMenu(hInstance, dr->menu_name);
+        if (hm) SetMenu(hdlg, hm);
+    }
 
     for (size_t i = 0; i < dr->item_count; ++i) {
         const WynDialogItemDef *it = &dr->items[i];
@@ -4161,9 +4180,17 @@ HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPR
                      ix, iy, iw, ih, hdlg, (HMENU)(uintptr_t)it->id, hInstance, NULL);
     }
     if (w->dlg_proc) {
-        w->dlg_proc(hdlg, WM_INITDIALOG, 0, 0);
+        w->dlg_proc(hdlg, WM_INITDIALOG, 0, dwInitParam);
     }
     return hdlg;
+}
+
+HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {
+    return CreateDialogParam(hInstance, lpTemplate, hWndParent, lpDialogFunc, 0);
+}
+
+HWND GetCapture(void) {
+    return g_capture_hwnd;
 }
 
 int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {

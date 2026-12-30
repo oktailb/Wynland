@@ -1,0 +1,17 @@
+--- trackmap.c
++++ trackmap.c
+@@ -71,12 +71,12 @@
+ 
+ extern WORD gwCurScale;  /* The current scale in which to draw the track map*/
+ 
+-LONG FAR PASCAL fnMPlayerTrackMap(
++LRESULT FAR PASCAL fnMPlayerTrackMap(
+ 
+ HWND	hwnd,			        /*handle to a MPlayerTrackMap window*/
+ WORD	wMsg,				/* message number		    */
+ WORD	wParam,				/* message-dependent parameter	    */
+-LONG	lParam)				/* message-dependent parameter	    */
++LPARAM	lParam)				/* message-dependent parameter	    */
+ 
+ {
+     PAINTSTRUCT	    ps;			/* paint structure for the window   */

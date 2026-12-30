@@ -206,6 +206,7 @@ void             wyn_audio_message_beep(UINT uType);
 void             wyn_audio_maybe_play_startup(void);
 void             wyn_audio_shutdown(void);
 int              wyn_audio_resolve_sound_file(const char *name, char *out, size_t out_sz);
+DWORD            wyn_mci_send_command(UINT uDeviceID, UINT uMessage, DWORD dwParam1, uintptr_t dwParam2);
 WynWindow       *wyn_get_window(HWND hwnd);
 void             wyn_draw_window_tree(WynWindow *top);
 void             wyn_present_top_window(WynWindow *top);

@@ -680,7 +680,11 @@ void DrawFocusRect(HDC hdc, const RECT *lprc) {
 
 BOOL GrayString(HDC hdc, HBRUSH hbr, FARPROC lpFunc, LPARAM lpData, int nCount,
                 int X, int Y, int nWidth, int nHeight) {
-    (void)hbr; (void)lpFunc; (void)nWidth; (void)nHeight;
+    (void)hbr; (void)nWidth; (void)nHeight;
+    if (lpFunc) {
+        typedef BOOL (*GrayOutProc)(HDC, LPARAM, int);
+        return ((GrayOutProc)(void *)lpFunc)(hdc, lpData, nCount);
+    }
     if (!lpData) return FALSE;
     const char *s = (const char *)(uintptr_t)lpData;
     TextOut(hdc, X, Y, s, nCount > 0 ? nCount : (int)strlen(s));
