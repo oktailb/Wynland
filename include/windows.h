@@ -694,6 +694,8 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define WM_DROPFILES       0x0233
 #define WM_KEYFIRST        0x0100
 #define WM_KEYLAST         0x0108
+#define WM_SPOOLERSTATUS   0x002A
+#define WM_TESTING         0x0040
 #define WM_MOUSEFIRST      0x0200
 #define WM_MOUSEMOVE       0x0200
 #define WM_LBUTTONDOWN     0x0201
@@ -837,6 +839,28 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define NOPARITY           0
 #define ODDPARITY          1
 #define EVENPARITY         2
+#define ONESTOPBIT         0
+#define TWOSTOPBITS        2
+#define IGNORE             0
+#define RESETDEV           7
+#define IE_BADID           (-1)
+#define IE_OPEN            (-2)
+#define IE_HARDWARE        (-10)
+#define IE_MEMORY          (-11)
+#define CE_RXOVER          0x0001
+#define CE_OVERRUN         0x0002
+#define CE_RXPARITY        0x0004
+#define CE_FRAME           0x0008
+#define CE_BREAK           0x0010
+#define CE_CTSTO           0x0020
+#define CE_DSRTO           0x0040
+#define CE_RLSDTO          0x0080
+#define CE_TXFULL          0x0100
+#define CE_PTO             0x0200
+#define CE_IOE             0x0400
+#define CE_DNS             0x0800
+#define CE_OOP             0x1000
+#define CE_MODE            0x8000
 
 typedef struct tagCOMSTAT {
     BYTE status;
@@ -859,6 +883,9 @@ typedef struct tagDCB {
     BYTE fOutxCtsFlow;
     BYTE fOutxDsrFlow;
     BYTE fDtrDisable;
+    BYTE fOutX;
+    char XonChar;
+    char XoffChar;
 } DCB, *LPDCB;
 #define RGN_OR             2
 #define DT_CALCRECT        0x0400

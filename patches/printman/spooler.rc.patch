@@ -1,0 +1,10 @@
+--- messages/usa/spooler.rc
++++ messages/usa/spooler.rc
+@@ -340,6 +340,6 @@
+ 	CONTROL "&Update Network Display", IDD_NETUPDATE, "button", BS_CHECKBOX | WS_TABSTOP | WS_CHILD, 5, 10, 99, 10
+ 	CONTROL "&Print Net Jobs Direct", IDD_NETSPOOL, "button", BS_CHECKBOX | WS_TABSTOP | WS_CHILD, 5, 22, 99, 10
+ 	CONTROL "OK", 1, "button", BS_DEFPUSHBUTTON | WS_TABSTOP | WS_CHILD | WS_GROUP, 105, 6, 40, 14
+-	CONTROL "Cancel", 2, "button", BS_PUSHBUTTON | WS_TABSTOP | WS_CHILD | WS_GROUP, 105 23, 40, 14
++	CONTROL "Cancel", 2, "button", BS_PUSHBUTTON | WS_TABSTOP | WS_CHILD | WS_GROUP, 105, 23, 40, 14
+ 	CONTROL "&Help", IDD_HELP, "button", BS_PUSHBUTTON | WS_TABSTOP | WS_CHILD | WS_GROUP, 105, 43, 40, 14
+ END

@@ -1,0 +1,11 @@
+--- jcb.c
++++ jcb.c
+@@ -64,7 +64,7 @@
+ 	if (!lpPage) {
+ 
+ 	    // this should never happen
+-	    _asm { int 3 };
++	    /* int 3 */
+ #ifdef JUMBO
+ 	    if (server->bQPActive)
+ 		server->qpdata.bQPAbort = TRUE;

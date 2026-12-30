@@ -32,9 +32,9 @@ WIN16_CFLAGS  := -std=gnu89 -fcommon -O2 -include include/wyn_compat.h -Iinclude
 	-Wno-incompatible-pointer-types -Wno-deprecated-non-prototype \
 	-Wno-implicit-function-declaration
 
-.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile compositor clean
+.PHONY: all extract libwyn31 winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman compositor clean
 
-all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile compositor
+all: winmine taskman calc clock notepad clipbrd progman ssstars ssflywin ssmystify ssmarquee winfile control sol charmap sysedit calendar cardfile printman compositor
 
 extract:
 	$(PYTHON) scripts/extract_payload.py
@@ -811,6 +811,52 @@ $(CARD_BIN): $(CARD_OBJS) $(CARD_STUB_O) $(CARD_RES_O) $(LIBWYN_A)
 	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
 
 cardfile: $(CARD_BIN)
+
+# --- Win3.1 Print Manager (original source from build/extracted/) ---
+PMAN_SRC_DIR  := $(EXTRACTED_DIR)/win31/core/shell/printman
+PMAN_WORK_DIR := $(WORK_DIR)/printman
+PMAN_SRCS     := jcb.c spblock.c spinit.c spnet.c spooladm.c spooler.c spoolusr.c spport.c spqp.c spwproc.c
+PMAN_OBJS     := $(patsubst %.c,$(OBJ_DIR)/pman_%.o,$(PMAN_SRCS))
+PMAN_STUB_O   := $(OBJ_DIR)/pman_posix_stub.o
+PMAN_RES_C    := $(GEN_DIR)/printman_res.c
+PMAN_RES_O    := $(OBJ_DIR)/pman_res.o
+PMAN_BIN      := $(BIN_DIR)/printman
+
+$(PMAN_WORK_DIR)/.patched: $(EXTRACTED_DIR)/manifest_report.json $(wildcard patches/printman/*.patch)
+	@rm -rf $(PMAN_WORK_DIR)
+	@mkdir -p $(PMAN_WORK_DIR)
+	@cp -r $(PMAN_SRC_DIR)/* $(PMAN_WORK_DIR)/
+	@$(PYTHON) -c "from pathlib import Path; [p.write_bytes(d.replace(b'\x1a', b'')) for p in Path('$(PMAN_WORK_DIR)').rglob('*') if p.is_file() and p.suffix.lower() in ('.c','.h','.rc','.dlg','.rcv','.inc') and b'\x1a' in (d := p.read_bytes())]"
+	@for p in patches/printman/*.patch; do \
+		if [ -f "$$p" ] && [ -s "$$p" ]; then \
+			echo "[patch] $$p"; \
+			patch -s -p0 -d $(PMAN_WORK_DIR) < "$$p"; \
+		fi; \
+	done
+	@touch $@
+
+$(PMAN_RES_C): $(PMAN_WORK_DIR)/.patched tools/win16rc.py include/windows.h include/wyn_resources.h
+	@mkdir -p $(GEN_DIR)
+	$(PYTHON) tools/win16rc.py $(PMAN_WORK_DIR)/messages/usa/spooler.rc \
+		-I include -I $(PMAN_WORK_DIR) -I $(EXTRACTED_DIR)/win31/core/inc -A $(PMAN_WORK_DIR) -o $@
+
+$(PMAN_RES_O): $(PMAN_RES_C) include/wyn_resources.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -O2 -Iinclude -c $< -o $@
+
+$(OBJ_DIR)/pman_%.o: $(PMAN_WORK_DIR)/.patched include/windows.h include/wyn_compat.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) $(WIN16_CFLAGS) -I$(PMAN_WORK_DIR) -I$(EXTRACTED_DIR)/win31/core/inc -c $(PMAN_WORK_DIR)/$*.c -o $@
+
+$(PMAN_STUB_O): stubs/printman_posix.c include/windows.h
+	@mkdir -p $(OBJ_DIR)
+	$(CC) -std=gnu99 -Wall -Wextra -O2 -Iinclude -c $< -o $@
+
+$(PMAN_BIN): $(PMAN_OBJS) $(PMAN_STUB_O) $(PMAN_RES_O) $(LIBWYN_A)
+	@mkdir -p $(BIN_DIR)
+	$(CC) -O2 $^ -o $@ $(PKG_LIBS)
+
+printman: $(PMAN_BIN)
 
 # --- Wynland Wayland Compositor (wlroots-0.20 + Win3.1 SSD + XWayland) ---
 COMP_PKGS   := wlroots-0.20 wayland-server xkbcommon cairo pixman-1 libdrm

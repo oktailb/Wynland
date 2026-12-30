@@ -1,0 +1,30 @@
+--- spooler.h
++++ spooler.h
+@@ -255,7 +255,7 @@
+ short  NEAR PASCAL SpoolRead(PAGE FAR *, SERVER *, short);
+ 
+ BOOL   NEAR PASCAL GetMorePageData(SERVER *server);
+-short  JUMBONEARFAR PASCAL Output(register SERVER *server);
++BOOL   JUMBONEARFAR PASCAL Output(register SERVER *server);
+ 
+ /*  Spooler task routines */
+ 
+@@ -315,15 +315,15 @@
+ extern short ActiveJobs;
+ extern char OutOfMemString[256];
+ extern short fDisplay;			/* is display active */
+-extern short iAlertMode;
++extern int iAlertMode;
+ extern short wPrio;
+ extern FARPROC TimerProc;
+ extern short fSize,fTime;
+ extern short fDisplay;
+-extern short fNetwork;
++extern BOOL fNetwork;
+ extern BOOL fWatchNetQueues;
+ extern BOOL fWatchingQueues;
+-extern BOOL fCloseSpooler;
++extern short fCloseSpooler;
+ 
+ extern char OutOfMemString[];
+ 

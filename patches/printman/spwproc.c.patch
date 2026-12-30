@@ -1,0 +1,13 @@
+--- spwproc.c
++++ spwproc.c
+@@ -53,8 +53,8 @@
+ extern BOOL fPrintExt;
+ #endif
+ 
+-void far pascal SpoolerMouse (HWND, WORD, long);
+-BOOL far pascal SpoolerScroll(HWND, WORD, long);
++void far pascal SpoolerMouse (HWND, WORD, LONG);
++BOOL far pascal SpoolerScroll(HWND, WORD, LONG);
+ BOOL far pascal SpoolerHorzScroll(WORD, LONG);
+ void far pascal InitSpoolerMenu(HMENU);
+ void far pascal SpoolerCommand(HWND, WORD);

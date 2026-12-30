@@ -1,0 +1,66 @@
+--- spoolusr.c
++++ spoolusr.c
+@@ -29,7 +29,7 @@
+ short beepcnt;
+ 
+ short fSuicide = FALSE;
+-short fNetwork = FALSE;
++BOOL fNetwork = FALSE;
+ short fCloseSpooler = FALSE;
+ 
+ extern SERVER *servers[];
+@@ -129,8 +129,8 @@
+ void near pascal CatWord(LPSTR,WORD);
+ int far pascal BuildTime(LPSTR,LONG);
+ WORD far pascal BuildLine(LPSTR,LPSTR,LPSTR,LPSTR,LPSTR,LPSTR);
+-void far pascal SpoolerMouse (HWND, WORD, long);
+-BOOL far pascal SpoolerScroll(HWND, WORD, long);
++void far pascal SpoolerMouse (HWND, WORD, LONG);
++BOOL far pascal SpoolerScroll(HWND, WORD, LONG);
+ void far pascal InitSpoolerMenu(HMENU);
+ void far pascal SpoolerCommand(HWND, WORD);
+ int far pascal OKToClose(int);
+@@ -2854,9 +2854,11 @@
+     LPSTR lp2;
+     LPSTR lp3;
+ 
+-    if (!HIWORD(lpFmt))
++    LPSTR bl_args[4];
++    bl_args[0] = lpp1; bl_args[1] = lpp2; bl_args[2] = lpp3; bl_args[3] = lpp4;
++    if ((uintptr_t)lpFmt < 0x10000U)
+ 	{
+-        LoadString(hInst,LOWORD(lpFmt),szFmt,sizeof(szFmt));
++        LoadString(hInst,(UINT)(uintptr_t)lpFmt,szFmt,sizeof(szFmt));
+ 	lpFmt=szFmt;
+ 	}
+ 
+@@ -2877,23 +2879,15 @@
+ 	    case '2':
+ 	    case '3':
+ 	    case '4':
+-		lp3 = *((LPSTR*)&lpp1-(int)(*lp1-'1'));
++		lp3 = bl_args[(int)(*lp1 - '1')];
+ 
+ 		*lp2=0;
+-		switch (HIWORD(lp3))
+-		    {
+-		case 0:
+-		    CatWord(lp2,LOWORD(lp3));
+-		    break;
+-
+-		case 1:
+-				/* '50' is a little random, but... */
+-		    LoadString(hInst,LOWORD(lp3),lp2,50);
+-		    break;
+-
+-		default:
++		if ((uintptr_t)lp3 < 0x10000U)
++		    CatWord(lp2,LOWORD((DWORD)(uintptr_t)lp3));
++		else if ((uintptr_t)lp3 < 0x20000U)
++		    LoadString(hInst,LOWORD((DWORD)(uintptr_t)lp3),lp2,50);
++		else
+ 		    lstrcat(lp2,lp3);
+-		    }
+ 
+ 		/* leave lp2 pointing at the zero terminator */
+ 		while (*lp2)

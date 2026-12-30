@@ -1,0 +1,22 @@
+--- spport.c
++++ spport.c
+@@ -198,18 +198,7 @@
+ 
+ void NEAR PASCAL SetPortRaw(int fh)
+ {
+-	_asm {
+-        mov     ax,4400h                ;get device info
+-        mov     bx,fh
+-        int     21h                     ;get device info back in dx
+-        test    dx,80h                  ;a device?
+-        jz      exit
+-        xor     dh,dh
+-        or      dl,20h                  ;set raw mode bit
+-        mov     ax,4401h                ;
+-        int     21h                     ;set device info
+-exit:
+-	}
++	(void)fh; /* POSIX raw mode handled by open/termios */
+ }
+ 
+ /*
