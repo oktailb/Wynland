@@ -31,6 +31,15 @@
      }
    return(TRUE);
  }
+@@ -306,7 +309,7 @@
+   HWND hFileList = GetDlgItem(hDlg, lst1);
+   HWND hDirList = GetDlgItem(hDlg, lst2);
+   BOOL bRet = FALSE;
+-  char szBuffer[13];
++  char szBuffer[MAXFILENAMELEN+1];
+   char szSpec[_MAX_PATH];
+   static char szSemiColonSpaceTab[] = "; \t";
+   BOOL bDriveChange;
 @@ -407,7 +410,7 @@
                continue;
            OemToAnsi(szBuffer, szBuffer);

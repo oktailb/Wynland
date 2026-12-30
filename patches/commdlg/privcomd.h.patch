@@ -1,5 +1,14 @@
 --- privcomd.h
 +++ privcomd.h
+@@ -16,7 +16,7 @@
+ 
+ #define	CODESEG		_based(_segname("_CODE"))
+ 
+-#define MAXFILENAMELEN   12
++#define MAXFILENAMELEN   255
+ #define SEM_NOERROR      0x8003
+ 
+ /*---------------------------------------------------------------------------
 @@ -128,8 +128,8 @@
  extern short nBoxHeight, nBoxWidth;
  extern HWND hSave;

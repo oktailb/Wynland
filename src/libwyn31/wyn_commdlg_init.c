@@ -179,7 +179,7 @@ static int find_fill_next(void) {
         DWORD sz = S_ISREG(st.st_mode) ? (DWORD)st.st_size : 0;
         memcpy(g_dta + 28, &sz, 4);
         /* Match commdlg fileopen.c: pass name cleanly (fileopen expects szName at offset 32). */
-        snprintf((char *)(g_dta + 32), 13, "%s", de->d_name);
+        snprintf((char *)(g_dta + 32), 256, "%s", de->d_name);
         g_last_err = 0;
         return 0;
     }
