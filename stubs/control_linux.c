@@ -42,7 +42,7 @@ char   szCONTROLINF[32] = "control.inf";
 BYTE dosah = 0, dosAH = 0, dosAL = 0;
 BYTE dosch = 0, dosCH = 0, doscl = 0, dosCL = 0;
 BYTE dosdh = 0, dosDH = 0, dosdl = 0, dosDL = 0;
-WORD doscx = 0, dosCX = 0;
+int  doscx = 0, dosCX = 0;
 
 static void *g_cur_dta = NULL;
 
