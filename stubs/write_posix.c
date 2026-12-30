@@ -40,9 +40,9 @@ int CchDiffer(const char *a, const char *b, int n) {
 }
 void toggleProf(void) {}
 long OsTime(void) { return (long)time(NULL); }
-int IchIndexLp(const char *lp, char ch, int cch) {
-    for (int i = 0; i < cch; ++i) if (lp[i] == ch) return i;
-    return -1;
+int IchIndexLp(const char *lp, char ch) {
+    if (!lp) return 0;
+    for (int i = 0; ; ++i) if (lp[i] == ch) return i;
 }
 void wyn_free_h(void *h) {
     if (!h || (intptr_t)h == -1) return;
