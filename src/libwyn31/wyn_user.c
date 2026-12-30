@@ -343,6 +343,33 @@ HMENU GetSystemMenu(HWND hWnd, BOOL bRevert) {
     return w->hsysmenu;
 }
 
+BOOL InsertMenu(HMENU hMenu, UINT uPosition, UINT uFlags, UINT uIDNewItem, LPCSTR lpNewItem) {
+    WynMenuObj *m = wyn_get_menu_obj(hMenu);
+    if (!m) return FALSE;
+    WynMenuNode *node = calloc(1, sizeof(*node));
+    node->flags = uFlags;
+    node->id = (uFlags & MF_POPUP) ? 0 : uIDNewItem;
+    if (uFlags & MF_POPUP) node->submenu = (HMENU)uIDNewItem;
+    if (lpNewItem && !(uFlags & MF_SEPARATOR)) node->text = strdup(lpNewItem);
+    if (uFlags & MF_BYPOSITION) {
+        if (uPosition == 0 || !m->items) {
+            node->next = m->items;
+            m->items = node;
+            return TRUE;
+        }
+        WynMenuNode *cur = m->items;
+        for (UINT i = 1; i < uPosition && cur->next; ++i) cur = cur->next;
+        node->next = cur->next;
+        cur->next = node;
+        return TRUE;
+    }
+    WynMenuNode **pp = &m->items;
+    while (*pp && (*pp)->id != uPosition) pp = &(*pp)->next;
+    node->next = *pp;
+    *pp = node;
+    return TRUE;
+}
+
 BOOL AppendMenu(HMENU hMenu, UINT uFlags, UINT uIDNewItem, LPCSTR lpNewItem) {
     WynMenuObj *m = wyn_get_menu_obj(hMenu);
     if (!m) return FALSE;
@@ -1112,6 +1139,19 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             wyn_draw_text_with_mnemonic(cr, win->text, x + (w - (int)te.x_advance) / 2, y + (h - 14) / 2, RGB(0, 0, 0), 0);
         }
         cairo_restore(cr);
+    } else if (strcasecmp(cls, "combobox") == 0) {
+        cairo_save(cr);
+        cairo_set_source_rgb(cr, 1, 1, 1);
+        cairo_rectangle(cr, x, y, w, h < 22 ? h : 20);
+        cairo_fill(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, (h < 22 ? h : 20) - 1);
+        cairo_stroke(cr);
+        const char *cur = (win->lb_sel >= 0 && win->lb_sel < win->lb_count && win->lb_items[win->lb_sel].text)
+                          ? win->lb_items[win->lb_sel].text : win->text;
+        wyn_draw_multiline_text(cr, cur, x + 4, y + 3, w - 24, 14, RGB(0, 0, 0), 11, 0, 0);
+        mdi_draw_sb_arrow(cr, x + w - 17, y + 2, 1);
+        cairo_restore(cr);
     } else if (strcasecmp(cls, "static") == 0) {
         DWORD ss = win->style & 0x0FL;
         if (ss == SS_ICON) {
@@ -1715,6 +1755,89 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == BM_GETSTATE) return win->pressed ? 1 : 0;
     }
 
+    if (strcasecmp(cls, "combobox") == 0) {
+        if (msg == CB_RESETCONTENT) {
+            for (int i = 0; i < win->lb_count; ++i) free(win->lb_items[i].text);
+            win->lb_count = 0; win->lb_sel = -1; return 0;
+        }
+        if (msg == CB_GETCOUNT) return win->lb_count;
+        if (msg == CB_GETCURSEL) return win->lb_sel >= 0 ? win->lb_sel : CB_ERR;
+        if (msg == CB_SETCURSEL) {
+            int idx = (int)(SHORT)wp;
+            win->lb_sel = (idx >= 0 && idx < win->lb_count) ? idx : -1;
+            if (win->lb_sel >= 0 && win->lb_items[win->lb_sel].text) {
+                snprintf(win->text, sizeof(win->text), "%s", win->lb_items[win->lb_sel].text);
+            }
+            return win->lb_sel >= 0 ? win->lb_sel : CB_ERR;
+        }
+        if (msg == CB_ADDSTRING || msg == CB_INSERTSTRING) {
+            const char *s = lp ? (const char *)(uintptr_t)lp : "";
+            if (win->lb_count >= win->lb_cap) {
+                int ncap = win->lb_cap ? win->lb_cap * 2 : 16;
+                WynListBoxItem *ni = realloc(win->lb_items, (size_t)ncap * sizeof(*ni));
+                if (!ni) return CB_ERR;
+                win->lb_items = ni; win->lb_cap = ncap;
+            }
+            int pos = win->lb_count;
+            if (msg == CB_INSERTSTRING && (SHORT)wp >= 0 && (int)(SHORT)wp < win->lb_count) {
+                pos = (int)(SHORT)wp;
+                memmove(&win->lb_items[pos + 1], &win->lb_items[pos],
+                        (size_t)(win->lb_count - pos) * sizeof(*win->lb_items));
+            }
+            win->lb_items[pos].text = strdup(s);
+            win->lb_items[pos].data = 0;
+            win->lb_count++;
+            return pos;
+        }
+        if (msg == CB_DELETESTRING) {
+            int idx = (int)wp;
+            if (idx < 0 || idx >= win->lb_count) return CB_ERR;
+            free(win->lb_items[idx].text);
+            memmove(&win->lb_items[idx], &win->lb_items[idx + 1],
+                    (size_t)(win->lb_count - idx - 1) * sizeof(*win->lb_items));
+            win->lb_count--;
+            return win->lb_count;
+        }
+        if (msg == CB_GETLBTEXT) {
+            int idx = (int)wp;
+            char *dst = (char *)(uintptr_t)lp;
+            if (idx < 0 || idx >= win->lb_count || !dst) return CB_ERR;
+            strcpy(dst, win->lb_items[idx].text);
+            return (LRESULT)strlen(dst);
+        }
+        if (msg == CB_GETLBTEXTLEN) {
+            int idx = (int)wp;
+            if (idx < 0 || idx >= win->lb_count) return CB_ERR;
+            return (LRESULT)strlen(win->lb_items[idx].text);
+        }
+        if (msg == CB_FINDSTRING || msg == CB_SELECTSTRING) {
+            const char *needle = lp ? (const char *)(uintptr_t)lp : "";
+            size_t nl = strlen(needle);
+            for (int i = 0; i < win->lb_count; ++i) {
+                if (strncasecmp(win->lb_items[i].text, needle, nl) == 0) {
+                    if (msg == CB_SELECTSTRING) {
+                        win->lb_sel = i;
+                        snprintf(win->text, sizeof(win->text), "%s", win->lb_items[i].text);
+                    }
+                    return i;
+                }
+            }
+            return CB_ERR;
+        }
+        if (msg == CB_SETITEMDATA) {
+            int idx = (int)wp;
+            if (idx < 0 || idx >= win->lb_count) return CB_ERR;
+            win->lb_items[idx].data = (DWORD)lp;
+            return 0;
+        }
+        if (msg == CB_GETITEMDATA) {
+            int idx = (int)wp;
+            if (idx < 0 || idx >= win->lb_count) return CB_ERR;
+            return (LRESULT)win->lb_items[idx].data;
+        }
+        if (msg == CB_LIMITTEXT || msg == CB_SHOWDROPDOWN || msg == CB_DIR) return 0;
+    }
+
     if (strcasecmp(cls, "listbox") == 0) {
         if (msg == LB_RESETCONTENT) {
             for (int i = 0; i < win->lb_count; ++i) free(win->lb_items[i].text);
@@ -1817,7 +1940,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (msg == LB_GETTOPINDEX) return win->lb_top;
         if (msg == LB_SETTOPINDEX) { win->lb_top = (int)wp; return 0; }
-        if (msg == LB_SETITEMHEIGHT || msg == LB_SETHORIZONTALEXTENT) return 0;
+        if (msg == LB_SETITEMHEIGHT || msg == LB_SETHORIZONTALEXTENT || msg == LB_SETTABSTOPS) return 0;
         if (msg == LB_SETITEMDATA) {
             int idx = (int)wp;
             if (idx < 0 || idx >= win->lb_count) return LB_ERR;
@@ -3305,6 +3428,16 @@ static int run_modal_dialog(WynWindow *dlg) {
                     } else if (strcasecmp(cname, "button") == 0) {
                         if (dlg->dlg_proc) {
                             dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
+                        }
+                    } else if (strcasecmp(cname, "combobox") == 0) {
+                        if (c->lb_count > 0) {
+                            c->lb_sel = (c->lb_sel + 1) % c->lb_count;
+                            if (c->lb_items[c->lb_sel].text) {
+                                snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);
+                            }
+                            if (dlg->dlg_proc) {
+                                dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
+                            }
                         }
                     } else if (strcasecmp(cname, "listbox") == 0) {
                         int row = (ev.y - cy - 2) / 16 + c->lb_top;

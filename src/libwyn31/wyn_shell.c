@@ -137,8 +137,8 @@ DWORD GetFreeSpace(UINT wFlags) { (void)wFlags; return 64U * 1024U * 1024U; }
 int GetNumTasks(void) { return 1; }
 UINT SetErrorMode(UINT uMode) { (void)uMode; return 0; }
 BOOL RegisterShellHook(HWND hwnd, BOOL fInstall) { (void)hwnd; (void)fInstall; return TRUE; }
-HINSTANCE LoadLibrary(LPCSTR lpLibFileName) { (void)lpLibFileName; return 0; }
-void FreeLibrary(HINSTANCE hLibModule) { (void)hLibModule; }
+__attribute__((weak)) HINSTANCE LoadLibrary(LPCSTR lpLibFileName) { (void)lpLibFileName; return 0; }
+__attribute__((weak)) void FreeLibrary(HINSTANCE hLibModule) { (void)hLibModule; }
 BOOL IsROMModule(LPCSTR lpName, BOOL fFile) { (void)lpName; (void)fFile; return FALSE; }
 DWORD DoEnvironmentSubst(LPSTR szString, UINT cbString) {
     (void)cbString;
@@ -151,19 +151,72 @@ HINSTANCE FindExecutable(LPCSTR lpFile, LPCSTR lpDir, LPSTR lpResult) {
     return 33;
 }
 BOOL SystemParametersInfo(UINT uiAction, UINT uiParam, void *pvParam, UINT fWinIni) {
+    static int s_beep = 1, s_grid = 0, s_fast = 1, s_kbd_speed = 31, s_kbd_delay = 1;
+    static int s_mouse[3] = { 6, 10, 1 };
+    static int s_ss_timeout = 300, s_ss_active = 0;
+    static int s_wrap = 1, s_hsp = 75, s_vsp = 75;
     (void)fWinIni;
-    if (uiAction == SPI_GETICONTITLEWRAP && pvParam) { *(int *)pvParam = 1; return TRUE; }
-    if (uiAction == SPI_ICONHORIZONTALSPACING && pvParam) { *(int *)pvParam = 75; return TRUE; }
-    if (uiAction == SPI_ICONVERTICALSPACING && pvParam) { *(int *)pvParam = 75; return TRUE; }
-    if (uiAction == SPI_GETICONTITLELOGFONT && pvParam && uiParam >= sizeof(LOGFONT)) {
-        LOGFONT *lf = (LOGFONT *)pvParam;
-        memset(lf, 0, sizeof(*lf));
-        lf->lfHeight = -11;
-        lf->lfWeight = FW_NORMAL;
-        strcpy(lf->lfFaceName, "Helv");
-        return TRUE;
+    switch (uiAction) {
+        case SPI_GETICONTITLEWRAP: if (pvParam) *(int *)pvParam = s_wrap; return TRUE;
+        case SPI_SETICONTITLEWRAP: s_wrap = (int)uiParam; return TRUE;
+        case SPI_ICONHORIZONTALSPACING:
+            if (pvParam) *(int *)pvParam = s_hsp;
+            else if (uiParam > 0) s_hsp = (int)uiParam;
+            return TRUE;
+        case SPI_ICONVERTICALSPACING:
+            if (pvParam) *(int *)pvParam = s_vsp;
+            else if (uiParam > 0) s_vsp = (int)uiParam;
+            return TRUE;
+        case SPI_GETBEEP: if (pvParam) *(int *)pvParam = s_beep; return TRUE;
+        case SPI_SETBEEP: s_beep = (int)uiParam; return TRUE;
+        case SPI_GETGRIDGRANULARITY: if (pvParam) *(int *)pvParam = s_grid; return TRUE;
+        case SPI_SETGRIDGRANULARITY: s_grid = (int)uiParam; return TRUE;
+        case SPI_GETFASTTASKSWITCH: if (pvParam) *(int *)pvParam = s_fast; return TRUE;
+        case SPI_SETFASTTASKSWITCH: s_fast = (int)uiParam; return TRUE;
+        case SPI_GETKEYBOARDSPEED: if (pvParam) *(int *)pvParam = s_kbd_speed; return TRUE;
+        case SPI_SETKEYBOARDSPEED: s_kbd_speed = (int)uiParam; return TRUE;
+        case SPI_GETKEYBOARDDELAY: if (pvParam) *(int *)pvParam = s_kbd_delay; return TRUE;
+        case SPI_SETKEYBOARDDELAY: s_kbd_delay = (int)uiParam; return TRUE;
+        case SPI_GETMOUSE:
+            if (pvParam) memcpy(pvParam, s_mouse, sizeof(s_mouse));
+            return TRUE;
+        case SPI_SETMOUSE:
+            if (pvParam) memcpy(s_mouse, pvParam, sizeof(s_mouse));
+            return TRUE;
+        case SPI_GETSCREENSAVETIMEOUT: if (pvParam) *(int *)pvParam = s_ss_timeout; return TRUE;
+        case SPI_SETSCREENSAVETIMEOUT: s_ss_timeout = (int)uiParam; return TRUE;
+        case SPI_GETSCREENSAVEACTIVE: if (pvParam) *(int *)pvParam = s_ss_active; return TRUE;
+        case SPI_SETSCREENSAVEACTIVE: s_ss_active = (int)uiParam; return TRUE;
+        case SPI_SETDESKWALLPAPER: {
+            const char *wp = pvParam ? (const char *)pvParam : "";
+            char ini[512];
+            const char *home = getenv("HOME");
+            int tile = 1;
+            if (home) {
+                snprintf(ini, sizeof(ini), "%s/.config/wynland/win.ini", home);
+                tile = GetPrivateProfileInt("Desktop", "TileWallpaper", 1, ini);
+                WritePrivateProfileString("Desktop", "Wallpaper", wp, ini);
+            }
+            if (wyn_ipc_available()) {
+                char cmd[1024], rep[64];
+                snprintf(cmd, sizeof(cmd), "WALLPAPER %s %s", wp[0] ? wp : "(none)", tile ? "tile" : "center");
+                wyn_ipc_send_cmd(cmd, rep, sizeof(rep));
+            }
+            return TRUE;
+        }
+        case SPI_GETICONTITLELOGFONT:
+            if (pvParam && uiParam >= sizeof(LOGFONT)) {
+                LOGFONT *lf = (LOGFONT *)pvParam;
+                memset(lf, 0, sizeof(*lf));
+                lf->lfHeight = -11;
+                lf->lfWeight = FW_NORMAL;
+                strcpy(lf->lfFaceName, "Helv");
+                return TRUE;
+            }
+            return FALSE;
+        default:
+            return FALSE;
     }
-    return FALSE;
 }
 
 /* ---- Icon & drag helpers ---- */
