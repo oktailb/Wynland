@@ -19,6 +19,18 @@ static SDL_Texture  *g_dlg_texture = NULL;
 static int           g_dlg_tex_w = 0;
 static int           g_dlg_tex_h = 0;
 
+#define WYN_MAX_MODELESS_DLGS 8
+
+typedef struct WynBeModelessDlg {
+    SDL_Window   *window;
+    SDL_Renderer *renderer;
+    SDL_Texture  *texture;
+    int           tex_w;
+    int           tex_h;
+} WynBeModelessDlg;
+
+static WynBeModelessDlg g_mdlgs[WYN_MAX_MODELESS_DLGS];
+
 static int           g_dumped = 0;
 static int           g_quit_requested = 0;
 static SDL_Cursor   *g_cursors[5] = { NULL, NULL, NULL, NULL, NULL };
@@ -35,6 +47,9 @@ int wyn_be_init(void) {
 }
 
 void wyn_be_shutdown(void) {
+    for (int i = 0; i < WYN_MAX_MODELESS_DLGS; ++i) {
+        wyn_be_destroy_modeless_dialog(i);
+    }
     wyn_be_destroy_dialog();
     for (int i = 0; i < 5; ++i) {
         if (g_cursors[i]) { SDL_DestroyCursor(g_cursors[i]); g_cursors[i] = NULL; }
@@ -189,6 +204,62 @@ void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes)
     }
 }
 
+int wyn_be_create_modeless_dialog(int slot, const char *title, int width, int height) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS) return -1;
+    wyn_be_destroy_modeless_dialog(slot);
+    SDL_Window *win = SDL_CreateWindow(title ? title : "Dialog", width, height, 0);
+    if (!win) {
+        fprintf(stderr, "[sdl3] SDL_CreateWindow(modeless) failed: %s\n", SDL_GetError());
+        return -1;
+    }
+    if (g_window) {
+        SDL_SetWindowParent(win, g_window);
+        SDL_SetWindowModal(win, false);
+    }
+    SDL_Renderer *ren = SDL_CreateRenderer(win, NULL);
+    if (!ren) {
+        SDL_DestroyWindow(win);
+        return -1;
+    }
+    g_mdlgs[slot].window = win;
+    g_mdlgs[slot].renderer = ren;
+    SDL_StartTextInput(win);
+    SDL_ShowWindow(win);
+    return 0;
+}
+
+void wyn_be_destroy_modeless_dialog(int slot) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS) return;
+    WynBeModelessDlg *m = &g_mdlgs[slot];
+    if (m->texture)  { SDL_DestroyTexture(m->texture); m->texture = NULL; m->tex_w = 0; m->tex_h = 0; }
+    if (m->renderer) { SDL_DestroyRenderer(m->renderer); m->renderer = NULL; }
+    if (m->window)   { SDL_DestroyWindow(m->window); m->window = NULL; }
+}
+
+void wyn_be_show_modeless_dialog(int slot, int show) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS || !g_mdlgs[slot].window) return;
+    if (show) SDL_ShowWindow(g_mdlgs[slot].window);
+    else SDL_HideWindow(g_mdlgs[slot].window);
+}
+
+void wyn_be_present_modeless_dialog(int slot, const uint32_t *argb, int w, int h, int stride_bytes) {
+    if (slot < 0 || slot >= WYN_MAX_MODELESS_DLGS) return;
+    WynBeModelessDlg *m = &g_mdlgs[slot];
+    if (!m->renderer || !argb || w <= 0 || h <= 0) return;
+    if (!m->texture || m->tex_w != w || m->tex_h != h) {
+        if (m->texture) SDL_DestroyTexture(m->texture);
+        m->texture = SDL_CreateTexture(m->renderer, SDL_PIXELFORMAT_ARGB8888,
+                                       SDL_TEXTUREACCESS_STREAMING, w, h);
+        SDL_SetTextureScaleMode(m->texture, SDL_SCALEMODE_NEAREST);
+        m->tex_w = w;
+        m->tex_h = h;
+    }
+    SDL_UpdateTexture(m->texture, NULL, argb, stride_bytes);
+    SDL_RenderClear(m->renderer);
+    SDL_RenderTexture(m->renderer, m->texture, NULL, NULL);
+    SDL_RenderPresent(m->renderer);
+}
+
 static unsigned int map_sdl_key(SDL_Keycode key) {
     switch (key) {
         case SDLK_ESCAPE:    return VK_ESCAPE;
@@ -232,8 +303,17 @@ static int is_dlg_win_id(SDL_WindowID wid) {
     return g_dlg_window && wid != 0 && wid == SDL_GetWindowID(g_dlg_window);
 }
 
+static int find_mdlg_slot(SDL_WindowID wid) {
+    if (wid == 0) return -1;
+    for (int i = 0; i < WYN_MAX_MODELESS_DLGS; ++i) {
+        if (g_mdlgs[i].window && SDL_GetWindowID(g_mdlgs[i].window) == wid) return i;
+    }
+    return -1;
+}
+
 static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
     memset(out, 0, sizeof(*out));
+    out->modeless_slot = -1;
     switch (sev->type) {
         case SDL_EVENT_QUIT:
             out->type = WYN_BE_QUIT;
@@ -241,28 +321,34 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             out->type = WYN_BE_QUIT;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_EXPOSED:
             out->type = WYN_BE_EXPOSE;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_RESIZED:
             out->type = WYN_BE_RESIZE;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->window.windowID);
             out->width = sev->window.data1;
             out->height = sev->window.data2;
             return 1;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             out->type = WYN_BE_FOCUS_IN;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->window.windowID);
             return 1;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             out->type = WYN_BE_FOCUS_OUT;
             out->is_dialog = is_dlg_win_id(sev->window.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->window.windowID);
             return 1;
         case SDL_EVENT_MOUSE_MOTION:
             out->type = WYN_BE_MOUSE_MOVE;
             out->is_dialog = is_dlg_win_id(sev->motion.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->motion.windowID);
             out->x = (int)sev->motion.x;
             out->y = (int)sev->motion.y;
             out->mods = current_mods();
@@ -274,6 +360,7 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
             out->type = (sev->button.clicks >= 2 && sev->button.button == SDL_BUTTON_LEFT)
                       ? WYN_BE_MOUSE_DBLCLK : WYN_BE_MOUSE_DOWN;
             out->is_dialog = is_dlg_win_id(sev->button.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->button.windowID);
             out->x = (int)sev->button.x;
             out->y = (int)sev->button.y;
             out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
@@ -283,6 +370,7 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
         case SDL_EVENT_MOUSE_BUTTON_UP:
             out->type = WYN_BE_MOUSE_UP;
             out->is_dialog = is_dlg_win_id(sev->button.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->button.windowID);
             out->x = (int)sev->button.x;
             out->y = (int)sev->button.y;
             out->button = (sev->button.button == SDL_BUTTON_RIGHT) ? 3
@@ -292,12 +380,14 @@ static int convert_event(const SDL_Event *sev, WynBackendEvent *out) {
         case SDL_EVENT_KEY_DOWN:
             out->type = WYN_BE_KEY_DOWN;
             out->is_dialog = is_dlg_win_id(sev->key.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->key.windowID);
             out->vk = map_sdl_key(sev->key.key);
             out->mods = current_mods();
             return out->vk != 0;
         case SDL_EVENT_TEXT_INPUT:
             out->type = WYN_BE_TEXT;
             out->is_dialog = is_dlg_win_id(sev->text.windowID);
+            out->modeless_slot = find_mdlg_slot(sev->text.windowID);
             snprintf(out->text, sizeof(out->text), "%s", sev->text.text);
             return 1;
         default:

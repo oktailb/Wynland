@@ -26,7 +26,8 @@ typedef enum WynBackendEventType {
 
 typedef struct WynBackendEvent {
     WynBackendEventType type;
-    int                 is_dialog; /* 1 if event belongs to modal dialog window */
+    int                 is_dialog;     /* 1 if event belongs to modal dialog window */
+    int                 modeless_slot; /* -1 normally, 0..7 for modeless dialog window */
     int                 x;
     int                 y;
     int                 button;   /* 1=left, 2=middle, 3=right */
@@ -55,6 +56,12 @@ void wyn_be_present(const uint32_t *argb, int w, int h, int stride_bytes);
 int  wyn_be_create_dialog(const char *title, int width, int height);
 void wyn_be_destroy_dialog(void);
 void wyn_be_present_dialog(const uint32_t *argb, int w, int h, int stride_bytes);
+
+/* Secondary modeless dialog windows (non-modal, floating above parent window). */
+int  wyn_be_create_modeless_dialog(int slot, const char *title, int width, int height);
+void wyn_be_destroy_modeless_dialog(int slot);
+void wyn_be_show_modeless_dialog(int slot, int show);
+void wyn_be_present_modeless_dialog(int slot, const uint32_t *argb, int w, int h, int stride_bytes);
 
 /* Poll one event (returns 1 if event filled) or wait up to timeout_ms. */
 int  wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms);

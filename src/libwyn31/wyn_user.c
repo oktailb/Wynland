@@ -1680,6 +1680,17 @@ static int s_in_render_dlg = 0;
 
 static int g_in_paint = 0;
 
+static WynWindow *g_modeless_dlgs[8];
+
+static WynWindow *find_modeless_owner(WynWindow *w) {
+    while (w) {
+        if (w->modeless_slot > 0) return w;
+        if (w->is_top_level || w->is_dialog || !w->parent) break;
+        w = wyn_get_window(w->parent);
+    }
+    return NULL;
+}
+
 static void render_dialog_window(WynWindow *dlg) {
     if (!dlg || !dlg->fb || s_in_render_dlg) return;
     s_in_render_dlg = 1;
@@ -1699,10 +1710,18 @@ static void render_dialog_window(WynWindow *dlg) {
         g_in_paint = prev_paint;
     }
     cairo_surface_flush(dlg->fb);
-    wyn_be_present_dialog((const uint32_t *)cairo_image_surface_get_data(dlg->fb),
-                          cairo_image_surface_get_width(dlg->fb),
-                          cairo_image_surface_get_height(dlg->fb),
-                          cairo_image_surface_get_stride(dlg->fb));
+    if (dlg->modeless_slot > 0) {
+        wyn_be_present_modeless_dialog(dlg->modeless_slot - 1,
+                                       (const uint32_t *)cairo_image_surface_get_data(dlg->fb),
+                                       cairo_image_surface_get_width(dlg->fb),
+                                       cairo_image_surface_get_height(dlg->fb),
+                                       cairo_image_surface_get_stride(dlg->fb));
+    } else {
+        wyn_be_present_dialog((const uint32_t *)cairo_image_surface_get_data(dlg->fb),
+                              cairo_image_surface_get_width(dlg->fb),
+                              cairo_image_surface_get_height(dlg->fb),
+                              cairo_image_surface_get_stride(dlg->fb));
+    }
     s_in_render_dlg = 0;
 }
 
@@ -2527,11 +2546,16 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
 BOOL DestroyWindow(HWND hWnd) {
     WynWindow *win = wyn_get_window(hWnd);
     if (!win) return FALSE;
+    int mslot = win->modeless_slot;
     SendMessage(hWnd, WM_DESTROY, 0, 0);
     while (win->first_child) {
         WynWindow *ch = win->first_child;
         win->first_child = ch->next_sibling;
+        if (g_focus_hwnd == ch->hwnd) g_focus_hwnd = 0;
         DestroyWindow(ch->hwnd);
+    }
+    if (g_focus_hwnd == hWnd || (win->dlg_focus_hwnd && g_focus_hwnd == win->dlg_focus_hwnd)) {
+        g_focus_hwnd = 0;
     }
     if (win->edit_buf) free(win->edit_buf);
     if (win->lb_items) {
@@ -2539,7 +2563,10 @@ BOOL DestroyWindow(HWND hWnd) {
         free(win->lb_items);
     }
     if (win->fb) cairo_surface_destroy(win->fb);
-    if (g_top_window == win) {
+    if (mslot > 0 && mslot <= 8) {
+        if (g_modeless_dlgs[mslot - 1] == win) g_modeless_dlgs[mslot - 1] = NULL;
+        wyn_be_destroy_modeless_dialog(mslot - 1);
+    } else if (g_top_window == win) {
         g_top_window = NULL;
         wyn_be_destroy_window();
     }
@@ -2554,7 +2581,8 @@ BOOL ShowWindow(HWND hWnd, int nCmdShow) {
     int prev = win->visible;
     if (nCmdShow == SW_HIDE) {
         win->visible = 0;
-        if (win->is_top_level) wyn_be_show_window(0);
+        if (win->modeless_slot > 0) wyn_be_show_modeless_dialog(win->modeless_slot - 1, 0);
+        else if (win->is_top_level) wyn_be_show_window(0);
     } else if (nCmdShow == SW_SHOWMINIMIZED || nCmdShow == SW_MINIMIZE || nCmdShow == SW_SHOWMINNOACTIVE) {
         WynWindow *par = win->parent ? wyn_get_window(win->parent) : NULL;
         if (par && par->wndclass && strcasecmp(par->wndclass->name, "mdiclient") == 0) {
@@ -2572,7 +2600,10 @@ BOOL ShowWindow(HWND hWnd, int nCmdShow) {
         win->style &= ~WS_MINIMIZE;
         win->iconic = 0;
         win->visible = 1;
-        if (win->is_top_level) {
+        if (win->modeless_slot > 0) {
+            wyn_be_show_modeless_dialog(win->modeless_slot - 1, 1);
+            if (!s_in_render_dlg && !g_in_paint) render_dialog_window(win);
+        } else if (win->is_top_level) {
             wyn_be_show_window(1);
             if (!prev) {
                 SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
@@ -2748,6 +2779,8 @@ BOOL EnableWindow(HWND hWnd, BOOL bEnable) {
     if (!w) return FALSE;
     BOOL prev = !w->enabled;
     w->enabled = bEnable ? 1 : 0;
+    WynWindow *md = find_modeless_owner(w);
+    if (md && !s_in_render_dlg && !g_in_paint) render_dialog_window(md);
     return prev;
 }
 
@@ -3028,7 +3061,16 @@ static void pump_timers(void) {
 }
 
 /* ---- Event translation ---- */
+static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev);
+
 static void translate_backend_event(const WynBackendEvent *ev) {
+    if (ev->modeless_slot >= 0 && ev->modeless_slot < 8) {
+        WynWindow *md = g_modeless_dlgs[ev->modeless_slot];
+        if (md && !md->dlg_done) {
+            dispatch_dialog_event(md, ev);
+        }
+        return;
+    }
     if (!g_top_window) {
         if (ev->type == WYN_BE_QUIT) PostQuitMessage(0);
         return;
@@ -3980,6 +4022,8 @@ BOOL CheckDlgButton(HWND hDlg, int nIDButton, UINT uCheck) {
     WynWindow *c = wyn_get_window(GetDlgItem(hDlg, nIDButton));
     if (!c) return FALSE;
     c->checked = uCheck ? 1 : 0;
+    WynWindow *d = wyn_get_window(hDlg);
+    if (d && d->modeless_slot > 0 && !s_in_render_dlg && !g_in_paint) render_dialog_window(d);
     return TRUE;
 }
 
@@ -4001,6 +4045,180 @@ BOOL EndDialog(HWND hDlg, int nResult) {
     d->dlg_done = 1;
     d->dlg_result = nResult;
     return TRUE;
+}
+
+static void dlg_auto_radio_select(WynWindow *dlg, WynWindow *clicked) {
+    /* Uncheck siblings within the same WS_GROUP range as clicked. */
+    WynWindow *grp_start = clicked;
+    for (WynWindow *p = clicked; p; p = p->prev_sibling) {
+        grp_start = p;
+        if (p->style & WS_GROUP) break;
+    }
+    for (WynWindow *p = grp_start; p; p = p->next_sibling) {
+        if (p != grp_start && (p->style & WS_GROUP)) break;
+        if (p->wndclass && strcasecmp(p->wndclass->name, "button") == 0) {
+            DWORD bs = p->style & 0x0FL;
+            if (bs == BS_AUTORADIOBUTTON || bs == BS_RADIOBUTTON) {
+                p->checked = (p == clicked) ? 1 : 0;
+            }
+        }
+    }
+    (void)dlg;
+}
+
+static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
+    if (!dlg || dlg->dlg_done) return;
+    HWND dlg_hwnd = dlg->hwnd;
+    int is_modeless = (dlg->modeless_slot > 0);
+    HWND *focus_slot = is_modeless ? &dlg->dlg_focus_hwnd : &g_focus_hwnd;
+
+    if (ev->type == WYN_BE_QUIT) {
+        if (dlg->dlg_proc) dlg->dlg_proc(dlg_hwnd, WM_COMMAND, IDCANCEL, 0);
+        else if (is_modeless) DestroyWindow(dlg_hwnd);
+        else EndDialog(dlg_hwnd, IDCANCEL);
+        return;
+    }
+    if (ev->type == WYN_BE_EXPOSE) {
+        render_dialog_window(dlg);
+        return;
+    }
+    if (ev->type == WYN_BE_FOCUS_IN) {
+        if (*focus_slot && wyn_get_window(*focus_slot)) {
+            g_focus_hwnd = *focus_slot;
+        }
+        return;
+    }
+    if (ev->type == WYN_BE_KEY_DOWN) {
+        if (ev->vk == VK_ESCAPE) {
+            if (dlg->dlg_proc) dlg->dlg_proc(dlg_hwnd, WM_COMMAND, IDCANCEL, 0);
+            else if (is_modeless) DestroyWindow(dlg_hwnd);
+            else EndDialog(dlg_hwnd, IDCANCEL);
+        } else if (ev->vk == VK_RETURN) {
+            if (dlg->dlg_proc) dlg->dlg_proc(dlg_hwnd, WM_COMMAND, IDOK, 0);
+            else if (!is_modeless) EndDialog(dlg_hwnd, IDOK);
+        } else if (ev->vk == VK_BACK && *focus_slot) {
+            WynWindow *fw = wyn_get_window(*focus_slot);
+            if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
+                size_t len = strlen(fw->text);
+                if (len > 0) {
+                    fw->text[len - 1] = '\0';
+                    if (dlg->dlg_proc) {
+                        dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
+                    }
+                }
+            }
+        } else if (ev->vk == VK_TAB) {
+            WynWindow *cur = wyn_get_window(*focus_slot);
+            WynWindow *nxt = cur ? cur->next_sibling : dlg->first_child;
+            while (nxt && !(nxt->visible && nxt->enabled && nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0)) {
+                nxt = nxt->next_sibling;
+            }
+            if (!nxt) {
+                for (nxt = dlg->first_child; nxt; nxt = nxt->next_sibling) {
+                    if (nxt->visible && nxt->enabled && nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0) break;
+                }
+            }
+            if (nxt) {
+                *focus_slot = nxt->hwnd;
+                g_focus_hwnd = nxt->hwnd;
+            }
+        }
+        dlg = wyn_get_window(dlg_hwnd);
+        if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+        return;
+    }
+    if (ev->type == WYN_BE_TEXT && *focus_slot) {
+        WynWindow *fw = wyn_get_window(*focus_slot);
+        if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0 && (unsigned char)ev->text[0] >= 32) {
+            size_t len = strlen(fw->text);
+            size_t add = strlen(ev->text);
+            if (len + add + 1 < sizeof(fw->text)) {
+                memcpy(fw->text + len, ev->text, add + 1);
+                if (dlg->dlg_proc) {
+                    dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
+                }
+            }
+        }
+        dlg = wyn_get_window(dlg_hwnd);
+        if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+        return;
+    }
+    if (ev->type == WYN_BE_MOUSE_DOWN && ev->button == 1) {
+        int cox = dlg->client_x;
+        int coy = dlg->client_y;
+        for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+            if (!c->visible || !c->enabled) continue;
+            const char *cname = c->wndclass ? c->wndclass->name : "";
+            int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22 && (c->style & 0x0FL) != 1) ? 20 : c->h;
+            int cx = cox + c->x;
+            int cy = coy + c->y;
+            if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + hit_h) {
+                if (strcasecmp(cname, "edit") == 0) {
+                    *focus_slot = c->hwnd;
+                    g_focus_hwnd = c->hwnd;
+                } else if (strcasecmp(cname, "button") == 0) {
+                    DWORD bs = c->style & 0x0FL;
+                    if (bs == BS_AUTOCHECKBOX || bs == BS_AUTO3STATE) {
+                        c->checked = !c->checked;
+                    } else if (bs == BS_AUTORADIOBUTTON) {
+                        dlg_auto_radio_select(dlg, c);
+                    }
+                    if (dlg->dlg_proc) {
+                        dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
+                    }
+                } else if (strcasecmp(cname, "combobox") == 0) {
+                    if (c->lb_count > 0) {
+                        c->lb_sel = (c->lb_sel + 1) % c->lb_count;
+                        if (c->lb_items[c->lb_sel].text) {
+                            snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);
+                        }
+                        if (dlg->dlg_proc) {
+                            dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
+                        }
+                    }
+                } else if (strcasecmp(cname, "listbox") == 0) {
+                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 0)) {
+                        int row = (ev->y - cy - 2) / 16 + c->lb_top;
+                        if (row >= 0 && row < c->lb_count) {
+                            c->lb_sel = row;
+                            if (dlg->dlg_proc) {
+                                dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_SELCHANGE));
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        dlg = wyn_get_window(dlg_hwnd);
+        if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+        return;
+    }
+    if (ev->type == WYN_BE_MOUSE_DBLCLK && ev->button == 1) {
+        int cox = dlg->client_x;
+        int coy = dlg->client_y;
+        for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+            if (!c->visible || !c->enabled) continue;
+            int cx = cox + c->x;
+            int cy = coy + c->y;
+            if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + c->h) {
+                if (c->wndclass && strcasecmp(c->wndclass->name, "listbox") == 0) {
+                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 1)) {
+                        int row = (ev->y - cy - 2) / 16 + c->lb_top;
+                        if (row >= 0 && row < c->lb_count) {
+                            c->lb_sel = row;
+                            if (dlg->dlg_proc) {
+                                dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_DBLCLK));
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        dlg = wyn_get_window(dlg_hwnd);
+        if (dlg && !dlg->dlg_done) render_dialog_window(dlg);
+    }
 }
 
 static int run_modal_dialog(WynWindow *dlg) {
@@ -4030,122 +4248,18 @@ static int run_modal_dialog(WynWindow *dlg) {
     while (!dlg->dlg_done && !g_quit_posted) {
         WynBackendEvent ev;
         if (!wyn_be_wait_event(&ev, 16)) continue;
-        if (ev.type == WYN_BE_QUIT) {
-            if (ev.is_dialog) {
-                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDCANCEL, 0);
-                else EndDialog(dlg->hwnd, IDCANCEL);
-                continue;
-            }
+        if (ev.type == WYN_BE_QUIT && !ev.is_dialog) {
             PostQuitMessage(0);
             break;
         }
-        if (ev.type == WYN_BE_EXPOSE) {
-            if (ev.is_dialog) render_dialog_window(dlg);
-            else if (g_top_window) wyn_present_top_window(g_top_window);
+        if (ev.type == WYN_BE_EXPOSE && !ev.is_dialog) {
+            if (g_top_window) wyn_present_top_window(g_top_window);
             continue;
         }
-        if (ev.type == WYN_BE_KEY_DOWN) {
-            if (ev.vk == VK_ESCAPE) {
-                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDCANCEL, 0);
-                else EndDialog(dlg->hwnd, IDCANCEL);
-            } else if (ev.vk == VK_RETURN) {
-                if (dlg->dlg_proc) dlg->dlg_proc(dlg->hwnd, WM_COMMAND, IDOK, 0);
-                else EndDialog(dlg->hwnd, IDOK);
-            } else if (ev.vk == VK_BACK && g_focus_hwnd) {
-                WynWindow *fw = wyn_get_window(g_focus_hwnd);
-                if (fw) {
-                    size_t len = strlen(fw->text);
-                    if (len > 0) fw->text[len - 1] = '\0';
-                }
-            } else if (ev.vk == VK_TAB) {
-                WynWindow *cur = wyn_get_window(g_focus_hwnd);
-                WynWindow *nxt = cur ? cur->next_sibling : dlg->first_child;
-                while (nxt && !(nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0)) {
-                    nxt = nxt->next_sibling;
-                }
-                if (!nxt) {
-                    for (nxt = dlg->first_child; nxt; nxt = nxt->next_sibling) {
-                        if (nxt->wndclass && strcasecmp(nxt->wndclass->name, "edit") == 0) break;
-                    }
-                }
-                if (nxt) g_focus_hwnd = nxt->hwnd;
-            }
-            render_dialog_window(dlg);
-        } else if (ev.type == WYN_BE_TEXT && g_focus_hwnd) {
-            WynWindow *fw = wyn_get_window(g_focus_hwnd);
-            if (fw && (unsigned char)ev.text[0] >= 32) {
-                size_t len = strlen(fw->text);
-                size_t add = strlen(ev.text);
-                if (len + add + 1 < sizeof(fw->text)) {
-                    memcpy(fw->text + len, ev.text, add + 1);
-                }
-            }
-            render_dialog_window(dlg);
-        } else if (ev.type == WYN_BE_MOUSE_DOWN && ev.button == 1 && ev.is_dialog) {
-            int cox = dlg->client_x;
-            int coy = dlg->client_y;
-            for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
-                if (!c->visible) continue;
-                const char *cname = c->wndclass ? c->wndclass->name : "";
-                int hit_h = (strcasecmp(cname, "combobox") == 0 && c->h > 22) ? 20 : c->h;
-                int cx = cox + c->x;
-                int cy = coy + c->y;
-                if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + hit_h) {
-                    if (strcasecmp(cname, "edit") == 0) {
-                        g_focus_hwnd = c->hwnd;
-                    } else if (strcasecmp(cname, "button") == 0) {
-                        if (dlg->dlg_proc) {
-                            dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, BN_CLICKED));
-                        }
-                    } else if (strcasecmp(cname, "combobox") == 0) {
-                        if (c->lb_count > 0) {
-                            c->lb_sel = (c->lb_sel + 1) % c->lb_count;
-                            if (c->lb_items[c->lb_sel].text) {
-                                snprintf(c->text, sizeof(c->text), "%s", c->lb_items[c->lb_sel].text);
-                            }
-                            if (dlg->dlg_proc) {
-                                dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, CBN_SELCHANGE));
-                            }
-                        }
-                    } else if (strcasecmp(cname, "listbox") == 0) {
-                        if (!handle_listbox_sb_hit(c, ev.x - cx, ev.y - cy, -1, 0)) {
-                            int row = (ev.y - cy - 2) / 16 + c->lb_top;
-                            if (row >= 0 && row < c->lb_count) {
-                                c->lb_sel = row;
-                                if (dlg->dlg_proc) {
-                                    dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_SELCHANGE));
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-            render_dialog_window(dlg);
-        } else if (ev.type == WYN_BE_MOUSE_DBLCLK && ev.button == 1 && ev.is_dialog) {
-            int cox = dlg->client_x;
-            int coy = dlg->client_y;
-            for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
-                if (!c->visible) continue;
-                int cx = cox + c->x;
-                int cy = coy + c->y;
-                if (ev.x >= cx && ev.x < cx + c->w && ev.y >= cy && ev.y < cy + c->h) {
-                    if (c->wndclass && strcasecmp(c->wndclass->name, "listbox") == 0) {
-                        if (!handle_listbox_sb_hit(c, ev.x - cx, ev.y - cy, -1, 1)) {
-                            int row = (ev.y - cy - 2) / 16 + c->lb_top;
-                            if (row >= 0 && row < c->lb_count) {
-                                c->lb_sel = row;
-                                if (dlg->dlg_proc) {
-                                    dlg->dlg_proc(dlg->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_DBLCLK));
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
-            render_dialog_window(dlg);
+        if ((ev.type == WYN_BE_MOUSE_DOWN || ev.type == WYN_BE_MOUSE_DBLCLK) && !ev.is_dialog) {
+            continue;
         }
+        dispatch_dialog_event(dlg, &ev);
     }
 
     int result = dlg->dlg_result;
@@ -4220,6 +4334,66 @@ HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
     int dw = (dr->cx * bx) / 4 + 8;
     int dh = (dr->cy * by) / 8 + 8;
     const char *cls = (dr->class_name && find_class(dr->class_name)) ? dr->class_name : "#32770";
+
+    /* When the app already has a main window, open a floating modeless dialog window. */
+    if (g_top_window) {
+        int slot = -1;
+        for (int i = 0; i < 8; ++i) {
+            if (!g_modeless_dlgs[i]) { slot = i; break; }
+        }
+        if (slot < 0) return 0;
+
+        WynWindow *dlg = calloc(1, sizeof(*dlg));
+        if (!dlg) return 0;
+        dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
+        dlg->wndclass = find_class(cls);
+        dlg->style = dr->style | WS_VISIBLE;
+        dlg->w = dw;
+        dlg->h = dh;
+        dlg->client_w = dw;
+        dlg->client_h = dh;
+        dlg->parent = hWndParent;
+        dlg->hinst = hInstance;
+        dlg->is_dialog = 1;
+        dlg->modeless_slot = slot + 1;
+        dlg->visible = 1;
+        dlg->enabled = 1;
+        dlg->dlg_proc = (DLGPROC)(void *)lpDialogFunc;
+        dlg->dlg_init_param = dwInitParam;
+        snprintf(dlg->text, sizeof(dlg->text), "%s", dr->caption ? dr->caption : "");
+        dlg->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, dlg->w, dlg->h);
+        g_modeless_dlgs[slot] = dlg;
+
+        int prev_dlg_guard = s_in_render_dlg;
+        s_in_render_dlg = 1;
+        for (size_t i = 0; i < dr->item_count; ++i) {
+            const WynDialogItemDef *it = &dr->items[i];
+            int ix = (it->x * bx) / 4;
+            int iy = (it->y * by) / 8;
+            int iw = (it->cx * bx) / 4;
+            int ih = (it->cy * by) / 8;
+            CreateWindow(it->class_name, it->text, it->style,
+                         ix, iy, iw, ih, dlg->hwnd, (HMENU)(uintptr_t)it->id, hInstance, NULL);
+        }
+        HWND dlg_hwnd = dlg->hwnd;
+        wyn_be_create_modeless_dialog(slot, dlg->text, dlg->w, dlg->h);
+        if (dlg->dlg_proc) {
+            dlg->dlg_proc(dlg_hwnd, WM_INITDIALOG, 0, dwInitParam);
+        }
+        s_in_render_dlg = prev_dlg_guard;
+
+        dlg = wyn_get_window(dlg_hwnd);
+        if (!dlg || dlg->dlg_done) return 0;
+        for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+            if (c->visible && c->enabled && c->wndclass && strcasecmp(c->wndclass->name, "edit") == 0) {
+                dlg->dlg_focus_hwnd = c->hwnd;
+                g_focus_hwnd = c->hwnd;
+                break;
+            }
+        }
+        render_dialog_window(dlg);
+        return dlg_hwnd;
+    }
 
     HWND hdlg = CreateWindowEx(0, cls, dr->caption ? dr->caption : "",
                                dr->style | WS_VISIBLE,
@@ -5394,7 +5568,13 @@ BOOL ScrollWindow(HWND hWnd, int XAmount, int YAmount, const RECT *lpRect, const
 }
 
 UINT RegisterWindowMessage(LPCSTR lpString) {
-    static UINT next_msg = 0xC000;
-    (void)lpString;
-    return next_msg++;
+    static char names[64][128];
+    static UINT count = 0;
+    if (!lpString || !lpString[0]) return 0;
+    for (UINT i = 0; i < count; ++i) {
+        if (strcasecmp(names[i], lpString) == 0) return 0xC000U + i;
+    }
+    if (count >= 64) return 0;
+    snprintf(names[count], sizeof(names[count]), "%s", lpString);
+    return 0xC000U + count++;
 }

@@ -155,6 +155,8 @@ typedef struct WynWindow {
     int               dlg_result;
     DLGPROC           dlg_proc;
     LPARAM            dlg_init_param;
+    int               modeless_slot;     /* 0 = none, 1..8 = floating modeless dialog slot + 1 */
+    HWND              dlg_focus_hwnd;
     WNDPROC           proc_override;     /* per-window GWL_WNDPROC subclass */
     int               checked;           /* for buttons/checkboxes/radios */
     int               pressed;           /* for button visuals */
