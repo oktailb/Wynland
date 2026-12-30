@@ -1,0 +1,20 @@
+--- parse.c
++++ parse.c
+@@ -254,7 +254,7 @@
+               {
+                 if (++nExt == 1)
+                     nExtOffset = lpstr - lpstrFileName;
+-                else if (nExt > 3)
++                else if (nExt > 63)
+                   {
+                     nFileOffset = PARSE_EXTENTIONTOOLONG;
+                     goto FAILURE;
+@@ -267,7 +267,7 @@
+               }
+             else if (++nFile == 1)
+                 nFileOffset = lpstr - lpstrFileName;
+-            else if (nFile > 8)
++            else if (nFile > 250)
+               {
+                 /* If it's a server name, it can have 11 characters */
+                 if (nNetwork != -1)

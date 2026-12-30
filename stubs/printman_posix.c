@@ -33,7 +33,7 @@ void *_fmemmove(void *dst, const void *src, size_t n) { return memmove(dst, src,
 int DeletePathname(LPCSTR path) { return (path && unlink(path) == 0) ? 0 : -1; }
 /* wvsprintf is provided by libwyn31 (wyn_kernel.c). */
 DWORD GlobalHandle(WORD seg) { return MAKELONG(seg, seg); }
-UINT LocalShrink(HLOCAL h, UINT cb) { (void)h; (void)cb; return 0; }
+/* LocalShrink is provided by libwyn31 (wyn_kernel.c). */
 /* GetCapture is provided by libwyn31 (wyn_user.c). */
 BOOL FlashWindow(HWND h, BOOL inv) { (void)h; (void)inv; return FALSE; }
 void ReplyMessage(LRESULT r) { (void)r; }

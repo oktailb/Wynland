@@ -242,6 +242,15 @@ DWORD GlobalCompact(DWORD dwMinFree) {
     return 16U * 1024U * 1024U;
 }
 
+UINT LocalShrink(HLOCAL hMem, UINT cbNewSize) {
+    (void)hMem; (void)cbNewSize;
+    return 0;
+}
+
+void OutputDebugString(LPCSTR lpOutputString) {
+    (void)lpOutputString;
+}
+
 int GetInstanceData(HINSTANCE hInstance, BYTE *pData, int nCount) {
     (void)hInstance; (void)pData; (void)nCount;
     return 0;
@@ -795,20 +804,57 @@ LONG _llseek(HFILE hFile, LONG lOffset, int iOrigin) {
 }
 
 HFILE OpenFile(LPCSTR lpFileName, LPOFSTRUCT lpReOpenBuff, UINT uStyle) {
+    char raw[sizeof(((OFSTRUCT *)0)->szPathName)];
     char target[sizeof(((OFSTRUCT *)0)->szPathName)];
     if ((uStyle & OF_REOPEN) && lpReOpenBuff && lpReOpenBuff->szPathName[0]) {
-        snprintf(target, sizeof(target), "%s", lpReOpenBuff->szPathName);
+        snprintf(raw, sizeof(raw), "%s", lpReOpenBuff->szPathName);
     } else if (lpFileName) {
-        snprintf(target, sizeof(target), "%s", lpFileName);
+        snprintf(raw, sizeof(raw), "%s", lpFileName);
     } else {
         return (HFILE)-1;
     }
+    /* Normalize Win3.1 DOS drive prefix and backslashes for POSIX paths (e.g. ".\\foo"). */
+    const char *rp = raw;
+    if (isalpha((unsigned char)rp[0]) && rp[1] == ':') rp += 2;
+    size_t ti = 0;
+    while (*rp && ti + 1 < sizeof(target)) {
+        target[ti++] = (*rp == '\\') ? '/' : *rp;
+        rp++;
+    }
+    target[ti] = '\0';
+    if (!target[0]) snprintf(target, sizeof(target), "/");
     if (lpReOpenBuff) {
         char full[PATH_MAX];
+        char joined[PATH_MAX];
         const char *stored = target;
-        if (!(uStyle & (OF_PARSE | OF_DELETE)) && realpath(target, full) &&
-            strlen(full) < sizeof(lpReOpenBuff->szPathName)) {
-            stored = full;
+        if (!(uStyle & (OF_PARSE | OF_DELETE))) {
+            if (realpath(target, full) && strlen(full) < sizeof(lpReOpenBuff->szPathName)) {
+                stored = full;
+            } else {
+                const char *sl = strrchr(target, '/');
+                char pdir[PATH_MAX];
+                const char *base = target;
+                if (sl) {
+                    size_t dl = (size_t)(sl - target);
+                    if (dl == 0) strcpy(pdir, "/");
+                    else {
+                        if (dl >= sizeof(pdir)) dl = sizeof(pdir) - 1;
+                        memcpy(pdir, target, dl);
+                        pdir[dl] = '\0';
+                    }
+                    base = sl + 1;
+                } else {
+                    strcpy(pdir, ".");
+                }
+                if (realpath(pdir, full) && base[0]) {
+                    int n = (strcmp(full, "/") == 0)
+                        ? snprintf(joined, sizeof(joined), "/%s", base)
+                        : snprintf(joined, sizeof(joined), "%s/%s", full, base);
+                    if (n > 0 && (size_t)n < sizeof(lpReOpenBuff->szPathName)) {
+                        stored = joined;
+                    }
+                }
+            }
         }
         memset(lpReOpenBuff, 0, sizeof(*lpReOpenBuff));
         lpReOpenBuff->cBytes = (BYTE)sizeof(*lpReOpenBuff);
@@ -858,13 +904,13 @@ LPSTR AnsiPrev(LPCSTR lpStart, LPCSTR lpCurrentChar) {
 
 BOOL AnsiToOem(LPCSTR lpszSrc, LPSTR lpszDst) {
     if (!lpszSrc || !lpszDst) return FALSE;
-    strcpy(lpszDst, lpszSrc);
+    if (lpszDst != lpszSrc) memmove(lpszDst, lpszSrc, strlen(lpszSrc) + 1);
     return TRUE;
 }
 
 BOOL OemToAnsi(LPCSTR lpszSrc, LPSTR lpszDst) {
     if (!lpszSrc || !lpszDst) return FALSE;
-    strcpy(lpszDst, lpszSrc);
+    if (lpszDst != lpszSrc) memmove(lpszDst, lpszSrc, strlen(lpszSrc) + 1);
     return TRUE;
 }
 

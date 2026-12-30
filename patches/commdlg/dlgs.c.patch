@@ -1,0 +1,63 @@
+--- dlgs.c
++++ dlgs.c
+@@ -35,37 +35,32 @@
+     rgbReplace = RgbInvertRgb(rgbReplace);
+     rgbInstead = RgbInvertRgb(rgbInstead);
+     qbihInfo = (LPBITMAPINFOHEADER) LockResource(hres);
+-    qlng = (LPLONG)((LPSTR)(qbihInfo) + qbihInfo->biSize);
+-
+-    fFound = FALSE;
+-    while (!fFound)
+-        {
+-        if (*qlng == rgbReplace) 
+-            {
+-            fFound = TRUE;
+-            *qlng = (LONG) rgbInstead;
++    {
++        DWORD cbRes = SizeofResource(hinsCur, hresLoad);
++        LPBYTE copy = cbRes ? (LPBYTE)GlobalLock(GlobalAlloc(GMEM_FIXED, cbRes)) : NULL;
++        LPBITMAPINFOHEADER bih = copy ? (LPBITMAPINFOHEADER)copy : qbihInfo;
++        DWORD i, nColors;
++        if (copy) {
++            for (i = 0; i < cbRes; i++) copy[i] = ((LPBYTE)qbihInfo)[i];
++        }
++        qlng = (DWORD FAR *)((LPSTR)(bih) + bih->biSize);
++        nColors = (bih->biClrUsed ? bih->biClrUsed : (1UL << bih->biBitCount));
++        if (nColors > 256) nColors = 256;
++        for (i = 0; i < nColors; i++) {
++            if (qlng[i] == rgbReplace) {
++                qlng[i] = rgbInstead;
++                break;
+             }
+-        qlng++;
+         }
+-    UnlockResource(hres);
+-
+-    qbihInfo = (LPBITMAPINFOHEADER) LockResource(hres);
+-
+-    /* First skip over the header structure */
+-    qbBits = (LPBYTE)(qbihInfo + 1);
+-
+-    /* Skip the color table entries, if any */
+-    qbBits += (1 << (qbihInfo->biBitCount)) * sizeof(RGBQUAD);
+-
+-    /* Create a color bitmap compatible with the display device */
+-    hdcScreen = GetDC(HNULL);
+-    if (hdcScreen != HNULL)
+-        {
+-        hbmp = CreateDIBitmap(hdcScreen, qbihInfo, (LONG)CBM_INIT,
+-            qbBits, (LPBITMAPINFO) qbihInfo, DIB_RGB_COLORS);
+-        ReleaseDC(HNULL, hdcScreen);
++        qbBits = (LPBYTE)(bih) + bih->biSize + nColors * sizeof(RGBQUAD);
++        hbmp = HNULL;
++        hdcScreen = GetDC(HNULL);
++        if (hdcScreen != HNULL) {
++            hbmp = CreateDIBitmap(hdcScreen, bih, (LONG)CBM_INIT,
++                qbBits, (LPBITMAPINFO)bih, DIB_RGB_COLORS);
++            ReleaseDC(HNULL, hdcScreen);
+         }
+-
++    }
+     UnlockResource(hres);
+     FreeResource(hres);
+ 

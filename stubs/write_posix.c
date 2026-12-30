@@ -110,7 +110,7 @@ BOOL InSendMessage(void) { return FALSE; }
 UINT LocalCompact(UINT minfree) { (void)minfree; return 65535; }
 UINT LocalFreeze(UINT d) { (void)d; return 0; }
 UINT LocalMelt(UINT d) { (void)d; return 0; }
-void OutputDebugString(LPCSTR s) { (void)s; }
+/* OutputDebugString is provided by libwyn31 (wyn_kernel.c). */
 int SelectClipRgn(HDC h, HRGN r) { (void)h;(void)r; return 1; }
 DWORD SetBitmapDimension(HBITMAP h, int w, int hgt) { (void)h; return MAKELONG(w, hgt); }
 int SetStretchBltMode(HDC h, int m) { (void)h; return m; }

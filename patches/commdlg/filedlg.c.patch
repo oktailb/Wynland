@@ -1,0 +1,60 @@
+--- filedlg.c
++++ filedlg.c
+@@ -82,8 +82,11 @@
+ 
+ BOOL ChrCmp(LPSTR lp, LPSTR lpKey)
+ {
++  BYTE c1 = (BYTE)*lp, c2 = (BYTE)*lpKey;
++  if (c1 >= 'A' && c1 <= 'Z') c1 += 32;
++  if (c2 >= 'A' && c2 <= 'Z') c2 += 32;
+   /* Most of the time this won't match, so test it first for speed. */
+-  if (*lpKey == *lp)
++  if (c1 == c2)
+     {
+       if ((wWinVer >= 0x030A) && IsDBCSLeadByte(*lpKey))
+         {
+@@ -197,7 +200,7 @@
+       return(FALSE);
+   cSave = *(++lpB);
+   *lpB = 0;
+-  SendMessage(hList, LB_INSERTSTRING, pMyOfn->idirSub++, (LONG)(LPSTR) lpF);
++  SendMessage(hList, LB_INSERTSTRING, pMyOfn->idirSub++, (LPARAM)(uintptr_t)lpF);
+   *lpB = cSave;
+     
+   /* ...and the subdirectories */
+@@ -206,7 +209,7 @@
+       lpF = lpB;
+       if (lpB = mystrchr(lpF, chDir))
+           *lpB++ = 0;
+-      SendMessage(hList, LB_INSERTSTRING, pMyOfn->idirSub++, (LONG)(LPSTR) lpF);
++      SendMessage(hList, LB_INSERTSTRING, pMyOfn->idirSub++, (LPARAM)(uintptr_t)lpF);
+     }
+   return(TRUE);
+ }
+@@ -407,7 +410,7 @@
+               continue;
+           OemToAnsi(szBuffer, szBuffer);
+           i = (WORD) SendMessage(hDirList, LB_ADDSTRING, 0,
+-                                           (DWORD)(LPSTR)szBuffer);
++                                           (LPARAM)(uintptr_t)szBuffer);
+ #if 0
+           if (i >= 0)
+               SendMessage(hDirList, LB_SETITEMDATA, i, SUBDIR BITMAP HANDLES);
+@@ -425,7 +428,7 @@
+                 {
+                   OemToAnsi(szBuffer, szBuffer);
+                   SendMessage(hFileList, LB_ADDSTRING, 0,
+-                                         (DWORD)(LPSTR)szBuffer);
++                                         (LPARAM)(uintptr_t)szBuffer);
+                   break;
+                 }
+             }
+@@ -526,7 +529,7 @@
+   wFileType &= ~0x4010;
+   SendDlgItemMessage(hDlg, nIDListBox, WM_SETREDRAW, FALSE, 0L);
+   while (pch = lstrtok(NULL, ";"))
+-      SendDlgItemMessage(hDlg, nIDListBox, LB_DIR, wFileType, (DWORD)pch);
++      SendDlgItemMessage(hDlg, nIDListBox, LB_DIR, wFileType, (LPARAM)(uintptr_t)pch);
+   SendDlgItemMessage(hDlg, nIDListBox, WM_SETREDRAW, TRUE, 0L);
+    
+   pch = mystrrchr(lpPathSpec, pch, '\\');

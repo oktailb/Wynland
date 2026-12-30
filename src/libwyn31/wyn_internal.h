@@ -165,6 +165,7 @@ typedef struct WynWindow {
     int               lb_cap;
     int               lb_sel;
     int               lb_top;
+    int               lb_item_h;         /* owner-draw row height (0 = default 16) */
     char             *edit_buf;          /* dynamic multiline edit buffer */
     size_t            edit_len;
     size_t            edit_cap;

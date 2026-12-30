@@ -81,8 +81,8 @@ typedef struct tagOFN {
     LPCSTR    lpstrInitialDir;
     LPCSTR    lpstrTitle;
     DWORD     Flags;
-    WORD      nFileOffset;
-    WORD      nFileExtension;
+    UINT      nFileOffset;
+    UINT      nFileExtension;
     LPCSTR    lpstrDefExt;
     LPARAM    lCustData;
     UINT      (*lpfnHook)(HWND, UINT, WPARAM, LPARAM);
@@ -91,7 +91,7 @@ typedef struct tagOFN {
 
 BOOL  GetOpenFileName(LPOPENFILENAME lpofn);
 BOOL  GetSaveFileName(LPOPENFILENAME lpofn);
-short GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, WORD cbBuf);
+int   GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, UINT cbBuf);
 DWORD CommDlgExtendedError(void);
 
 #define FR_DOWN               0x00000001L

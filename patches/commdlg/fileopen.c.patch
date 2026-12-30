@@ -1,0 +1,366 @@
+--- fileopen.c
++++ fileopen.c
+@@ -56,7 +56,7 @@
+ static char szCaption[TOOLONGLIMIT + WARNINGMSGLENGTH];
+ static char szWarning[TOOLONGLIMIT + WARNINGMSGLENGTH];
+ 
+-WORD (FAR PASCAL *glpfnFileHook)(HWND, unsigned, WORD, LONG) = 0;
++UINT (FAR PASCAL *glpfnFileHook)(HWND, UINT, WPARAM, LPARAM) = 0;
+ 
+         /* Drive bitmap dimensions */
+         /* Directory bitmap dimensions */
+@@ -120,8 +120,8 @@
+ 
+ /*----Functions-------------------------------------------------------------*/
+ 
+-BOOL  FAR PASCAL FileOpenDlgProc(HWND, unsigned, WORD, LONG);
+-BOOL  FAR PASCAL FileSaveDlgProc(HWND, unsigned, WORD, LONG);
++BOOL  FAR PASCAL FileOpenDlgProc(HWND, unsigned, WORD, LPARAM);
++BOOL  FAR PASCAL FileSaveDlgProc(HWND, unsigned, WORD, LPARAM);
+ 
+ 
+ /*static*/ WORD InitFilterBox(HANDLE, LPCSTR);
+@@ -270,40 +270,29 @@
+             }
+         }
+ 
+-      if (!(hRes = FindResource(hInst, lpDlg, RT_DIALOG)))
+-        {
+-          dwExtError = CDERR_FINDRESFAILURE;
+-          goto TERMINATE;
+-        }
+-      if (!(hDlgTemplate = LoadResource(hInst, hRes)))
+-        {
+-          dwExtError = CDERR_LOADRESFAILURE;
+-          goto TERMINATE;
+-        }
++      /* direct DialogBoxParam */
+     }
+ 
+   wErrorMode = SetErrorMode(SEM_NOERROR);  /* No kernel network error dialogs */
+-  if (LockResource(hDlgTemplate))
++  if (1)
+     {
+       if (lpOFN->Flags & OFN_ENABLEHOOK)
+         {
+           glpfnFileHook = lpOFN->lpfnHook;
+         }
+-      fGotInput = DialogBoxIndirectParam(hinsCur, hDlgTemplate,
+-                                lpOFN->hwndOwner, qfnDlgProc, (LPARAM) lpOFN);
++      fGotInput = DialogBoxParam(hInst, lpDlg,
++                                lpOFN->hwndOwner, qfnDlgProc, (LPARAM)(uintptr_t)lpOFN);
+       glpfnFileHook = 0;
+       if (fGotInput == -1)
+         {
+           dwExtError = CDERR_DIALOGFAILURE;
+           fGotInput = 0;
+         }
+-      UnlockResource(hDlgTemplate);
+     }
+   SetErrorMode(wErrorMode);
+ 
+   /* if we loaded it, free it */
+-  if (!(lpOFN->Flags & OFN_ENABLETEMPLATEHANDLE))
+-      FreeResource(hDlgTemplate);
++  /* no FreeResource needed */
+ 
+ TERMINATE:
+   CleanUpFile();
+@@ -350,8 +339,8 @@
+  *           < 0, Parsing failure (invalid file name)
+  *           > 0, buffer too small, size needed (including NULL terminator)
+  *--------------------------------------------------------------------------*/
+-short FAR PASCAL
+-GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, WORD wBufSize)
++int FAR PASCAL
++GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, UINT wBufSize)
+ {
+   short nNeeded;
+   LPSTR lpszPtr;
+@@ -647,11 +636,7 @@
+                     ((*(lpOfn->lpstrFile + 1) == ':')))
+           lstrcpy(lpOfn->lpstrFile , lpOfn->lpstrFile + 2);
+ 
+-      ParseFile((ULPSTR)lpOfn->lpstrFile);
+-      _asm {
+-        mov nFileOffset, ax
+-        mov nExtOffset,  dx
+-        }
++      { DWORD _pf = (DWORD)ParseFile((ULPSTR)lpOfn->lpstrFile); nFileOffset = (short)LOWORD(_pf); nExtOffset = (short)HIWORD(_pf); }
+       /* Is the filename invalid? */
+       if ((nFileOffset < 0) && (nFileOffset != PARSE_EMPTYSTRING) &&
+                                       (lpOfn->lpstrFile[nExtOffset] != ';'))
+@@ -875,8 +860,8 @@
+       SetDlgItemText(hDlg, edt1, (LPSTR) szCaption);
+     }
+ 
+-  SetWindowLong(GetDlgItem(hDlg, lst2),GWL_WNDPROC,(LPARAM)(DWORD)dwLBSubclass);
+-  SetWindowLong(GetDlgItem(hDlg, IDOK),GWL_WNDPROC,(LPARAM)(DWORD)dwOKSubclass);
++  SetWindowLong(GetDlgItem(hDlg, lst2),GWL_WNDPROC,(LPARAM)(uintptr_t)dwLBSubclass);
++  SetWindowLong(GetDlgItem(hDlg, IDOK),GWL_WNDPROC,(LPARAM)(uintptr_t)dwOKSubclass);
+   if (lpOfn->lpstrTitle && *lpOfn->lpstrTitle)
+     {
+       SetWindowText(hDlg, lpOfn->lpstrTitle);
+@@ -921,7 +906,7 @@
+ 
+   if (lpOfn->lpfnHook)
+     {
+-      return((* lpOfn->lpfnHook)(hDlg, WM_INITDIALOG, wParam, (LONG) lpOfn));
++      return((* lpOfn->lpfnHook)(hDlg, WM_INITDIALOG, wParam, (LPARAM)(uintptr_t)lpOfn));
+     }
+   return(TRUE);
+ }
+@@ -1081,7 +1066,7 @@
+                 if ((of.nErrCode == OF_SHARINGVIOLATION) && (lpOfn->lpfnHook))
+                   {
+                     cb = (WORD)(*lpOfn->lpfnHook)(hDlg, msgSHAREVIOLATION,
+-                                                0, (LONG)(LPSTR)of.szPathName);
++                                                0, (LPARAM)(uintptr_t)of.szPathName);
+                     if (cb == OFN_SHARENOWARN)
+                         return(FALSE);
+                     else if (cb == OFN_SHAREFALLTHROUGH)
+@@ -1245,10 +1230,7 @@
+   OFSTRUCT of;
+ 
+   lstrcpy((LPSTR)szDirBuf, lpszFile);
+-  ParseFile((ULPSTR) szDirBuf);
+-  _asm {
+-    mov nFileOffset, ax
+-    }
++  { DWORD _pf = (DWORD)ParseFile((ULPSTR)szDirBuf); nFileOffset = (short)LOWORD(_pf); }
+ 
+   if (nFileOffset <= 3)  /* If this is a root directory, don't check it */
+       return(FALSE);     /* as CreateTempFile can hang under DOS 5      */
+@@ -1287,11 +1269,7 @@
+   short nTempOffset;
+ 
+   GetDlgItemText(hDlg, edt1, pMyOfn->szPath, _MAX_PATH-1);
+-  ParseFile((ULPSTR) pMyOfn->szPath);
+-  _asm {
+-    mov nFileOffset, ax
+-    mov nExtOffset,  dx
+-    }
++  { DWORD _pf = (DWORD)ParseFile((ULPSTR)pMyOfn->szPath); nFileOffset = (short)LOWORD(_pf); nExtOffset = (short)HIWORD(_pf); }
+   if (nFileOffset == PARSE_EMPTYSTRING)
+     {
+       UpdateListBoxes(hDlg, pMyOfn, (LPSTR) 0, 0);
+@@ -1674,7 +1652,7 @@
+               if (lpOfn->lpfnHook)
+                 {
+                   cb = (WORD)(*lpOfn->lpfnHook)(hDlg, msgSHAREVIOLATION,
+-                                                0, (LONG)(LPSTR)of.szPathName);
++                                                0, (LPARAM)(uintptr_t)of.szPathName);
+                   if (cb == OFN_SHARENOWARN)
+                       return(FALSE);
+                   else if (cb != OFN_SHAREFALLTHROUGH)
+@@ -1793,11 +1771,7 @@
+ 
+   HourGlass(TRUE);
+   OemToAnsi(of.szPathName, of.szPathName);
+-  ParseFile((ULPSTR) of.szPathName);
+-  _asm {
+-    mov nFileOffset, ax
+-    mov cb,  dx
+-    }
++  { DWORD _pf = (DWORD)ParseFile((ULPSTR)of.szPathName); nFileOffset = (short)LOWORD(_pf); cb = (short)HIWORD(_pf); }
+   lpOfn->nFileOffset = nFileOffset;
+   if (nExtOffset || bAddExt)
+       lpOfn->nFileExtension = cb;
+@@ -1875,11 +1849,7 @@
+ 
+   if (GetDlgItemText(hDlg, edt1, (LPSTR) szText, _MAX_PATH-1))
+     {
+-      ParseFile((ULPSTR) szText);
+-      _asm {
+-        mov nFileOffset, ax
+-        mov cb,  dx
+-        }
++      { DWORD _pf = (DWORD)ParseFile((ULPSTR)szText); nFileOffset = (short)LOWORD(_pf); cb = (short)HIWORD(_pf); }
+       if (nFileOffset < 0)             /* if there was a parsing error */
+         {
+           if (szText[cb] == ';')    /* check for ';' delimiter */
+@@ -2015,7 +1985,7 @@
+             lpOfn->nFilterIndex++;
+ 
+         if ((wP == IDOK) && lpOfn->lpfnHook &&
+-                (*lpOfn->lpfnHook)(hDlg, msgFILEOK, 0, (LONG)(LPSTR)lpOfn))
++                (*lpOfn->lpfnHook)(hDlg, msgFILEOK, 0, (LPARAM)(uintptr_t)lpOfn))
+           {
+             HourGlass(FALSE);  /* Set in OKButtonPressed */
+             break;
+@@ -2563,7 +2533,7 @@
+       case psh15:
+         if (msgHELP && lpOfn->hwndOwner)
+             SendMessage(lpOfn->hwndOwner, msgHELP, (WPARAM)hDlg,
+-                                                   (LPARAM)(DWORD)lpOfn);
++                                                   (LPARAM)(uintptr_t)lpOfn);
+         break;
+ 
+       default:
+@@ -2587,7 +2557,7 @@
+  * Returns:  Normal Dialog proc values
+  *--------------------------------------------------------------------------*/
+ BOOL  FAR PASCAL
+-FileOpenDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LONG lParam)
++FileOpenDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LPARAM lParam)
+ {
+   PMYOFN pMyOfn;
+   BOOL bReturn;
+@@ -2672,7 +2642,7 @@
+  * Returns:  Normal dialog proc values
+  *--------------------------------------------------------------------------*/
+ BOOL  FAR PASCAL
+-FileSaveDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LONG lParam)
++FileSaveDlgProc(HWND hDlg, unsigned wMsg, WORD wParam, LPARAM lParam)
+ {
+   PMYOFN pMyOfn;
+   BOOL bReturn;
+@@ -2762,15 +2732,10 @@
+  *        in any function that the macro would appear.  The cost of a call
+  *        to the function seemed worth the optimizations.
+  *--------------------------------------------------------------------------*/
+-int 
++int
+ Signum(int nTest)
+ {
+-  _asm {
+-    mov ax, nTest
+-    cwd               /* DX = 0 if AX >= 0, = FFFF if AX < 0 */
+-    sub dx, ax        /* Set carry only if positive, DX -= AX */
+-    adc ax, dx        /* Compensate for above sub command */
+-    }
++  return (nTest > 0) ? 1 : (nTest < 0) ? -1 : 0;
+ }
+ 
+ /*---------------------------------------------------------------------------
+@@ -2833,7 +2798,7 @@
+  * with a pragma didn't change anything.  The original code inside the for
+  * loop was
+  *    *szDrive = 0;
+- *    SendDlgItemMessage(hDlg, cmb, CB_GETLBTEXT, idr, (LONG)(LPSTR) szDrive);
++ *    SendDlgItemMessage(hDlg, cmb, CB_GETLBTEXT, idr, (LPARAM)(uintptr_t) szDrive);
+  *    if (*szDrive == chDriveLetter)
+  *        break;
+  * but chDriveLetter was always tested against 0.  By putting *szDrive = 0
+@@ -2868,6 +2833,10 @@
+ 
+ short FindValidDrives(char FAR *pDriveList)
+ {
++    pDriveList[0] = 2;
++    pDriveList[1] = 2;
++    return 1;
++#if 0
+     _asm {
+         les     di, pDriveList
+         xor     cx, cx                          ; # Found so far
+@@ -2905,6 +2874,7 @@
+ 
+         mov     ax, cx                          ; Return count
+     }
++#endif
+ }
+ 
+ 
+@@ -3190,7 +3160,7 @@
+   HDC hdcList;
+   RECT rectHilite;
+   char szText[_MAX_PATH+1];
+-  WORD dxAcross;
++  short dxAcross;
+   short nHeight;
+   LONG rgbBack, rgbText, rgbOldBack, rgbOldText;
+   short nShift = 1;                /* to shift directories right in lst2 */
+@@ -3503,23 +3473,8 @@
+ 
+ WORD InitCDROMIndex(LPWORD lpCDROMnum)
+ {
+-  _asm {
+-    mov     ax,1500h
+-    xor     bx,bx
+-    int     2Fh
+-    xor     ah,ah
+-    mov     al,bl               /* BL = number of installed CD drives */
+-    lds     bx, lpCDROMnum
+-    mov     [bx],ax
+-    or      al,al
+-    jz      CDErr
+-    xor     ah,ah
+-    mov     al,cl               /* AX = number of first CD ROM drive */
+-    jmp     short CDExit
+-  CDErr:
+-    mov     ax,0FFFFh   ; Return -1 on error
+-    CDExit:
+-    }
++  if (lpCDROMnum) *lpCDROMnum = 0;
++  return 0xFFFF;
+ }
+ #else
+ 
+@@ -3539,19 +3494,8 @@
+   if (bWLO)               /* if we are under WLO */
+       return(FALSE);      /* 19 Feb 1991  clarkc */
+ 
+-  _asm {
+-    mov ax, 1500h     /* first test for presence of MSCDEX */
+-    xor bx, bx
+-    int 2fh
+-    mov ax, bx        /* MSCDEX is not there if bx is still zero */
+-    or  ax, ax        /* ...so return FALSE from this function */
+-    jz  no_mscdex
+-    mov ax, 150bh     /* MSCDEX driver check API */
+-    mov cx, wDrive    /* ...cx is drive index */
+-    int 2fh
+-
+-  no_mscdex:
+-    }
++  (void)wDrive;
++  return FALSE;
+ }
+ #endif
+ 
+@@ -3578,26 +3522,8 @@
+   if (bWLO)               /* if we are under WLO */
+       return(FALSE);      /* 19 Jan 1992  clarkc */
+ 
+-  _asm {
+-    push ds
+-    push bp
+-    mov dx, wDrive    /* Zero Based drive */
+-    inc dx            /* Int 21h, Func 32h expects One Based drive */
+-    mov ah, 32h       /* Get Drive Parameter Block */
+-    call DOS3Call
+-
+-    jc  NotRam        /* If interrupt failed assume it's not a RAM drive */
+-    mov al, ds:[bx+8]
+-    pop bp
+-    pop ds
+-    cmp al, 0x01      /* Only 1 FAT table, assume it's a RAM drive */
+-    je  done
+-  NotRam:
+-    xor al, al        /* Clear AL */
+-  done:
+-    xor ah, ah        /* Clear AH */
+-    mov bRetVal, ax
+-    }
++  (void)wDrive;
++  bRetVal = FALSE;
+   return(bRetVal);
+ }
+ 
+@@ -3613,15 +3539,7 @@
+  *-------------------------------------------------------------------------*/
+ char SimpleLower(char chChar)
+ {
+-  _asm {
+-      mov     al, chChar
+-      cmp     al,'A'
+-      jb      NoChange
+-      cmp     al,'Z'
+-      ja      NoChange
+-      add     al,'a'-'A'
+-NoChange:
+-    }
++  return (chChar >= 'A' && chChar <= 'Z') ? (char)(chChar + 'a' - 'A') : chChar;
+ }
+ 
+ VOID StringLower(LPSTR lpstrString)

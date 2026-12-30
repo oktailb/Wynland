@@ -1445,10 +1445,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         cairo_set_source_rgb(cr, 1, 1, 1);
         cairo_rectangle(cr, x, y, w, h);
         cairo_fill(cr);
-        cairo_set_source_rgb(cr, 0, 0, 0);
-        cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
-        cairo_stroke(cr);
-        int row_h = 16;
+        int row_h = (win->lb_item_h > 0) ? win->lb_item_h : 16;
         int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
         int has_vsb = lb_sb_geom(win, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav);
         int inner_w = has_vsb ? (w - 17) : (w - 2);
@@ -1469,7 +1466,7 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
                     dis.CtlID = (UINT)win->ctrl_id;
                     dis.itemID = (UINT)i;
                     dis.itemAction = ODA_DRAWENTIRE;
-                    dis.itemState = sel ? ODS_SELECTED : 0;
+                    dis.itemState = sel ? (ODS_SELECTED | (g_focus_hwnd == win->hwnd ? ODS_FOCUS : 0)) : 0;
                     dis.hwndItem = win->hwnd;
                     dis.hDC = hdc_lb;
                     SetRect(&dis.rcItem, 0, (i - win->lb_top) * row_h, inner_w, (i - win->lb_top + 1) * row_h);
@@ -1488,6 +1485,12 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             wyn_draw_multiline_text(cr, win->lb_items[i].text, x + lpad, ry + 1, inner_w - 2 * lpad, row_h,
                                     sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
         }
+        cairo_restore(cr);
+        cairo_save(cr);
+        cairo_set_source_rgb(cr, 0, 0, 0);
+        cairo_set_line_width(cr, 1.0);
+        cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
+        cairo_stroke(cr);
         cairo_restore(cr);
         if (has_vsb) {
             int sx = x + w - 16;
@@ -2210,11 +2213,12 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == LB_GETITEMRECT) {
             int idx = (int)wp;
             LPRECT prc = (LPRECT)(uintptr_t)lp;
+            int row_h = (win->lb_item_h > 0) ? win->lb_item_h : 16;
             if (idx < 0 || idx >= win->lb_count || !prc) return LB_ERR;
             prc->left = 0;
-            prc->top = (idx - win->lb_top) * 16;
+            prc->top = (idx - win->lb_top) * row_h;
             prc->right = win->w;
-            prc->bottom = prc->top + 16;
+            prc->bottom = prc->top + row_h;
             return 1;
         }
         if (msg == LB_GETSELCOUNT) return (win->lb_sel >= 0) ? 1 : 0;
@@ -2796,6 +2800,17 @@ HWND GetLastActivePopup(HWND hWnd) {
     if (wyn_remote_is_hwnd(hWnd)) return hWnd;
     return g_modal_dialog ? g_modal_dialog->hwnd : hWnd;
 }
+
+HWND GetSysModalWindow(void) {
+    return 0;
+}
+
+LPARAM GetClassLong(HWND hWnd, int nIndex) {
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w || !w->wndclass) return 0;
+    if (nIndex == -24 /* GCL_WNDPROC */) return (LPARAM)(uintptr_t)w->wndclass->proc;
+    return 0;
+}
 HWND GetParent(HWND hWnd) { WynWindow *w = wyn_get_window(hWnd); return w ? w->parent : 0; }
 HWND GetFocus(void) { return g_focus_hwnd ? g_focus_hwnd : (g_top_window ? g_top_window->hwnd : 0); }
 HWND wyn_get_active_window(void) {
@@ -2853,7 +2868,12 @@ BOOL SetWindowText(HWND hWnd, LPCSTR lpString) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return FALSE;
     const char *txt = lpString ? lpString : "";
-    snprintf(w->text, sizeof(w->text), "%s", txt);
+    if (!w->is_top_level && !w->is_dialog && w->wndclass &&
+        strcasecmp(w->wndclass->name, "edit") == 0) {
+        edit_set_text(w, txt);
+    } else {
+        snprintf(w->text, sizeof(w->text), "%s", txt);
+    }
     if (!w->is_top_level && !w->is_dialog && w->wndclass && w->wndclass->proc &&
         w->wndclass->proc != DefWindowProc && w->wndclass->proc != std_control_proc) {
         static int s_in_settext = 0;
@@ -4099,9 +4119,14 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
         } else if (ev->vk == VK_BACK && *focus_slot) {
             WynWindow *fw = wyn_get_window(*focus_slot);
             if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
-                size_t len = strlen(fw->text);
+                const char *src = fw->edit_buf ? fw->edit_buf : fw->text;
+                size_t len = strlen(src);
                 if (len > 0) {
-                    fw->text[len - 1] = '\0';
+                    char tmp[512];
+                    if (len >= sizeof(tmp)) len = sizeof(tmp) - 1;
+                    memcpy(tmp, src, len - 1);
+                    tmp[len - 1] = '\0';
+                    edit_set_text(fw, tmp);
                     if (dlg->dlg_proc) {
                         dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
                     }
@@ -4130,10 +4155,14 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
     if (ev->type == WYN_BE_TEXT && *focus_slot) {
         WynWindow *fw = wyn_get_window(*focus_slot);
         if (fw && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0 && (unsigned char)ev->text[0] >= 32) {
-            size_t len = strlen(fw->text);
+            const char *src = fw->edit_buf ? fw->edit_buf : fw->text;
+            size_t len = strlen(src);
             size_t add = strlen(ev->text);
             if (len + add + 1 < sizeof(fw->text)) {
-                memcpy(fw->text + len, ev->text, add + 1);
+                char tmp[512];
+                memcpy(tmp, src, len);
+                memcpy(tmp + len, ev->text, add + 1);
+                edit_set_text(fw, tmp);
                 if (dlg->dlg_proc) {
                     dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)fw->ctrl_id, MAKELONG(fw->hwnd, EN_CHANGE));
                 }
@@ -4178,8 +4207,11 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                     }
                 } else if (strcasecmp(cname, "listbox") == 0) {
                     if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 0)) {
-                        int row = (ev->y - cy - 2) / 16 + c->lb_top;
+                        int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
+                        int row = (ev->y - cy - 2) / row_h + c->lb_top;
                         if (row >= 0 && row < c->lb_count) {
+                            *focus_slot = c->hwnd;
+                            g_focus_hwnd = c->hwnd;
                             c->lb_sel = row;
                             if (dlg->dlg_proc) {
                                 dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_SELCHANGE));
@@ -4204,8 +4236,11 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
             if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + c->h) {
                 if (c->wndclass && strcasecmp(c->wndclass->name, "listbox") == 0) {
                     if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 1)) {
-                        int row = (ev->y - cy - 2) / 16 + c->lb_top;
+                        int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
+                        int row = (ev->y - cy - 2) / row_h + c->lb_top;
                         if (row >= 0 && row < c->lb_count) {
+                            *focus_slot = c->hwnd;
+                            g_focus_hwnd = c->hwnd;
                             c->lb_sel = row;
                             if (dlg->dlg_proc) {
                                 dlg->dlg_proc(dlg_hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, LBN_DBLCLK));
@@ -4221,6 +4256,28 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
     }
 }
 
+static void send_dialog_measure_items(WynWindow *dlg) {
+    if (!dlg || !dlg->dlg_proc) return;
+    for (WynWindow *c = dlg->first_child; c; c = c->next_sibling) {
+        if (!c->wndclass) continue;
+        const char *cname = c->wndclass->name;
+        int is_lb = (strcasecmp(cname, "listbox") == 0 &&
+                     (c->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)));
+        int is_cb = (strcasecmp(cname, "combobox") == 0 &&
+                     (c->style & (0x0010L | 0x0020L) /* CBS_OWNERDRAWFIXED | VARIABLE */));
+        if (!is_lb && !is_cb) continue;
+        MEASUREITEMSTRUCT mis;
+        memset(&mis, 0, sizeof(mis));
+        mis.CtlType = is_lb ? ODT_LISTBOX : ODT_COMBOBOX;
+        mis.CtlID = (UINT)c->ctrl_id;
+        mis.itemHeight = 16;
+        dlg->dlg_proc(dlg->hwnd, WM_MEASUREITEM, (WPARAM)c->ctrl_id, (LPARAM)(uintptr_t)&mis);
+        if (is_lb && mis.itemHeight > 0 && mis.itemHeight < 128) {
+            c->lb_item_h = (int)mis.itemHeight;
+        }
+    }
+}
+
 static int run_modal_dialog(WynWindow *dlg) {
     WynWindow *prev = g_modal_dialog;
     HWND prev_focus = g_focus_hwnd;
@@ -4232,6 +4289,7 @@ static int run_modal_dialog(WynWindow *dlg) {
     if (dlg->dlg_proc) {
         int prev_dlg = s_in_render_dlg;
         s_in_render_dlg = 1;
+        send_dialog_measure_items(dlg);
         dlg->dlg_proc(dlg->hwnd, WM_INITDIALOG, 0, dlg->dlg_init_param);
         s_in_render_dlg = prev_dlg;
     }
@@ -4279,6 +4337,7 @@ static int run_modal_dialog(WynWindow *dlg) {
             for (int i = 0; i < ch->lb_count; ++i) free(ch->lb_items[i].text);
             free(ch->lb_items);
         }
+        free(ch->edit_buf);
         free(ch);
         wyn_handle_free(ch_hwnd);
     }
@@ -4378,6 +4437,7 @@ HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
         HWND dlg_hwnd = dlg->hwnd;
         wyn_be_create_modeless_dialog(slot, dlg->text, dlg->w, dlg->h);
         if (dlg->dlg_proc) {
+            send_dialog_measure_items(dlg);
             dlg->dlg_proc(dlg_hwnd, WM_INITDIALOG, 0, dwInitParam);
         }
         s_in_render_dlg = prev_dlg_guard;
@@ -4429,6 +4489,7 @@ HWND CreateDialogParam(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent,
     }
     s_in_render_dlg = prev_dlg_guard;
     if (w->dlg_proc) {
+        send_dialog_measure_items(w);
         w->dlg_proc(hdlg, WM_INITDIALOG, 0, dwInitParam);
     }
     return hdlg;
@@ -4815,29 +4876,6 @@ UINT CountClipboardFormats(void) {
     return IsClipboardFormatAvailable(CF_TEXT) ? 1 : 0;
 }
 
-#define WYN_OFN_ID_DIR    1088
-#define WYN_OFN_ID_LIST   1120
-#define WYN_OFN_ID_FILTER 1136
-#define WYN_OFN_ID_EDIT   1152
-#define WYN_OFN_MAX_FILT  16
-
-typedef struct WynOfnFilter {
-    char desc[128];
-    char pattern[128];
-} WynOfnFilter;
-
-typedef struct WynOfnState {
-    LPOPENFILENAME ofn;
-    int            is_save;
-    char           cur_dir[PATH_MAX];
-    char           custom_glob[128];
-    WynOfnFilter   filters[WYN_OFN_MAX_FILT];
-    int            nfilters;
-    int            filter_idx;
-} WynOfnState;
-
-static WynOfnState *g_ofn_state = NULL;
-
 static int ofn_glob_match_one(const char *pat, const char *str) {
     while (*pat && *str) {
         if (*pat == '*') {
@@ -4883,395 +4921,7 @@ static int ofn_strcasecmp_ptr(const void *a, const void *b) {
     return strcasecmp(sa, sb);
 }
 
-static void ofn_parse_filters(WynOfnState *st, LPCSTR lpstrFilter, DWORD init_idx) {
-    st->nfilters = 0;
-    if (lpstrFilter && lpstrFilter[0]) {
-        const char *p = lpstrFilter;
-        while (*p && st->nfilters < WYN_OFN_MAX_FILT) {
-            WynOfnFilter *f = &st->filters[st->nfilters];
-            size_t dl = strlen(p);
-            snprintf(f->desc, sizeof(f->desc), "%s", p);
-            p += dl + 1;
-            if (!*p) break;
-            size_t pl = strlen(p);
-            snprintf(f->pattern, sizeof(f->pattern), "%s", p);
-            p += pl + 1;
-            st->nfilters++;
-        }
-    }
-    if (st->nfilters == 0) {
-        snprintf(st->filters[0].desc, sizeof(st->filters[0].desc), "All Files (*.*)");
-        snprintf(st->filters[0].pattern, sizeof(st->filters[0].pattern), "*.*");
-        st->nfilters = 1;
-    }
-    int idx = (init_idx >= 1 && (int)init_idx <= st->nfilters) ? (int)(init_idx - 1) : 0;
-    st->filter_idx = idx;
-}
-
-static void ofn_join_path(const char *dir, const char *name, char *out, size_t out_sz) {
-    if (!name || !name[0]) {
-        snprintf(out, out_sz, "%s", dir ? dir : "/");
-        return;
-    }
-    if (name[0] == '/') {
-        snprintf(out, out_sz, "%s", name);
-        return;
-    }
-    size_t dl = strlen(dir);
-    if (dl > 0 && dir[dl - 1] == '/') snprintf(out, out_sz, "%s%s", dir, name);
-    else snprintf(out, out_sz, "%s/%s", dir, name);
-}
-
-static void ofn_populate_list(HWND hDlg, WynOfnState *st) {
-    HWND hDir = GetDlgItem(hDlg, WYN_OFN_ID_DIR);
-    HWND hList = GetDlgItem(hDlg, WYN_OFN_ID_LIST);
-    if (hDir) {
-        const char *shown = st->cur_dir;
-        char trunc[64];
-        size_t sl = strlen(shown);
-        if (sl > 52) {
-            snprintf(trunc, sizeof(trunc), "...%s", shown + sl - 49);
-            shown = trunc;
-        }
-        SetWindowText(hDir, shown);
-    }
-    if (!hList) return;
-    SendMessage(hList, LB_RESETCONTENT, 0, 0);
-
-    const char *pat = st->custom_glob[0]
-        ? st->custom_glob
-        : st->filters[st->filter_idx].pattern;
-
-    DIR *dp = opendir(st->cur_dir);
-    if (!dp) return;
-
-    char **dirs = NULL, **files = NULL;
-    size_t ndirs = 0, cdirs = 0, nfiles = 0, cfiles = 0;
-    struct dirent *de;
-    while ((de = readdir(dp)) != NULL) {
-        if (de->d_name[0] == '.') continue;
-        char full[PATH_MAX];
-        ofn_join_path(st->cur_dir, de->d_name, full, sizeof(full));
-        struct stat sb;
-        if (stat(full, &sb) != 0) continue;
-        if (S_ISDIR(sb.st_mode)) {
-            if (ndirs == cdirs) {
-                cdirs = cdirs ? cdirs * 2 : 32;
-                dirs = realloc(dirs, cdirs * sizeof(*dirs));
-            }
-            dirs[ndirs++] = strdup(de->d_name);
-        } else if (S_ISREG(sb.st_mode) && ofn_match_patterns(pat, de->d_name)) {
-            if (nfiles == cfiles) {
-                cfiles = cfiles ? cfiles * 2 : 64;
-                files = realloc(files, cfiles * sizeof(*files));
-            }
-            files[nfiles++] = strdup(de->d_name);
-        }
-    }
-    closedir(dp);
-
-    if (ndirs > 1) qsort(dirs, ndirs, sizeof(*dirs), ofn_strcasecmp_ptr);
-    if (nfiles > 1) qsort(files, nfiles, sizeof(*files), ofn_strcasecmp_ptr);
-
-    if (strcmp(st->cur_dir, "/") != 0) {
-        SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)"[..]");
-    }
-    for (size_t i = 0; i < ndirs; ++i) {
-        char label[PATH_MAX];
-        snprintf(label, sizeof(label), "[%s]", dirs[i]);
-        SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)label);
-        free(dirs[i]);
-    }
-    free(dirs);
-    for (size_t i = 0; i < nfiles; ++i) {
-        SendMessage(hList, LB_ADDSTRING, 0, (LPARAM)files[i]);
-        free(files[i]);
-    }
-    free(files);
-}
-
-static int ofn_enter_dir(HWND hDlg, WynOfnState *st, const char *target) {
-    char joined[PATH_MAX];
-    char resolved[PATH_MAX];
-    ofn_join_path(st->cur_dir, target, joined, sizeof(joined));
-    if (!realpath(joined, resolved)) return 0;
-    struct stat sb;
-    if (stat(resolved, &sb) != 0 || !S_ISDIR(sb.st_mode)) return 0;
-    snprintf(st->cur_dir, sizeof(st->cur_dir), "%s", resolved);
-    HWND hEdit = GetDlgItem(hDlg, WYN_OFN_ID_EDIT);
-    if (hEdit) SetWindowText(hEdit, "");
-    ofn_populate_list(hDlg, st);
-    return 1;
-}
-
-static void ofn_commit_selection(HWND hDlg, WynOfnState *st) {
-    HWND hEdit = GetDlgItem(hDlg, WYN_OFN_ID_EDIT);
-    HWND hList = GetDlgItem(hDlg, WYN_OFN_ID_LIST);
-    char raw[PATH_MAX] = "";
-    if (hEdit) GetWindowText(hEdit, raw, (int)sizeof(raw));
-
-    /* Trim surrounding whitespace. */
-    char *s = raw;
-    while (*s && isspace((unsigned char)*s)) s++;
-    size_t len = strlen(s);
-    while (len > 0 && isspace((unsigned char)s[len - 1])) s[--len] = '\0';
-
-    if (!s[0] && hList) {
-        int sel = (int)SendMessage(hList, LB_GETCURSEL, 0, 0);
-        if (sel >= 0) {
-            char item[PATH_MAX] = "";
-            SendMessage(hList, LB_GETTEXT, (WPARAM)sel, (LPARAM)item);
-            size_t il = strlen(item);
-            if (il >= 2 && item[0] == '[' && item[il - 1] == ']') {
-                item[il - 1] = '\0';
-                ofn_enter_dir(hDlg, st, item + 1);
-                return;
-            }
-            snprintf(raw, sizeof(raw), "%s", item);
-            s = raw;
-            len = strlen(s);
-            if (hEdit) SetWindowText(hEdit, s);
-        }
-    }
-    if (!s[0]) return;
-
-    if (strchr(s, '*') || strchr(s, '?')) {
-        snprintf(st->custom_glob, sizeof(st->custom_glob), "%s", s);
-        if (hEdit) SetWindowText(hEdit, "");
-        ofn_populate_list(hDlg, st);
-        return;
-    }
-
-    char full[PATH_MAX];
-    ofn_join_path(st->cur_dir, s, full, sizeof(full));
-    struct stat sb;
-    if (stat(full, &sb) == 0 && S_ISDIR(sb.st_mode)) {
-        ofn_enter_dir(hDlg, st, s);
-        return;
-    }
-
-    /* Append lpstrDefExt when filename has no extension. */
-    const char *base = strrchr(full, '/');
-    base = base ? (base + 1) : full;
-    if (!strchr(base, '.') && st->ofn->lpstrDefExt && st->ofn->lpstrDefExt[0]) {
-        const char *ext = st->ofn->lpstrDefExt;
-        if (*ext == '.') ext++;
-        if (*ext) {
-            size_t fl = strlen(full);
-            snprintf(full + fl, sizeof(full) - fl, ".%s", ext);
-        }
-    }
-
-    const char *title = (st->ofn->lpstrTitle && st->ofn->lpstrTitle[0])
-        ? st->ofn->lpstrTitle
-        : (st->is_save ? "Save As" : "Open");
-
-    /* Validate parent directory if requested. */
-    if (st->ofn->Flags & OFN_PATHMUSTEXIST) {
-        char pdir[PATH_MAX];
-        snprintf(pdir, sizeof(pdir), "%s", full);
-        char *sl = strrchr(pdir, '/');
-        if (sl) {
-            if (sl == pdir) sl[1] = '\0';
-            else *sl = '\0';
-            struct stat psb;
-            if (stat(pdir, &psb) != 0 || !S_ISDIR(psb.st_mode)) {
-                MessageBox(hDlg, "Path does not exist.\nPlease verify the correct path was given.",
-                           title, MB_OK | MB_ICONEXCLAMATION);
-                return;
-            }
-        }
-    }
-
-    int exists = (stat(full, &sb) == 0 && !S_ISDIR(sb.st_mode));
-    if (!st->is_save && (st->ofn->Flags & OFN_FILEMUSTEXIST) && !exists) {
-        MessageBox(hDlg, "File not found.\nPlease verify the correct file name was given.",
-                   title, MB_OK | MB_ICONEXCLAMATION);
-        return;
-    }
-    if (st->is_save && (st->ofn->Flags & OFN_OVERWRITEPROMPT) && exists) {
-        char qbuf[PATH_MAX + 64];
-        snprintf(qbuf, sizeof(qbuf), "%s already exists.\nDo you want to replace it?", full);
-        if (MessageBox(hDlg, qbuf, title, MB_YESNO | MB_ICONEXCLAMATION | MB_DEFBUTTON2) != IDYES) {
-            return;
-        }
-    }
-
-    DWORD maxf = st->ofn->nMaxFile > 0 ? st->ofn->nMaxFile : 260;
-    if (st->ofn->lpstrFile) {
-        snprintf(st->ofn->lpstrFile, (size_t)maxf, "%s", full);
-        const char *fbase = strrchr(st->ofn->lpstrFile, '/');
-        size_t foff = fbase ? (size_t)(fbase + 1 - st->ofn->lpstrFile) : 0;
-        const char *dot = strrchr(st->ofn->lpstrFile + foff, '.');
-        st->ofn->nFileOffset = (WORD)foff;
-        st->ofn->nFileExtension = (WORD)(dot ? (size_t)(dot + 1 - st->ofn->lpstrFile) : strlen(st->ofn->lpstrFile));
-        if (st->ofn->lpstrFileTitle && st->ofn->nMaxFileTitle > 0) {
-            snprintf(st->ofn->lpstrFileTitle, (size_t)st->ofn->nMaxFileTitle, "%s", st->ofn->lpstrFile + foff);
-        }
-    }
-    st->ofn->nFilterIndex = (DWORD)(st->filter_idx + 1);
-    EndDialog(hDlg, IDOK);
-}
-
-static BOOL ofn_dlg_proc(HWND hDlg, unsigned int msg, WORD wp, LPARAM lp) {
-    WynOfnState *st = g_ofn_state;
-    if (!st) return FALSE;
-    if (msg == WM_INITDIALOG) {
-        HWND hFilter = GetDlgItem(hDlg, WYN_OFN_ID_FILTER);
-        if (hFilter) {
-            for (int i = 0; i < st->nfilters; ++i) {
-                SendMessage(hFilter, CB_ADDSTRING, 0, (LPARAM)st->filters[i].desc);
-            }
-            SendMessage(hFilter, CB_SETCURSEL, (WPARAM)st->filter_idx, 0);
-        }
-        ofn_populate_list(hDlg, st);
-        HWND hEdit = GetDlgItem(hDlg, WYN_OFN_ID_EDIT);
-        if (hEdit) g_focus_hwnd = hEdit;
-        return TRUE;
-    }
-    if (msg != WM_COMMAND) return FALSE;
-    WORD notif = HIWORD(lp);
-    if (wp == IDCANCEL) {
-        EndDialog(hDlg, IDCANCEL);
-        return TRUE;
-    }
-    if (wp == IDOK) {
-        ofn_commit_selection(hDlg, st);
-        return TRUE;
-    }
-    if (wp == WYN_OFN_ID_LIST) {
-        HWND hList = GetDlgItem(hDlg, WYN_OFN_ID_LIST);
-        if (!hList) return TRUE;
-        int sel = (int)SendMessage(hList, LB_GETCURSEL, 0, 0);
-        if (sel < 0) return TRUE;
-        char item[PATH_MAX] = "";
-        SendMessage(hList, LB_GETTEXT, (WPARAM)sel, (LPARAM)item);
-        size_t il = strlen(item);
-        int is_dir = (il >= 2 && item[0] == '[' && item[il - 1] == ']');
-        if (notif == LBN_DBLCLK) {
-            if (is_dir) {
-                item[il - 1] = '\0';
-                ofn_enter_dir(hDlg, st, item + 1);
-            } else {
-                HWND hEdit = GetDlgItem(hDlg, WYN_OFN_ID_EDIT);
-                if (hEdit) SetWindowText(hEdit, item);
-                ofn_commit_selection(hDlg, st);
-            }
-        } else if (notif == LBN_SELCHANGE && !is_dir) {
-            HWND hEdit = GetDlgItem(hDlg, WYN_OFN_ID_EDIT);
-            if (hEdit) SetWindowText(hEdit, item);
-        }
-        return TRUE;
-    }
-    if (wp == WYN_OFN_ID_FILTER && notif == CBN_SELCHANGE) {
-        HWND hFilter = GetDlgItem(hDlg, WYN_OFN_ID_FILTER);
-        if (hFilter) {
-            int sel = (int)SendMessage(hFilter, CB_GETCURSEL, 0, 0);
-            if (sel >= 0 && sel < st->nfilters) {
-                st->filter_idx = sel;
-                st->custom_glob[0] = '\0';
-                ofn_populate_list(hDlg, st);
-            }
-        }
-        return TRUE;
-    }
-    return FALSE;
-}
-
-static BOOL run_file_dialog(LPOPENFILENAME lpofn, int is_save) {
-    if (!lpofn || !lpofn->lpstrFile) return FALSE;
-    if (!g_top_window) return FALSE;
-
-    WynOfnState st;
-    memset(&st, 0, sizeof(st));
-    st.ofn = lpofn;
-    st.is_save = is_save;
-    if (lpofn->lpstrInitialDir && lpofn->lpstrInitialDir[0]) {
-        char res[PATH_MAX];
-        if (realpath(lpofn->lpstrInitialDir, res)) snprintf(st.cur_dir, sizeof(st.cur_dir), "%s", res);
-    }
-    if (!st.cur_dir[0]) {
-        if (!getcwd(st.cur_dir, sizeof(st.cur_dir))) snprintf(st.cur_dir, sizeof(st.cur_dir), "/");
-    }
-    ofn_parse_filters(&st, lpofn->lpstrFilter, lpofn->nFilterIndex);
-
-    char init_name[PATH_MAX] = "";
-    if (lpofn->lpstrFile[0]) {
-        if (strchr(lpofn->lpstrFile, '*') || strchr(lpofn->lpstrFile, '?')) {
-            snprintf(st.custom_glob, sizeof(st.custom_glob), "%s", lpofn->lpstrFile);
-        } else {
-            const char *sl = strrchr(lpofn->lpstrFile, '/');
-            if (sl) {
-                char dirpart[PATH_MAX];
-                size_t dlen = (size_t)(sl - lpofn->lpstrFile);
-                if (dlen == 0) snprintf(dirpart, sizeof(dirpart), "/");
-                else if (dlen < sizeof(dirpart)) {
-                    memcpy(dirpart, lpofn->lpstrFile, dlen);
-                    dirpart[dlen] = '\0';
-                } else dirpart[0] = '\0';
-                struct stat sb;
-                if (dirpart[0] && stat(dirpart, &sb) == 0 && S_ISDIR(sb.st_mode)) {
-                    char res[PATH_MAX];
-                    if (realpath(dirpart, res)) snprintf(st.cur_dir, sizeof(st.cur_dir), "%s", res);
-                }
-                snprintf(init_name, sizeof(init_name), "%s", sl + 1);
-            } else {
-                snprintf(init_name, sizeof(init_name), "%s", lpofn->lpstrFile);
-            }
-        }
-    }
-
-    const char *title = (lpofn->lpstrTitle && lpofn->lpstrTitle[0])
-        ? lpofn->lpstrTitle
-        : (is_save ? "Save As" : "Open");
-
-    int dw = 440, dh = 292;
-    WynWindow *dlg = calloc(1, sizeof(*dlg));
-    dlg->wndclass = find_class("#32770");
-    dlg->is_dialog = 1;
-    dlg->dlg_proc = ofn_dlg_proc;
-    dlg->w = dw;
-    dlg->h = dh;
-    dlg->parent = lpofn->hwndOwner;
-    dlg->enabled = 1;
-    dlg->visible = 1;
-    snprintf(dlg->text, sizeof(dlg->text), "%s", title);
-    update_client_metrics(dlg);
-    dlg->hwnd = wyn_handle_alloc(WYN_OBJ_WINDOW, dlg);
-
-    CreateWindow("static", "File Name:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-                 12, 10, 200, 16, dlg->hwnd, (HMENU)100, g_hinst, NULL);
-    CreateWindow("edit", init_name, WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL,
-                 12, 28, 326, 22, dlg->hwnd, (HMENU)WYN_OFN_ID_EDIT, g_hinst, NULL);
-    CreateWindow("static", st.cur_dir, WS_CHILD | WS_VISIBLE | SS_LEFT,
-                 12, 56, 326, 16, dlg->hwnd, (HMENU)WYN_OFN_ID_DIR, g_hinst, NULL);
-    CreateWindow("listbox", "", WS_CHILD | WS_VISIBLE | WS_BORDER | WS_VSCROLL | LBS_NOTIFY,
-                 12, 74, 326, 164, dlg->hwnd, (HMENU)WYN_OFN_ID_LIST, g_hinst, NULL);
-    CreateWindow("static", "List Files of Type:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-                 12, 244, 150, 16, dlg->hwnd, (HMENU)101, g_hinst, NULL);
-    CreateWindow("combobox", "", WS_CHILD | WS_VISIBLE | 0x0003L,
-                 12, 260, 326, 22, dlg->hwnd, (HMENU)WYN_OFN_ID_FILTER, g_hinst, NULL);
-    CreateWindow("button", "OK", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
-                 352, 26, 76, 24, dlg->hwnd, (HMENU)IDOK, g_hinst, NULL);
-    CreateWindow("button", "Cancel", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                 352, 58, 76, 24, dlg->hwnd, (HMENU)IDCANCEL, g_hinst, NULL);
-
-    WynOfnState *prev_state = g_ofn_state;
-    g_ofn_state = &st;
-    int rc = run_modal_dialog(dlg);
-    g_ofn_state = prev_state;
-    return (rc == IDOK) ? TRUE : FALSE;
-}
-
-BOOL GetOpenFileName(LPOPENFILENAME lpofn) { return run_file_dialog(lpofn, 0); }
-BOOL GetSaveFileName(LPOPENFILENAME lpofn) { return run_file_dialog(lpofn, 1); }
-short GetFileTitle(LPCSTR lpszFile, LPSTR lpszTitle, WORD cbBuf) {
-    if (!lpszFile || !lpszTitle || cbBuf == 0) return -1;
-    const char *base = strrchr(lpszFile, '/');
-    base = base ? (base + 1) : lpszFile;
-    snprintf(lpszTitle, (size_t)cbBuf, "%s", base);
-    return 0;
-}
+/* GetOpenFileName / GetSaveFileName / GetFileTitle are provided by compiled sdk/commdlg/fileopen.c. */
 static int wyn_lb_dir_fill(HWND hList, UINT attr, const char *spec) {
     if (!hList) return LB_ERR;
     const char *pat = (spec && spec[0]) ? spec : "*.*";
@@ -5338,10 +4988,12 @@ void SetWindowRedraw(HWND hwnd, BOOL fRedraw) {
 }
 
 int DlgDirList(HWND hDlg, LPSTR lpPathSpec, int nIDListBox, int nIDStaticPath, UINT uFileType) {
-    HWND hList = GetDlgItem(hDlg, nIDListBox);
-    if (!hList) return 0;
-    SendMessage(hList, LB_RESETCONTENT, 0, 0);
-    wyn_lb_dir_fill(hList, uFileType, lpPathSpec ? lpPathSpec : "*.*");
+    if (nIDListBox) {
+        HWND hList = GetDlgItem(hDlg, nIDListBox);
+        if (!hList) return 0;
+        SendMessage(hList, LB_RESETCONTENT, 0, 0);
+        wyn_lb_dir_fill(hList, uFileType, lpPathSpec ? lpPathSpec : "*.*");
+    }
     if (nIDStaticPath) {
         char cwd[PATH_MAX];
         if (getcwd(cwd, sizeof(cwd))) {
