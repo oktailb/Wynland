@@ -178,14 +178,26 @@ BOOL TrackPopupMenu(HMENU m, UINT f, int x, int y, int r, HWND h, const RECT *rc
 }
 
 /* OLE 1.0 server + Registry stubs */
+static LPOLESERVER g_ole_srvr = NULL;
 OLESTATUS OleRegisterServer(LPCSTR cls, LPOLESERVER s, LHSERVER *lh, HINSTANCE hi, UINT use) {
-    (void)cls;(void)s;(void)hi;(void)use; if (lh) *lh = 1; return OLE_OK;
+    (void)cls;(void)hi;(void)use;
+    g_ole_srvr = s;
+    if (lh) *lh = 1;
+    return OLE_OK;
 }
 OLESTATUS OleRegisterServerDoc(LHSERVER s, LPCSTR n, LPOLESERVERDOC d, LHSERVERDOC *lh) {
     (void)s;(void)n;(void)d; if (lh) *lh = 1; return OLE_OK;
 }
 OLESTATUS OleRenameServerDoc(LHSERVERDOC d, LPCSTR n) { (void)d;(void)n; return OLE_OK; }
-OLESTATUS OleRevokeServer(LHSERVER s) { (void)s; return OLE_OK; }
+OLESTATUS OleRevokeServer(LHSERVER s) {
+    (void)s;
+    if (g_ole_srvr && g_ole_srvr->lpvtbl && g_ole_srvr->lpvtbl->Release) {
+        LPOLESERVER tmp = g_ole_srvr;
+        g_ole_srvr = NULL;
+        return tmp->lpvtbl->Release(tmp);
+    }
+    return OLE_OK;
+}
 OLESTATUS OleRevokeServerDoc(LHSERVERDOC d) { (void)d; return OLE_OK; }
 OLESTATUS OleSavedServerDoc(LHSERVERDOC d) { (void)d; return OLE_OK; }
 LONG RegCreateKey(DWORD k, LPCSTR sub, DWORD *out) { (void)k;(void)sub; if (out) *out = 0; return 1; }
