@@ -1,0 +1,74 @@
+--- fontenum.c
++++ fontenum.c
+@@ -134,7 +134,7 @@
+     
+     ..pault 10/12/89*/
+ 
+-    int *rgw = (int *)LOWORD(lParam);
++    int *rgw = (int *)(uintptr_t)lParam;
+ 
+     /* Stop enumerating if we have enough fonts */
+ 
+@@ -285,7 +285,7 @@
+         rgw[3] = TRUE;            // ignored, why set?
+         rgw[4] = cffnInteresting; // ignored, why set?
+ #endif
+-        EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++        EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+         if (vfFontEnumFail)
+             goto InitFailure;
+         else 
+@@ -310,7 +310,7 @@
+     rgw[2] = FF_SWISS;
+     rgw[3] = TRUE;  /* match swiss! */
+     rgw[4] = 32767;
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+     if ((*hffntbEnum)->iffnMac >= cffnInteresting)
+@@ -320,7 +320,7 @@
+     CommSz("FINITFONTENUM: EnumFonts(nonSwiss truetype) \n\r");
+ #endif    
+     rgw[3] = FALSE;  /* need not match swiss! */
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+     if ((*hffntbEnum)->iffnMac >= cffnInteresting)
+@@ -331,7 +331,7 @@
+ #endif    
+     rgw[1] = DEVICE_FONTTYPE;
+     rgw[3] = TRUE;  /* match swiss! */
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+     if ((*hffntbEnum)->iffnMac >= cffnInteresting)
+@@ -341,7 +341,7 @@
+     CommSz("FINITFONTENUM: EnumFonts(nonSwiss device) \n\r");
+ #endif
+     rgw[3] = FALSE; /* need not match swiss */
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+     if ((*hffntbEnum)->iffnMac >= cffnInteresting)
+@@ -352,7 +352,7 @@
+ #endif
+     rgw[1] = RASTER_FONTTYPE;
+     rgw[3] = TRUE;  /* match swiss! */
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+     if ((*hffntbEnum)->iffnMac >= cffnInteresting)
+@@ -362,7 +362,7 @@
+     CommSz("FINITFONTENUM: EnumFonts(Swiss nondevice) \n\r");
+ #endif
+     rgw[3] = FALSE; /* need not match swiss */
+-    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++    EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+     if (vfFontEnumFail)
+         goto InitFailure;
+ 

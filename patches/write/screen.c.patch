@@ -1,0 +1,11 @@
+--- screen.c
++++ screen.c
+@@ -83,7 +83,7 @@
+         rgw[4] = GetDeviceCaps(vhDCPrinter, LOGPIXELSX);
+         rgw[5] = TRUE;
+         
+-        EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)MAKELONG(&rgw[0], 0));
++        EnumFonts(vhDCPrinter, 0L, lpFontFaceEnum, (LPSTR)(uintptr_t)&rgw[0]);
+         aspectXFont = rgw[1];
+         aspectYFont = rgw[2];
+         }
