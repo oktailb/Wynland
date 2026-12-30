@@ -15,7 +15,7 @@ GEN_DIR       := $(BUILD_DIR)/gen
 OBJ_DIR       := $(BUILD_DIR)/obj
 BIN_DIR       := $(BUILD_DIR)/bin
 
-LIBWYN_CFLAGS := -std=gnu99 -Wall -Wextra -O2 -Iinclude $(PKG_CFLAGS)
+LIBWYN_CFLAGS := -std=gnu99 -Wall -Wextra -O2 -Iinclude -I$(EXTRACTED_DIR)/win31/core/inc $(PKG_CFLAGS)
 LIBWYN_SRCS   := \
 	src/libwyn31/wyn_handles.c \
 	src/libwyn31/wyn_kernel.c \
@@ -23,6 +23,7 @@ LIBWYN_SRCS   := \
 	src/libwyn31/wyn_user.c \
 	src/libwyn31/wyn_ipc_client.c \
 	src/libwyn31/wyn_shell.c \
+	src/libwyn31/wyn_audio.c \
 	src/libwyn31/backend_sdl3.c
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
 LIBWYN_A      := $(BUILD_DIR)/libwyn31.a

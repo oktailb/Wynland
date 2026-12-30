@@ -4443,8 +4443,7 @@ int wyn_show_about_dialog(HWND hWnd, LPCSTR szApp, LPCSTR szOtherStuff, HICON hI
 }
 
 void MessageBeep(UINT uType) {
-    (void)uType;
-    wyn_be_beep();
+    wyn_audio_message_beep(uType);
 }
 
 int main(int argc, char **argv) {
@@ -4463,9 +4462,11 @@ int main(int argc, char **argv) {
     }
     wyn_gdi_init();
     wyn_user_init(g_hinst);
+    wyn_audio_maybe_play_startup();
 
     int rc = WinMain(g_hinst, 0, cmdline, SW_SHOWNORMAL);
 
+    wyn_audio_shutdown();
     wyn_user_shutdown();
     wyn_gdi_shutdown();
     wyn_be_shutdown();

@@ -14,8 +14,10 @@
 #define PATH_MAX 4096
 #endif
 
+#include "wyn_compat.h"
 #include "shellapi.h"
 #include "wyn_internal.h"
+#include "mmsystem.h"
 
 /* ---- Atoms ---- */
 static char g_atoms[64][128];
@@ -474,6 +476,7 @@ HINSTANCE ShellExecute(HWND hwnd, LPCSTR lpOperation, LPCSTR lpFile,
 
 BOOL ExitWindows(DWORD dwReserved, UINT Code) {
     (void)dwReserved; (void)Code;
+    (void)sndPlaySound("SystemExit", SND_SYNC | SND_NODEFAULT);
     wyn_remote_quit();
     PostQuitMessage(0);
     return TRUE;
