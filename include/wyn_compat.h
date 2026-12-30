@@ -47,6 +47,8 @@
 #define _export
 #define _loadds
 #define _saveregs
+#define _fastcall
+#define __fastcall
 #define _fortran
 #define _interrupt
 #define __far
