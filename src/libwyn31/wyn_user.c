@@ -767,6 +767,27 @@ static void mdi_restore_child(WynWindow *client, WynWindow *mc) {
     mdi_raise_child(client, mc);
 }
 
+static int mdi_hit_resize_mode(WynWindow *mc, int lx, int ly) {
+    if (!mc || (mc->style & (WS_MINIMIZE | WS_MAXIMIZE))) return 0;
+    int rmode = 0;
+    if (lx < 6) rmode |= 8;
+    else if (lx >= mc->w - 6) rmode |= 2;
+    if (ly < 5) rmode |= 16;
+    else if (ly >= mc->h - 6) rmode |= 4;
+    return rmode;
+}
+
+static int mdi_rmode_to_cursor(int rmode) {
+    int h = (rmode & (2 | 8)) != 0;
+    int v = (rmode & (4 | 16)) != 0;
+    if (h && v) {
+        return ((rmode == (2 | 4)) || (rmode == (8 | 16))) ? 3 : 4;
+    }
+    if (h) return 1;
+    if (v) return 2;
+    return 0;
+}
+
 static void mdi_draw_caption_btn(cairo_t *cr, int bx, int by, int down_arrow) {
     cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
     cairo_rectangle(cr, bx, by, 16, 16);
@@ -2293,6 +2314,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
             g_mdi_drag_hwnd = 0;
             g_mdi_drag_client = 0;
             g_mdi_drag_mode = 0;
+            wyn_be_set_cursor(0);
             wyn_present_top_window(top);
             return;
         }
@@ -2322,6 +2344,35 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         }
         wyn_present_top_window(top);
         return;
+    }
+
+    if (ev->type == WYN_BE_MOUSE_MOVE && !g_mdi_drag_hwnd) {
+        int cmode = 0;
+        if (g_active_menu_idx < 0 && g_capture_hwnd == 0 && top->first_child) {
+            for (WynWindow *c = top->first_child; c; c = c->next_sibling) {
+                if (!c->visible || !c->wndclass) continue;
+                if (strcasecmp(c->wndclass->name, "mdiclient") != 0) continue;
+                if (cx < c->x || cx >= c->x + c->w || cy < c->y || cy >= c->y + c->h) continue;
+                WynWindow *hit = NULL;
+                for (WynWindow *mc = c->first_child; mc; mc = mc->next_sibling) {
+                    if (!mc->visible) continue;
+                    int lx = cx - c->x - mc->x;
+                    int ly = cy - c->y - mc->y;
+                    if (mc->style & WS_MINIMIZE) {
+                        if (lx >= 0 && lx < 92 && ly >= 0 && ly < 36) hit = mc;
+                    } else {
+                        if (lx >= 0 && lx < mc->w && ly >= 0 && ly < mc->h) hit = mc;
+                    }
+                }
+                if (hit) {
+                    int lx = cx - c->x - hit->x;
+                    int ly = cy - c->y - hit->y;
+                    cmode = mdi_rmode_to_cursor(mdi_hit_resize_mode(hit, lx, ly));
+                }
+                break;
+            }
+        }
+        wyn_be_set_cursor(cmode);
     }
 
     if ((ev->type == WYN_BE_MOUSE_DOWN || ev->type == WYN_BE_MOUSE_DBLCLK) && ev->button == 1 && top->first_child && g_active_menu_idx < 0) {
@@ -2381,11 +2432,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     }
                     /* Resize borders (6px zone) when not maximized. */
                     if (!(hit->style & WS_MAXIMIZE) && ev->type == WYN_BE_MOUSE_DOWN) {
-                        int rmode = 0;
-                        if (lx < 6) rmode |= 8;
-                        else if (lx >= hit->w - 6) rmode |= 2;
-                        if (ly < 5) rmode |= 16;
-                        else if (ly >= hit->h - 6) rmode |= 4;
+                        int rmode = mdi_hit_resize_mode(hit, lx, ly);
                         if (rmode) {
                             g_mdi_drag_hwnd = hit->hwnd;
                             g_mdi_drag_client = c->hwnd;
@@ -2393,6 +2440,7 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                             g_mdi_drag_sx = cx; g_mdi_drag_sy = cy;
                             g_mdi_drag_ox = hit->x; g_mdi_drag_oy = hit->y;
                             g_mdi_drag_ow = hit->w; g_mdi_drag_oh = hit->h;
+                            wyn_be_set_cursor(mdi_rmode_to_cursor(rmode));
                             wyn_present_top_window(top);
                             return;
                         }

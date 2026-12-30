@@ -61,6 +61,7 @@ int  wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms);
 int  wyn_be_poll_event(WynBackendEvent *ev);
 
 void wyn_be_beep(void);
+void wyn_be_set_cursor(int mode); /* 0=default, 1=EW, 2=NS, 3=NWSE, 4=NESW */
 int  wyn_be_get_clipboard_text(char *buf, size_t buf_sz);
 int  wyn_be_set_clipboard_text(const char *text);
 int  wyn_be_get_key_state(int vk);

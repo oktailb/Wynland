@@ -21,6 +21,8 @@ static int           g_dlg_tex_h = 0;
 
 static int           g_dumped = 0;
 static int           g_quit_requested = 0;
+static SDL_Cursor   *g_cursors[5] = { NULL, NULL, NULL, NULL, NULL };
+static int           g_last_cursor_mode = 0;
 
 int wyn_be_init(void) {
     /* Route window close purely through Win3.1 WM_CLOSE (e.g. progman Exit Windows dialog). */
@@ -34,6 +36,10 @@ int wyn_be_init(void) {
 
 void wyn_be_shutdown(void) {
     wyn_be_destroy_dialog();
+    for (int i = 0; i < 5; ++i) {
+        if (g_cursors[i]) { SDL_DestroyCursor(g_cursors[i]); g_cursors[i] = NULL; }
+    }
+    g_last_cursor_mode = 0;
     if (g_texture)  { SDL_DestroyTexture(g_texture); g_texture = NULL; }
     if (g_renderer) { SDL_DestroyRenderer(g_renderer); g_renderer = NULL; }
     if (g_window)   { SDL_DestroyWindow(g_window); g_window = NULL; }
@@ -329,6 +335,25 @@ int wyn_be_wait_event(WynBackendEvent *ev, int timeout_ms) {
 
 void wyn_be_beep(void) {
     /* Audio synth via PipeWire/SDL3 arrives in M4. */
+}
+
+void wyn_be_set_cursor(int mode) {
+    if (mode < 0 || mode >= 5) mode = 0;
+    if (mode == g_last_cursor_mode) return;
+    if (!g_cursors[mode]) {
+        static const SDL_SystemCursor map[5] = {
+            SDL_SYSTEM_CURSOR_DEFAULT,
+            SDL_SYSTEM_CURSOR_EW_RESIZE,
+            SDL_SYSTEM_CURSOR_NS_RESIZE,
+            SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+            SDL_SYSTEM_CURSOR_NESW_RESIZE,
+        };
+        g_cursors[mode] = SDL_CreateSystemCursor(map[mode]);
+    }
+    if (g_cursors[mode]) {
+        SDL_SetCursor(g_cursors[mode]);
+        g_last_cursor_mode = mode;
+    }
 }
 
 int wyn_be_get_clipboard_text(char *buf, size_t buf_sz) {
