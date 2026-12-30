@@ -331,7 +331,10 @@ UINT AnsiUpperBuff(LPSTR lpsz, UINT cchLength) {
 BOOL IsCharAlpha(char ch) { return isalpha((unsigned char)ch) ? TRUE : FALSE; }
 BOOL IsCharAlphaNumeric(char ch) { return isalnum((unsigned char)ch) ? TRUE : FALSE; }
 LPSTR StrChr(LPSTR lpStart, WORD wMatch) { return lpStart ? strchr(lpStart, (int)wMatch) : NULL; }
-void *MAKELP(WORD sel, WORD off) { (void)sel; return (void *)(uintptr_t)off; }
+LPSTR MAKELP(WORD sel, WORD off) {
+    BYTE *base = (BYTE *)GlobalLock((HGLOBAL)sel);
+    return base ? (LPSTR)(base + off) : NULL;
+}
 HGLOBAL GlobalDiscard(HGLOBAL hMem) { (void)hMem; return 0; }
 extern HWND wyn_get_active_window(void);
 HWND GetActiveWindow(void) { return wyn_get_active_window(); }

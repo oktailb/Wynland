@@ -1493,6 +1493,7 @@ DWORD   GlobalSize(HGLOBAL hMem);
 LPVOID  GlobalLock(HGLOBAL hMem);
 BOOL    GlobalUnlock(HGLOBAL hMem);
 HGLOBAL GlobalFree(HGLOBAL hMem);
+LPSTR   MAKELP(WORD sel, WORD off);
 
 HLOCAL  LocalAlloc(UINT uFlags, UINT uBytes);
 LPVOID  LocalLock(HLOCAL hMem);

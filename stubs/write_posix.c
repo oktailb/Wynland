@@ -17,16 +17,16 @@ void *bltbyte(const void *src, void *dst, WORD cb) {
 }
 void *bltbx(const void *src, void *dst, WORD cb) { return bltbyte(src, dst, cb); }
 void *blt(const void *src, void *dst, WORD cw) {
-    if (dst && src && cw) memmove(dst, src, (size_t)cw * 2);
-    return dst ? (WORD *)dst + cw : NULL;
+    if (dst && src && cw) memmove(dst, src, (size_t)cw * sizeof(int));
+    return dst ? (int *)dst + cw : NULL;
 }
 void *bltx(const void *src, void *dst, WORD cw) { return blt(src, dst, cw); }
-void *bltc(void *dst, WORD val, WORD cw) {
-    WORD *p = (WORD *)dst;
+void *bltc(void *dst, int val, WORD cw) {
+    int *p = (int *)dst;
     if (p) for (WORD i = 0; i < cw; ++i) p[i] = val;
     return p ? p + cw : NULL;
 }
-void *bltcx(void *dst, WORD val, WORD cw) { return bltc(dst, val, cw); }
+void *bltcx(void *dst, int val, WORD cw) { return bltc(dst, val, cw); }
 void *bltbc(void *dst, BYTE val, WORD cb) {
     if (dst && cb) memset(dst, val, cb);
     return dst ? (char *)dst + cb : NULL;
@@ -111,11 +111,6 @@ UINT LocalCompact(UINT minfree) { (void)minfree; return 65535; }
 UINT LocalFreeze(UINT d) { (void)d; return 0; }
 UINT LocalMelt(UINT d) { (void)d; return 0; }
 void OutputDebugString(LPCSTR s) { (void)s; }
-BOOL ScrollDC(HDC h, int dx, int dy, const RECT *s, const RECT *c, HRGN u, LPRECT rc) {
-    (void)h;(void)dx;(void)dy;(void)s;(void)c;(void)u;
-    if (rc) SetRect(rc, 0, 0, 0, 0);
-    return TRUE;
-}
 int SelectClipRgn(HDC h, HRGN r) { (void)h;(void)r; return 1; }
 DWORD SetBitmapDimension(HBITMAP h, int w, int hgt) { (void)h; return MAKELONG(w, hgt); }
 int SetStretchBltMode(HDC h, int m) { (void)h; return m; }

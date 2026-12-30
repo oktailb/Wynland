@@ -257,6 +257,7 @@ static void ensure_top_fb(WynWindow *top) {
     }
     top->fb = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
     fill_fb_background(top);
+    wyn_gdi_sync_window_dcs();
 }
 
 /* ---- Message queue ---- */
@@ -1570,7 +1571,21 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         }
         cairo_restore(cr);
     } else if (win->wndclass && win->wndclass->proc) {
-        /* Custom nested child window (e.g. winfile drives/tree/dir panes). */
+        /* Custom child window: top-level direct children render persistently into top->fb
+         * (preserving CS_OWNDC / direct GetDC output like Write and Paintbrush), while MDI
+         * pane children still render onto comp inside mdiclient. */
+        WynWindow *par = win->parent ? wyn_get_window(win->parent) : NULL;
+        int on_comp = (g_top_window && g_top_window->fb && cairo_get_target(cr) == g_top_window->fb) ? 0 : 1;
+        int is_mdi_desc = 0;
+        for (WynWindow *a = par; a && !a->is_top_level; a = a->parent ? wyn_get_window(a->parent) : NULL) {
+            if (a->wndclass && strcasecmp(a->wndclass->name, "mdiclient") == 0) { is_mdi_desc = 1; break; }
+        }
+        if (on_comp && !is_mdi_desc) {
+            for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
+                if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
+            }
+            return;
+        }
         if (win->wndclass->hbr_bg) {
             COLORREF bg = RGB(255, 255, 255);
             HBRUSH hb = win->wndclass->hbr_bg;
@@ -1588,11 +1603,13 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         if (g_top_window && g_top_window->fb) {
             cairo_surface_t *old_fb = g_top_window->fb;
             g_top_window->fb = cairo_get_target(cr);
+            wyn_gdi_sync_window_dcs();
             SendMessage(win->hwnd, WM_PAINT, 0, 0);
             for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
                 if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
             }
             g_top_window->fb = old_fb;
+            wyn_gdi_sync_window_dcs();
         } else {
             for (WynWindow *ch = win->first_child; ch; ch = ch->next_sibling) {
                 if (ch->visible) draw_builtin_control(cr, ch, x + win->client_x, y + win->client_y);
@@ -1620,10 +1637,64 @@ static void render_dialog_window(WynWindow *dlg) {
 }
 
 static int g_in_present = 0;
+static int g_in_paint = 0;
+
+static int is_builtin_class_name(const char *cname) {
+    if (!cname) return 1;
+    return strcasecmp(cname, "button") == 0 || strcasecmp(cname, "edit") == 0 ||
+           strcasecmp(cname, "static") == 0 || strcasecmp(cname, "listbox") == 0 ||
+           strcasecmp(cname, "combobox") == 0 || strcasecmp(cname, "scrollbar") == 0 ||
+           strcasecmp(cname, "mdiclient") == 0;
+}
+
+static void mark_custom_children_dirty(WynWindow *parent) {
+    for (WynWindow *c = parent->first_child; c; c = c->next_sibling) {
+        if (!c->visible || !c->wndclass) continue;
+        if (strcasecmp(c->wndclass->name, "mdiclient") == 0) continue;
+        if (!is_builtin_class_name(c->wndclass->name)) {
+            c->needs_paint = 1;
+            mark_custom_children_dirty(c);
+        }
+    }
+}
+
+static void paint_direct_custom_children(WynWindow *top, WynWindow *parent, int ox, int oy, int force_all) {
+    if (!top || !top->fb || !parent) return;
+    for (WynWindow *c = parent->first_child; c; c = c->next_sibling) {
+        if (!c->visible || !c->wndclass || !c->wndclass->proc) continue;
+        if (is_builtin_class_name(c->wndclass->name)) continue;
+        int x = ox + c->x;
+        int y = oy + c->y;
+        if (force_all || c->needs_paint) {
+            c->needs_paint = 0;
+            if (c->wndclass->hbr_bg) {
+                COLORREF bg = RGB(255, 255, 255);
+                HBRUSH hb = c->wndclass->hbr_bg;
+                WynBrushObj *bo = wyn_handle_get(hb, WYN_OBJ_BRUSH);
+                if (bo && bo->style == BS_SOLID) bg = bo->color;
+                else if (hb > 0 && hb < 32 && !bo) bg = GetSysColor((int)(hb - 1));
+                double r, g, b;
+                wyn_colorref_to_rgb(bg, &r, &g, &b);
+                cairo_t *fb_cr = cairo_create(top->fb);
+                cairo_set_source_rgb(fb_cr, r, g, b);
+                cairo_rectangle(fb_cr, x, y, c->w, c->h);
+                cairo_fill(fb_cr);
+                cairo_destroy(fb_cr);
+            }
+            SendMessage(c->hwnd, WM_PAINT, 0, 0);
+        }
+        paint_direct_custom_children(top, c, x + c->client_x, y + c->client_y, force_all);
+    }
+}
 
 void wyn_present_top_window(WynWindow *top) {
     if (!top || !top->fb || g_in_present) return;
     g_in_present = 1;
+    if (!g_in_paint && top->first_child) {
+        g_in_paint = 1;
+        paint_direct_custom_children(top, top, top->client_x, top->client_y, 0);
+        g_in_paint = 0;
+    }
 
     int has_overlay = (top->hmenu && g_active_menu_idx >= 0) || (top->first_child != NULL);
     if (has_overlay) {
@@ -1670,10 +1741,14 @@ void wyn_draw_window_tree(WynWindow *top) {
 }
 
 static void paint_top_window(WynWindow *top) {
-    if (!top || !top->visible) return;
+    if (!top || !top->visible || g_in_paint) return;
+    g_in_paint = 1;
     ensure_top_fb(top);
     top->needs_paint = 0;
+    mark_custom_children_dirty(top);
     SendMessage(top->hwnd, WM_PAINT, 0, 0);
+    paint_direct_custom_children(top, top, top->client_x, top->client_y, 0);
+    g_in_paint = 0;
     wyn_present_top_window(top);
 }
 
@@ -2252,10 +2327,11 @@ HWND CreateWindowEx(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DW
     win->wndclass = wc;
     win->style = dwStyle;
     win->ex_style = dwExStyle;
-    win->x = (x == CW_USEDEFAULT) ? 100 : x;
-    win->y = (y == CW_USEDEFAULT) ? 100 : y;
-    win->w = (nWidth == CW_USEDEFAULT || nWidth <= 0) ? 320 : nWidth;
-    win->h = (nHeight == CW_USEDEFAULT || nHeight <= 0) ? 240 : nHeight;
+    int is_child = (hWndParent != 0 || (dwStyle & WS_CHILD) != 0);
+    win->x = (x == CW_USEDEFAULT) ? (is_child ? 0 : 100) : x;
+    win->y = (y == CW_USEDEFAULT) ? (is_child ? 0 : 100) : y;
+    win->w = (nWidth == CW_USEDEFAULT || (!is_child && nWidth <= 0)) ? 320 : (nWidth < 0 ? 0 : nWidth);
+    win->h = (nHeight == CW_USEDEFAULT || (!is_child && nHeight <= 0)) ? 240 : (nHeight < 0 ? 0 : nHeight);
     win->parent = hWndParent;
     win->hinst = hInstance;
     win->enabled = 1;
@@ -2380,6 +2456,7 @@ BOOL ShowWindow(HWND hWnd, int nCmdShow) {
             wyn_be_show_window(1);
             if (!prev) {
                 SendMessage(win->hwnd, WM_SIZE, SIZENORMAL, MAKELONG(win->client_w, win->client_h));
+                SendMessage(win->hwnd, WM_ACTIVATE, 1, 0);
             }
             win->needs_paint = 1;
         }
@@ -2405,6 +2482,7 @@ BOOL MoveWindow(HWND hWnd, int x, int y, int nWidth, int nHeight, BOOL bRepaint)
     win->w = nw;
     win->h = nh;
     update_client_metrics(win);
+    wyn_gdi_sync_window_dcs();
     if (win->is_top_level) {
         ensure_top_fb(win);
         wyn_be_resize_window(win->w, win->h);
@@ -2672,6 +2750,11 @@ BOOL InvalidateRect(HWND hWnd, const RECT *lpRect, BOOL bErase) {
     WynWindow *w = wyn_get_window(hWnd);
     if (!w) return FALSE;
     w->needs_paint = 1;
+    for (WynWindow *p = w->parent ? wyn_get_window(w->parent) : NULL; p;
+         p = p->parent ? wyn_get_window(p->parent) : NULL) {
+        p->needs_paint = 1;
+        if (p->is_top_level) break;
+    }
     return TRUE;
 }
 
@@ -2697,7 +2780,7 @@ HDC BeginPaint(HWND hWnd, LPPAINTSTRUCT lpPaint) {
 BOOL EndPaint(HWND hWnd, const PAINTSTRUCT *lpPaint) {
     if (!lpPaint) return FALSE;
     if (lpPaint->hdc) DeleteDC(lpPaint->hdc);
-    if (g_top_window && hWnd == g_top_window->hwnd && !g_modal_dialog) {
+    if (g_top_window && hWnd == g_top_window->hwnd && !g_modal_dialog && !g_in_paint) {
         wyn_present_top_window(g_top_window);
     }
     return TRUE;
@@ -2716,7 +2799,7 @@ HDC GetDC(HWND hWnd) {
 int ReleaseDC(HWND hWnd, HDC hDC) {
     (void)hWnd;
     int ok = DeleteDC(hDC) ? 1 : 0;
-    if (g_top_window && g_top_window->visible && !g_modal_dialog) {
+    if (g_top_window && g_top_window->visible && !g_modal_dialog && !g_in_paint) {
         wyn_present_top_window(g_top_window);
     }
     return ok;
@@ -2818,8 +2901,12 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         }
         if (g_active_menu_idx < 0 && g_focus_hwnd && !(ev->mods & MK_CONTROL)) {
             WynWindow *fw = wyn_get_window(g_focus_hwnd);
-            if (fw && fw->visible && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
-                SendMessage(fw->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
+            if (fw && fw->visible && fw->wndclass) {
+                if (strcasecmp(fw->wndclass->name, "edit") == 0) {
+                    SendMessage(fw->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
+                } else {
+                    queue_push(fw->hwnd, WM_KEYDOWN, (WPARAM)ev->vk, (LPARAM)ev->mods);
+                }
                 return;
             }
         }
@@ -2829,9 +2916,15 @@ static void translate_backend_event(const WynBackendEvent *ev) {
     if (ev->type == WYN_BE_TEXT) {
         if (g_active_menu_idx < 0 && g_focus_hwnd) {
             WynWindow *fw = wyn_get_window(g_focus_hwnd);
-            if (fw && fw->visible && fw->wndclass && strcasecmp(fw->wndclass->name, "edit") == 0) {
-                for (const char *p = ev->text; *p; ++p) {
-                    SendMessage(fw->hwnd, WM_CHAR, (WPARAM)(unsigned char)*p, 0);
+            if (fw && fw->visible && fw->wndclass) {
+                if (strcasecmp(fw->wndclass->name, "edit") == 0) {
+                    for (const char *p = ev->text; *p; ++p) {
+                        SendMessage(fw->hwnd, WM_CHAR, (WPARAM)(unsigned char)*p, 0);
+                    }
+                } else {
+                    for (const char *p = ev->text; *p; ++p) {
+                        queue_push(fw->hwnd, WM_CHAR, (WPARAM)(unsigned char)*p, 0);
+                    }
                 }
                 return;
             }
@@ -3359,8 +3452,12 @@ BOOL PeekMessage(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax,
     if (queue_pop(lpMsg, (wRemoveMsg & PM_REMOVE) != 0)) {
         return TRUE;
     }
-    if (g_top_window && g_top_window->needs_paint) {
-        paint_top_window(g_top_window);
+    if (g_top_window && !g_modal_dialog && !g_in_paint) {
+        if (g_top_window->needs_paint) {
+            paint_top_window(g_top_window);
+        } else if (wyn_gdi_consume_fb_dirty()) {
+            wyn_present_top_window(g_top_window);
+        }
     }
     return FALSE;
 }
@@ -3373,8 +3470,12 @@ BOOL GetMessage(LPMSG lpMsg, HWND hWnd, UINT wMsgFilterMin, UINT wMsgFilterMax) 
             if (lpMsg->message == WM_QUIT) return FALSE;
             return TRUE;
         }
-        if (g_top_window && g_top_window->needs_paint) {
-            paint_top_window(g_top_window);
+        if (g_top_window && !g_modal_dialog && !g_in_paint) {
+            if (g_top_window->needs_paint) {
+                paint_top_window(g_top_window);
+            } else if (wyn_gdi_consume_fb_dirty()) {
+                wyn_present_top_window(g_top_window);
+            }
         }
         WynBackendEvent ev;
         if (wyn_be_wait_event(&ev, 16)) {

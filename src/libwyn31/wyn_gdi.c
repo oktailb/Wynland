@@ -456,7 +456,44 @@ static void apply_font(cairo_t *cr, HFONT hfont) {
     cairo_set_font_size(cr, (double)f->pixel_size);
 }
 
-static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int h, int ox, int oy, HWND hwnd) {
+static WynDCObj *g_win_dcs = NULL;
+static int g_gdi_fb_dirty = 0;
+
+int wyn_gdi_consume_fb_dirty(void) {
+    int d = g_gdi_fb_dirty;
+    g_gdi_fb_dirty = 0;
+    return d;
+}
+
+static inline void mark_dc_dirty(WynDCObj *dc) {
+    if (dc && dc->hwnd) g_gdi_fb_dirty = 1;
+}
+
+static WynWindow *compute_win_dc_target(WynWindow *win, int client_only, int *ox_out, int *oy_out, int *w_out, int *h_out) {
+    if (!win) return NULL;
+    int ox = 0, oy = 0, w = win->w, h = win->h;
+    if (client_only) {
+        ox = win->client_x;
+        oy = win->client_y;
+        w = win->client_w;
+        h = win->client_h;
+    }
+    WynWindow *top = win;
+    while (!top->is_top_level && top->parent) {
+        WynWindow *p = wyn_get_window(top->parent);
+        if (!p) break;
+        ox += top->x + p->client_x;
+        oy += top->y + p->client_y;
+        top = p;
+    }
+    if (ox_out) *ox_out = ox;
+    if (oy_out) *oy_out = oy;
+    if (w_out) *w_out = w;
+    if (h_out) *h_out = h;
+    return top;
+}
+
+static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int h, int ox, int oy, HWND hwnd, int client_only) {
     if (!g_gdi_initialized) wyn_gdi_init();
     WynDCObj *dc = calloc(1, sizeof(*dc));
     dc->surface = surface;
@@ -474,40 +511,56 @@ static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int
     dc->bk_mode = OPAQUE;
     dc->rop2 = R2_COPYPEN;
     dc->hwnd = hwnd;
+    dc->client_only = client_only;
 
-    if (ox != 0 || oy != 0 || w > 0 || h > 0) {
-        if (hwnd) {
-            cairo_rectangle(dc->cr, (double)ox, (double)oy, (double)w, (double)h);
-            cairo_clip(dc->cr);
-            cairo_translate(dc->cr, (double)ox, (double)oy);
-        }
+    if (hwnd) {
+        cairo_rectangle(dc->cr, (double)ox, (double)oy, (double)(w > 0 ? w : 0), (double)(h > 0 ? h : 0));
+        cairo_clip(dc->cr);
+        cairo_translate(dc->cr, (double)ox, (double)oy);
+        dc->next_win_dc = g_win_dcs;
+        g_win_dcs = dc;
     }
     cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
     apply_font(dc->cr, dc->selected_font);
     return dc;
 }
 
+void wyn_gdi_sync_window_dcs(void) {
+    for (WynDCObj *dc = g_win_dcs; dc; dc = dc->next_win_dc) {
+        WynWindow *win = wyn_get_window(dc->hwnd);
+        if (!win) continue;
+        int ox = 0, oy = 0, w = 0, h = 0;
+        WynWindow *top = compute_win_dc_target(win, dc->client_only, &ox, &oy, &w, &h);
+        if (!top || !top->fb) continue;
+        if (dc->surface == top->fb && dc->origin_x == ox && dc->origin_y == oy &&
+            dc->width == w && dc->height == h) {
+            continue;
+        }
+        cairo_surface_reference(top->fb);
+        if (dc->cr) cairo_destroy(dc->cr);
+        if (dc->owns_surface && dc->surface) cairo_surface_destroy(dc->surface);
+        dc->surface = top->fb;
+        dc->owns_surface = 1;
+        dc->origin_x = ox;
+        dc->origin_y = oy;
+        dc->width = w;
+        dc->height = h;
+        dc->cr = cairo_create(dc->surface);
+        cairo_rectangle(dc->cr, (double)ox, (double)oy, (double)(w > 0 ? w : 0), (double)(h > 0 ? h : 0));
+        cairo_clip(dc->cr);
+        cairo_translate(dc->cr, (double)ox, (double)oy);
+        cairo_set_antialias(dc->cr, CAIRO_ANTIALIAS_NONE);
+        apply_font(dc->cr, dc->selected_font);
+    }
+}
+
 HDC wyn_gdi_create_window_dc(WynWindow *win, int client_only) {
     if (!win) return 0;
-    int ox = 0, oy = 0, w = win->w, h = win->h;
-    if (client_only) {
-        ox = win->client_x;
-        oy = win->client_y;
-        w = win->client_w;
-        h = win->client_h;
-    }
-    /* Map child coordinates relative to top-level framebuffer. */
-    WynWindow *top = win;
-    while (!top->is_top_level && top->parent) {
-        WynWindow *p = wyn_get_window(top->parent);
-        if (!p) break;
-        ox += top->x + p->client_x;
-        oy += top->y + p->client_y;
-        top = p;
-    }
-    if (!top->fb) return 0;
+    int ox = 0, oy = 0, w = 0, h = 0;
+    WynWindow *top = compute_win_dc_target(win, client_only, &ox, &oy, &w, &h);
+    if (!top || !top->fb) return 0;
     cairo_surface_reference(top->fb);
-    WynDCObj *dc = alloc_dc(top->fb, 1, w, h, ox, oy, win->hwnd);
+    WynDCObj *dc = alloc_dc(top->fb, 1, w, h, ox, oy, win->hwnd, client_only);
     return wyn_handle_alloc(WYN_OBJ_DC, dc);
 }
 
@@ -530,7 +583,7 @@ HDC CreateCompatibleDC(HDC hdc) {
     HBITMAP sb = get_stock_1x1_bitmap();
     WynBitmapObj *b = wyn_handle_get(sb, WYN_OBJ_BITMAP);
     cairo_surface_reference(b->surface);
-    WynDCObj *dc = alloc_dc(b->surface, 1, 1, 1, 0, 0, 0);
+    WynDCObj *dc = alloc_dc(b->surface, 1, 1, 1, 0, 0, 0, 0);
     dc->selected_bmp = sb;
     return wyn_handle_alloc(WYN_OBJ_DC, dc);
 }
@@ -538,6 +591,13 @@ HDC CreateCompatibleDC(HDC hdc) {
 BOOL DeleteDC(HDC hdc) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc) return FALSE;
+    if (dc->hwnd) {
+        WynDCObj **pp = &g_win_dcs;
+        while (*pp) {
+            if (*pp == dc) { *pp = dc->next_win_dc; break; }
+            pp = &(*pp)->next_win_dc;
+        }
+    }
     cairo_destroy(dc->cr);
     if (dc->owns_surface && dc->surface) {
         cairo_surface_destroy(dc->surface);
@@ -871,6 +931,7 @@ BOOL PatBlt(HDC hdc, int nXLeft, int nYLeft, int nWidth, int nHeight, DWORD dwRo
             }
         }
         cairo_surface_mark_dirty(dc->surface);
+        mark_dc_dirty(dc);
         return TRUE;
     }
     WynBrushObj *b = wyn_handle_get(dc->selected_brush, WYN_OBJ_BRUSH);
@@ -887,6 +948,7 @@ BOOL PatBlt(HDC hdc, int nXLeft, int nYLeft, int nWidth, int nHeight, DWORD dwRo
     }
     cairo_rectangle(dc->cr, nXLeft, nYLeft, nWidth, nHeight);
     cairo_fill(dc->cr);
+    mark_dc_dirty(dc);
     return TRUE;
 }
 
@@ -1394,6 +1456,7 @@ BOOL TextOut(HDC hdc, int nXStart, int nYStart, LPCSTR lpString, int cbString) {
     cairo_set_source_rgb(dc->cr, r, g, b);
     cairo_move_to(dc->cr, (double)nXStart, (double)nYStart + fe.ascent);
     cairo_show_text(dc->cr, buf);
+    mark_dc_dirty(dc);
     return TRUE;
 }
 
@@ -1600,8 +1663,20 @@ BOOL GetTextMetrics(HDC hdc, LPTEXTMETRIC lptm) {
     lptm->tmHeight = (int)ceil(fe.height);
     lptm->tmAscent = (int)ceil(fe.ascent);
     lptm->tmDescent = (int)ceil(fe.descent);
-    lptm->tmAveCharWidth = 7;
-    lptm->tmMaxCharWidth = 14;
+    cairo_text_extents_t tex, teW;
+    cairo_text_extents(dc->cr, "x", &tex);
+    cairo_text_extents(dc->cr, "W", &teW);
+    int ave = (int)(tex.x_advance + 0.5);
+    int mx = (int)(teW.x_advance + 0.5);
+    lptm->tmAveCharWidth = ave > 0 ? ave : 7;
+    lptm->tmMaxCharWidth = mx >= lptm->tmAveCharWidth ? mx : 14;
+    WynFontObj *fo = wyn_handle_get(dc->selected_font, WYN_OBJ_FONT);
+    int is_fixed = fo && (strcasecmp(fo->family, "Courier") == 0 ||
+                          strcasecmp(fo->family, "Courier New") == 0 ||
+                          strcasecmp(fo->family, "Fixedsys") == 0);
+    /* TMPF_FIXED_PITCH (bit 0) means VARIABLE pitch in Win16/Win32 TEXTMETRIC. */
+    lptm->tmPitchAndFamily = is_fixed ? 0x04 : (0x01 | 0x04);
+    lptm->tmCharSet = 0; /* ANSI_CHARSET */
     return TRUE;
 }
 
@@ -2032,6 +2107,86 @@ BOOL ExtFloodFill(HDC hdc, int nXStart, int nYStart, COLORREF crColor, UINT fuFi
     }
     free(qx); free(qy); free(vis);
     cairo_surface_mark_dirty(dc->surface);
+    return TRUE;
+}
+
+BOOL ScrollDC(HDC hdc, int dx, int dy, const RECT *lprcScroll, const RECT *lprcClip,
+              HRGN hrgnUpdate, LPRECT lprcUpdate) {
+    (void)hrgnUpdate;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !dc->surface) return FALSE;
+    int sw = cairo_image_surface_get_width(dc->surface);
+    int sh = cairo_image_surface_get_height(dc->surface);
+    int stride_px = cairo_image_surface_get_stride(dc->surface) / 4;
+    uint32_t *data = (uint32_t *)cairo_image_surface_get_data(dc->surface);
+
+    RECT rc;
+    SetRect(&rc, 0, 0, dc->width, dc->height);
+    if (lprcScroll) IntersectRect(&rc, &rc, lprcScroll);
+    if (lprcClip) IntersectRect(&rc, &rc, lprcClip);
+    /* Clamp to surface bounds. */
+    int x0 = rc.left + dc->origin_x;
+    int y0 = rc.top + dc->origin_y;
+    int x1 = rc.right + dc->origin_x;
+    int y1 = rc.bottom + dc->origin_y;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > sw) x1 = sw;
+    if (y1 > sh) y1 = sh;
+    int rw = x1 - x0;
+    int rh = y1 - y0;
+    if (rw <= 0 || rh <= 0) {
+        if (lprcUpdate) SetRect(lprcUpdate, 0, 0, 0, 0);
+        return TRUE;
+    }
+
+    cairo_surface_flush(dc->surface);
+    int abs_dx = dx < 0 ? -dx : dx;
+    int abs_dy = dy < 0 ? -dy : dy;
+    if (abs_dx < rw && abs_dy < rh) {
+        int cw = rw - abs_dx;
+        if (dy > 0) {
+            for (int y = rh - 1; y >= abs_dy; --y) {
+                uint32_t *dst = data + (y0 + y) * stride_px + x0 + (dx > 0 ? dx : 0);
+                uint32_t *src = data + (y0 + y - dy) * stride_px + x0 + (dx < 0 ? -dx : 0);
+                memmove(dst, src, (size_t)cw * 4);
+            }
+        } else {
+            for (int y = 0; y < rh - abs_dy; ++y) {
+                uint32_t *dst = data + (y0 + y) * stride_px + x0 + (dx > 0 ? dx : 0);
+                uint32_t *src = data + (y0 + y + abs_dy) * stride_px + x0 + (dx < 0 ? -dx : 0);
+                memmove(dst, src, (size_t)cw * 4);
+            }
+        }
+    }
+
+    uint32_t bg = colorref_to_argb(dc->bk_color);
+    /* Fill uncovered horizontal/vertical strips. */
+    if (dx > 0) {
+        int fw = dx < rw ? dx : rw;
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x < x0 + fw; ++x) data[y * stride_px + x] = bg;
+        if (lprcUpdate) SetRect(lprcUpdate, rc.left, rc.top, rc.left + fw, rc.bottom);
+    } else if (dx < 0) {
+        int fw = abs_dx < rw ? abs_dx : rw;
+        for (int y = y0; y < y1; ++y)
+            for (int x = x1 - fw; x < x1; ++x) data[y * stride_px + x] = bg;
+        if (lprcUpdate) SetRect(lprcUpdate, rc.right - fw, rc.top, rc.right, rc.bottom);
+    } else if (dy > 0) {
+        int fh = dy < rh ? dy : rh;
+        for (int y = y0; y < y0 + fh; ++y)
+            for (int x = x0; x < x1; ++x) data[y * stride_px + x] = bg;
+        if (lprcUpdate) SetRect(lprcUpdate, rc.left, rc.top, rc.right, rc.top + fh);
+    } else if (dy < 0) {
+        int fh = abs_dy < rh ? abs_dy : rh;
+        for (int y = y1 - fh; y < y1; ++y)
+            for (int x = x0; x < x1; ++x) data[y * stride_px + x] = bg;
+        if (lprcUpdate) SetRect(lprcUpdate, rc.left, rc.bottom - fh, rc.right, rc.bottom);
+    } else {
+        if (lprcUpdate) SetRect(lprcUpdate, 0, 0, 0, 0);
+    }
+    cairo_surface_mark_dirty(dc->surface);
+    mark_dc_dirty(dc);
     return TRUE;
 }
 

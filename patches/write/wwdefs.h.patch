@@ -1,6 +1,6 @@
 --- wwdefs.h
 +++ wwdefs.h
-@@ -83,6 +83,10 @@
+@@ -83,9 +83,14 @@
          WINDOWPTR wwptr; /* Sand window handle */
  #endif
  /* heap pointer to array of edl's. */
@@ -10,4 +10,11 @@
 +#endif
          struct EDL (**hdndl)[];
          };
+ 
+ #define cwWWD   (sizeof(struct WWD) / sizeof(int))
+-#define cwWWDclr  ((sizeof(struct WWD) - (4*sizeof(HANDLE)) - (2*sizeof(char)) - sizeof(int)) / sizeof(int))
++#include <stddef.h>
++#define cwWWDclr  (offsetof(struct WWD, wwptr) / sizeof(int))
+ 
+ /* These macros will gain code size advantage from the fixed usage
  

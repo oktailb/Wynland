@@ -107,6 +107,8 @@ typedef struct WynDCObj {
     int              cur_x;
     int              cur_y;
     HWND             hwnd;
+    int              client_only;
+    struct WynDCObj *next_win_dc;
 } WynDCObj;
 
 typedef struct WynWndClass {
@@ -179,6 +181,8 @@ typedef struct WynWindow {
 void             wyn_gdi_init(void);
 void             wyn_gdi_shutdown(void);
 HDC              wyn_gdi_create_window_dc(WynWindow *win, int client_only);
+void             wyn_gdi_sync_window_dcs(void);
+int              wyn_gdi_consume_fb_dirty(void);
 cairo_surface_t *wyn_decode_dib_to_surface(const uint8_t *dib, size_t max_len, int *out_w, int *out_h);
 cairo_surface_t *wyn_decode_ico_to_surface(const uint8_t *ico, size_t len, int desired_size, int *out_w, int *out_h);
 void             wyn_colorref_to_rgb(COLORREF cr, double *r, double *g, double *b);

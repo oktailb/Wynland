@@ -1,0 +1,20 @@
+--- insert.c
++++ insert.c
+@@ -370,7 +370,7 @@
+     vfli.doc = docNil;
+ 
+ /* this is a speeder-upper of the switch below */
+-    if (kc <= 0)
++    if (kc <= 0 || (kc & wKcCommandMask))
+         switch (kc)
+             {
+ /*********************************************************************
+@@ -1708,7 +1708,7 @@
+                         }
+                     }
+                 else {
+-                    if (kc < 0) {
++                    if (kc < 0 || (kc & wKcCommandMask)) {
+                         chDBCS2 = '\0';
+                         }
+                     GetMessage( (LPMSG) &vmsgLast, NULL, 0, 0 );
