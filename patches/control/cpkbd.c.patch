@@ -1,0 +1,10 @@
+--- cpkbd.c
++++ cpkbd.c
+@@ -207,6 +207,7 @@
+ 
+ BOOL NEAR PASCAL KeyboardSpeedSupported()
+ {
++    return TRUE;
+     HANDLE hKeyboardModule;
+ 
+     hKeyboardModule = GetModuleHandle("KEYBOARD");
