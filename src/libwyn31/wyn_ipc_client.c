@@ -144,5 +144,6 @@ void wyn_remote_close(HWND hwnd) {
 }
 
 void wyn_remote_quit(void) {
-    wyn_ipc_send_cmd("QUIT", NULL, 0);
+    char reply[16];
+    wyn_ipc_send_cmd("QUIT", reply, sizeof(reply));
 }

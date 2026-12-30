@@ -476,7 +476,7 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
         if (hit == WYN_HIT_SYS_MENU) {
             /* Double-click system menu dash closes the window (classic Win3.1). */
             if (server->last_sysmenu_view == view &&
-                ev->time_msec - server->last_sysmenu_time < 400) {
+                ev->time_msec - server->last_sysmenu_time < 500) {
                 view_send_close(view);
                 server->last_sysmenu_view = NULL;
             } else {
@@ -826,6 +826,7 @@ static void xdg_unmap(struct wl_listener *listener, void *data) {
     (void)data;
     WynView *view = wl_container_of(listener, view, unmap);
     WynServer *server = view->server;
+    if (server->last_sysmenu_view == view) server->last_sysmenu_view = NULL;
     view->mapped = false;
     view->minimized = false;
     wl_list_remove(&view->link);
@@ -1034,6 +1035,7 @@ static void xw_unmap(struct wl_listener *listener, void *data) {
     (void)data;
     WynView *view = wl_container_of(listener, view, unmap);
     WynServer *server = view->server;
+    if (server->last_sysmenu_view == view) server->last_sysmenu_view = NULL;
     view->mapped = false;
     view->minimized = false;
     wl_list_remove(&view->link);
@@ -1293,8 +1295,25 @@ int main(int argc, char **argv) {
     wl_display_run(server.wl_display);
 
     wyn_ipc_destroy(&server);
-    if (server.xwayland) wlr_xwayland_destroy(server.xwayland);
+    if (server.xwayland) {
+        wl_list_remove(&server.new_xwayland_surface.link);
+        wl_list_remove(&server.xwayland_ready.link);
+        wlr_xwayland_destroy(server.xwayland);
+        server.xwayland = NULL;
+    }
     wl_display_destroy_clients(server.wl_display);
+    wl_list_remove(&server.new_xdg_toplevel.link);
+    wl_list_remove(&server.new_xdg_popup.link);
+    wl_list_remove(&server.new_decoration.link);
+    wl_list_remove(&server.new_output.link);
+    wl_list_remove(&server.new_input.link);
+    wl_list_remove(&server.cursor_motion.link);
+    wl_list_remove(&server.cursor_motion_absolute.link);
+    wl_list_remove(&server.cursor_button.link);
+    wl_list_remove(&server.cursor_axis.link);
+    wl_list_remove(&server.cursor_frame.link);
+    wl_list_remove(&server.request_cursor.link);
+    wl_list_remove(&server.request_set_selection.link);
     wlr_scene_node_destroy(&server.scene->tree.node);
     wlr_xcursor_manager_destroy(server.cursor_mgr);
     wlr_cursor_destroy(server.cursor);

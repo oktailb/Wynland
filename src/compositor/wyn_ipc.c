@@ -15,7 +15,7 @@
 static void ipc_send_all(int fd, const char *s) {
     size_t len = strlen(s);
     while (len > 0) {
-        ssize_t n = write(fd, s, len);
+        ssize_t n = send(fd, s, len, MSG_NOSIGNAL);
         if (n <= 0) {
             if (n < 0 && errno == EINTR) continue;
             break;

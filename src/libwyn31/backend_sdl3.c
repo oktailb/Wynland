@@ -23,6 +23,8 @@ static int           g_dumped = 0;
 static int           g_quit_requested = 0;
 
 int wyn_be_init(void) {
+    /* Route window close purely through Win3.1 WM_CLOSE (e.g. progman Exit Windows dialog). */
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "[sdl3] SDL_Init failed: %s\n", SDL_GetError());
         return -1;
