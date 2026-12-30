@@ -88,8 +88,10 @@ typedef struct WynResourceTable {
 } WynResourceTable;
 
 void wyn_register_resources(const WynResourceTable *table);
+void wyn_register_module_resources(HINSTANCE hinst, const WynResourceTable *table);
 void wyn_register_extra_raw(const WynRawResource *raw);
 const WynResourceTable *wyn_get_resources(void);
+const WynResourceTable *wyn_get_module_resources(HINSTANCE hinst);
 
 #ifdef __cplusplus
 }

@@ -17,12 +17,33 @@
 #include "commdlg.h"
 
 static const WynResourceTable *g_resources = NULL;
+typedef struct WynModRes {
+    HINSTANCE               hinst;
+    const WynResourceTable *table;
+} WynModRes;
+static WynModRes               g_mod_resources[16];
+static size_t                  g_mod_resources_count = 0;
 static const WynRawResource   *g_extra_raw[16];
 static size_t                  g_extra_raw_count = 0;
 static char g_exe_path[512] = "wynapp.exe";
 
 void wyn_register_resources(const WynResourceTable *table) {
     g_resources = table;
+}
+
+void wyn_register_module_resources(HINSTANCE hinst, const WynResourceTable *table) {
+    if (!table) return;
+    for (size_t i = 0; i < g_mod_resources_count; ++i) {
+        if (g_mod_resources[i].hinst == hinst) {
+            g_mod_resources[i].table = table;
+            return;
+        }
+    }
+    if (g_mod_resources_count < 16) {
+        g_mod_resources[g_mod_resources_count].hinst = hinst;
+        g_mod_resources[g_mod_resources_count].table = table;
+        g_mod_resources_count++;
+    }
 }
 
 void wyn_register_extra_raw(const WynRawResource *raw) {
@@ -32,6 +53,17 @@ void wyn_register_extra_raw(const WynRawResource *raw) {
 }
 
 const WynResourceTable *wyn_get_resources(void) {
+    return g_resources;
+}
+
+const WynResourceTable *wyn_get_module_resources(HINSTANCE hinst) {
+    if (hinst) {
+        for (size_t i = 0; i < g_mod_resources_count; ++i) {
+            if (g_mod_resources[i].hinst == hinst) {
+                return g_mod_resources[i].table;
+            }
+        }
+    }
     return g_resources;
 }
 
@@ -304,7 +336,6 @@ static int match_res_type(const WynRawResource *rr, LPCSTR lpType) {
 }
 
 HRSRC FindResource(HINSTANCE hInstance, LPCSTR lpName, LPCSTR lpType) {
-    (void)hInstance;
     for (size_t i = 0; i < g_extra_raw_count; ++i) {
         const WynRawResource *rr = g_extra_raw[i];
         if (match_res_type(rr, lpType) && match_res_key(rr->id, rr->name, lpName)) {
@@ -314,9 +345,10 @@ HRSRC FindResource(HINSTANCE hInstance, LPCSTR lpName, LPCSTR lpType) {
             return wyn_handle_alloc(WYN_OBJ_RES, obj);
         }
     }
-    if (!g_resources) return 0;
-    for (size_t i = 0; i < g_resources->raw_count; ++i) {
-        const WynRawResource *rr = &g_resources->raw[i];
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
+    if (!rt) return 0;
+    for (size_t i = 0; i < rt->raw_count; ++i) {
+        const WynRawResource *rr = &rt->raw[i];
         if (match_res_type(rr, lpType) && match_res_key(rr->id, rr->name, lpName)) {
             WynResObj *obj = calloc(1, sizeof(*obj));
             if (!obj) return 0;
@@ -360,13 +392,13 @@ DWORD SizeofResource(HINSTANCE hInstance, HRSRC hResInfo) {
 }
 
 int LoadString(HINSTANCE hInstance, UINT uID, LPSTR lpBuffer, int nBufferMax) {
-    (void)hInstance;
     if (!lpBuffer || nBufferMax <= 0) return 0;
     lpBuffer[0] = '\0';
-    if (!g_resources) return 0;
-    for (size_t i = 0; i < g_resources->string_count; ++i) {
-        if (g_resources->strings[i].id == uID) {
-            int n = snprintf(lpBuffer, (size_t)nBufferMax, "%s", g_resources->strings[i].text);
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
+    if (!rt) return 0;
+    for (size_t i = 0; i < rt->string_count; ++i) {
+        if (rt->strings[i].id == uID) {
+            int n = snprintf(lpBuffer, (size_t)nBufferMax, "%s", rt->strings[i].text);
             return (n < 0) ? 0 : (n >= nBufferMax ? nBufferMax - 1 : n);
         }
     }

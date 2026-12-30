@@ -311,8 +311,7 @@ static HMENU build_menu_recursive(const WynMenuResource *res, size_t start, size
 }
 
 HMENU LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName) {
-    (void)hInstance;
-    const WynResourceTable *rt = wyn_get_resources();
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
     if (!rt) return 0;
     for (size_t i = 0; i < rt->menu_count; ++i) {
         const WynMenuResource *mr = &rt->menus[i];
@@ -3727,8 +3726,7 @@ SHORT VkKeyScan(CHAR ch) {
 
 /* ---- Accelerators ---- */
 HACCEL LoadAccelerators(HINSTANCE hInstance, LPCSTR lpTableName) {
-    (void)hInstance;
-    const WynResourceTable *rt = wyn_get_resources();
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
     if (!rt) return 0;
     for (size_t i = 0; i < rt->accel_count; ++i) {
         const WynAccelResource *ar = &rt->accels[i];
@@ -3759,9 +3757,8 @@ int TranslateAccelerator(HWND hWnd, HACCEL hAccTable, LPMSG lpMsg) {
 
 /* ---- Icons / Cursors / Bitmaps ---- */
 HICON LoadIcon(HINSTANCE hInstance, LPCSTR lpIconName) {
-    (void)hInstance;
     if (IS_INTRESOURCE(lpIconName) && (uintptr_t)lpIconName >= 32512) return 0;
-    const WynResourceTable *rt = wyn_get_resources();
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
     if (!rt) return 0;
     for (size_t i = 0; i < rt->raw_count; ++i) {
         const WynRawResource *rr = &rt->raw[i];
@@ -4090,8 +4087,8 @@ BOOL IsDialogMessage(HWND hDlg, LPMSG lpMsg) {
     return FALSE;
 }
 
-static const WynDialogResource *find_dialog_res(LPCSTR lpTemplate) {
-    const WynResourceTable *rt = wyn_get_resources();
+static const WynDialogResource *find_dialog_res(HINSTANCE hInstance, LPCSTR lpTemplate) {
+    const WynResourceTable *rt = wyn_get_module_resources(hInstance);
     if (!rt) return NULL;
     for (size_t i = 0; i < rt->dialog_count; ++i) {
         const WynDialogResource *cand = &rt->dialogs[i];
@@ -4116,7 +4113,7 @@ static void dialog_dlu_scale(const WynDialogResource *dr, int *bx, int *by) {
 }
 
 HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {
-    const WynDialogResource *dr = find_dialog_res(lpTemplate);
+    const WynDialogResource *dr = find_dialog_res(hInstance, lpTemplate);
     if (!dr) return 0;
     int bx = 9, by = 16;
     dialog_dlu_scale(dr, &bx, &by);
@@ -4149,8 +4146,8 @@ HWND CreateDialog(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPR
 }
 
 int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC lpDialogFunc) {
-    (void)hInstance; (void)hWndParent;
-    const WynDialogResource *dr = find_dialog_res(lpTemplate);
+    (void)hWndParent;
+    const WynDialogResource *dr = find_dialog_res(hInstance, lpTemplate);
     if (!dr) return -1;
 
     int bx = 9, by = 16;
@@ -4169,6 +4166,7 @@ int DialogBox(HINSTANCE hInstance, LPCSTR lpTemplate, HWND hWndParent, FARPROC l
     dlg->w = dw;
     dlg->h = dh;
     dlg->parent = hWndParent;
+    dlg->hinst = hInstance;
     dlg->enabled = 1;
     dlg->visible = 1;
     snprintf(dlg->text, sizeof(dlg->text), "%s", dr->caption ? dr->caption : "");
