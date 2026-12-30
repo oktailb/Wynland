@@ -701,30 +701,51 @@ static void maybe_dump_output(struct wlr_output *out, struct wlr_buffer *buf) {
     wlr_buffer_end_data_ptr_access(buf);
 }
 
+static int handle_output_retry(void *data) {
+    WynOutput *wo = data;
+    if (wo && wo->wlr_output && wo->wlr_output->enabled) {
+        wlr_output_schedule_frame(wo->wlr_output);
+    }
+    return 0;
+}
+
 static void handle_output_frame(struct wl_listener *listener, void *data) {
     (void)data;
     WynOutput *wo = wl_container_of(listener, wo, frame);
-    if (getenv("WYN_DUMP_COMPOSITOR")) {
+    if (!wo->wlr_output->enabled) return;
+
+    bool committed = false;
+    if (!wlr_scene_output_needs_frame(wo->scene_output)) {
+        committed = true;
+    } else if (getenv("WYN_DUMP_COMPOSITOR")) {
         struct wlr_output_state state;
         wlr_output_state_init(&state);
         if (wlr_scene_output_build_state(wo->scene_output, &state, NULL)) {
             if (state.committed & WLR_OUTPUT_STATE_BUFFER) {
                 maybe_dump_output(wo->wlr_output, state.buffer);
             }
-            wlr_output_commit_state(wo->wlr_output, &state);
+            committed = wlr_output_commit_state(wo->wlr_output, &state);
         }
         wlr_output_state_finish(&state);
     } else {
-        wlr_scene_output_commit(wo->scene_output, NULL);
+        committed = wlr_scene_output_commit(wo->scene_output, NULL);
     }
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    wlr_scene_output_send_frame_done(wo->scene_output, &now);
+
+    if (committed) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        wlr_scene_output_send_frame_done(wo->scene_output, &now);
+    } else if (wo->retry_timer) {
+        /* Back off briefly when the swapchain is temporarily full (e.g. nested Wayland)
+         * instead of sending frame_done and triggering another immediate commit. */
+        wl_event_source_timer_update(wo->retry_timer, 16);
+    }
 }
 
 static void handle_output_request_state(struct wl_listener *listener, void *data) {
     WynOutput *wo = wl_container_of(listener, wo, request_state);
     const struct wlr_output_event_request_state *ev = data;
+    if (!ev->state || ev->state->committed == 0) return;
     wlr_output_commit_state(wo->wlr_output, ev->state);
     if (wo->server->bg_rect) {
         struct wlr_box box;
@@ -742,6 +763,10 @@ static void handle_output_request_state(struct wl_listener *listener, void *data
 static void handle_output_destroy(struct wl_listener *listener, void *data) {
     (void)data;
     WynOutput *wo = wl_container_of(listener, wo, destroy);
+    if (wo->retry_timer) {
+        wl_event_source_remove(wo->retry_timer);
+        wo->retry_timer = NULL;
+    }
     wl_list_remove(&wo->frame.link);
     wl_list_remove(&wo->request_state.link);
     wl_list_remove(&wo->destroy.link);
@@ -767,6 +792,8 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
     WynOutput *wo = calloc(1, sizeof(*wo));
     wo->server = server;
     wo->wlr_output = wlr_output;
+    wo->retry_timer = wl_event_loop_add_timer(
+        wl_display_get_event_loop(server->wl_display), handle_output_retry, wo);
     wo->frame.notify = handle_output_frame;
     wl_signal_add(&wlr_output->events.frame, &wo->frame);
     wo->request_state.notify = handle_output_request_state;
