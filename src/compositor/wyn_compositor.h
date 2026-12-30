@@ -202,6 +202,7 @@ struct WynServer {
 
 /* Decoration & wallpaper helpers (src/compositor/wyn_deco.c) */
 void       wyn_deco_create(WynView *view);
+void       wyn_deco_set_enabled(WynView *view, bool enabled);
 void       wyn_deco_update(WynView *view);
 void       wyn_deco_destroy(WynView *view);
 WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly);

@@ -812,7 +812,13 @@ static void xdg_map(struct wl_listener *listener, void *data) {
     }
     place_new_view(view);
     wl_list_insert(&view->server->views, &view->link);
-    wyn_deco_update(view);
+    /* Wayland clients that never bind xdg-decoration (e.g. GTK4/libadwaita) draw CSD;
+     * avoid doubling their titlebar with a redundant Win3.1 SSD frame. */
+    if (!view->xwayland_surface && !view->xdg_deco) {
+        wyn_deco_set_enabled(view, false);
+    } else {
+        wyn_deco_update(view);
+    }
     focus_view(view, view->xdg_toplevel->base->surface);
 }
 
@@ -996,6 +1002,9 @@ static void handle_new_decoration(struct wl_listener *listener, void *data) {
     if (deco->toplevel->base->initialized) {
         wlr_xdg_toplevel_decoration_v1_set_mode(
             deco, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+    }
+    if (view->mapped) {
+        wyn_deco_set_enabled(view, true);
     }
 }
 

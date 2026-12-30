@@ -269,6 +269,21 @@ void wyn_deco_create(WynView *view) {
     wlr_scene_node_set_position(&view->content_tree->node, WYN_FRAME_BORDER, WYN_FRAME_TOP_H);
 }
 
+void wyn_deco_set_enabled(WynView *view, bool enabled) {
+    if (!view || view->decorated == enabled) return;
+    view->decorated = enabled;
+    if (view->deco_top)    wlr_scene_node_set_enabled(&view->deco_top->node, enabled);
+    if (view->deco_left)   wlr_scene_node_set_enabled(&view->deco_left->node, enabled);
+    if (view->deco_right)  wlr_scene_node_set_enabled(&view->deco_right->node, enabled);
+    if (view->deco_bottom) wlr_scene_node_set_enabled(&view->deco_bottom->node, enabled);
+    if (view->content_tree) {
+        wlr_scene_node_set_position(&view->content_tree->node,
+                                    enabled ? WYN_FRAME_BORDER : 0,
+                                    enabled ? WYN_FRAME_TOP_H : 0);
+    }
+    if (enabled && view->mapped) wyn_deco_update(view);
+}
+
 void wyn_deco_update(WynView *view) {
     if (!view->decorated || !view->deco_top || !view->mapped) return;
     int cw = view->content_w > 0 ? view->content_w : 100;
