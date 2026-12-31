@@ -23,6 +23,24 @@
      {
        /* Is this item selected? */
        if ((BOOL)SendMessage(hwndLB, LB_GETSEL, iSel, 0L))
+@@ -199,7 +199,7 @@
+ 
+ void NEAR PASCAL RightTabbedTextOut(
+ 	HDC hdc, int x, int y, 
+-	PSTR pLine, PINT pTabStops, int x_offset)
++	PSTR pLine, WORD *pTabStops, int x_offset)
+ {
+ 	int len, cch;
+ 	int x_ext;
+@@ -341,7 +341,7 @@
+ 
+   SetBkMode(hDC, TRANSPARENT);
+ 
+-  RightTabbedTextOut(hDC, x, y-(dyText/2), szLine, (PINT)pTabs, x);
++  RightTabbedTextOut(hDC, x, y-(dyText/2), szLine, pTabs, x);
+ 
+   SetBkMode(hDC, OPAQUE);
+ 
 @@ -448,7 +448,7 @@
  
  	  } else {

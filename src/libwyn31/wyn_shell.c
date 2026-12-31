@@ -1,4 +1,6 @@
+#define _GNU_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include <ctype.h>
 #include <dirent.h>
@@ -546,7 +548,206 @@ UINT GetSystemDirectory(LPSTR lpBuffer, UINT uSize) {
     return GetWindowsDirectory(lpBuffer, uSize);
 }
 
-UINT GetDriveType(int nDrive) { return (nDrive == 2) ? DRIVE_FIXED : 0; }
+/* ---- Real Linux mount table mapped to Win3.1 drive letters (A:..Z:) ---- */
+#include <time.h>
+
+typedef struct WynDriveInfo {
+    int  present;
+    char mount[256];
+    char source[256];
+    char label[64];
+    UINT type;
+    int  is_cdrom;
+} WynDriveInfo;
+
+static WynDriveInfo g_drives[26];
+static time_t       g_drives_ts = 0;
+
+static int is_pseudo_fs(const char *fs) {
+    static const char *const k_skip[] = {
+        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2",
+        "overlay", "squashfs", "debugfs", "tracefs", "securityfs", "pstore",
+        "bpf", "mqueue", "hugetlbfs", "fusectl", "configfs", "efivarfs",
+        "autofs", "nsfs", "binfmt_misc", "ramfs", "rpc_pipefs",
+        "fuse.portal", "fuse.gvfsd-fuse", NULL
+    };
+    for (int i = 0; k_skip[i]; ++i) {
+        if (strcmp(fs, k_skip[i]) == 0) return 1;
+    }
+    return 0;
+}
+
+static void unescape_mount_path(const char *in, char *out, size_t out_sz) {
+    size_t o = 0;
+    for (size_t i = 0; in[i] && o + 1 < out_sz; ) {
+        if (in[i] == '\\' && in[i + 1] >= '0' && in[i + 1] <= '7' &&
+            in[i + 2] >= '0' && in[i + 2] <= '7' && in[i + 3] >= '0' && in[i + 3] <= '7') {
+            int val = ((in[i + 1] - '0') << 6) | ((in[i + 2] - '0') << 3) | (in[i + 3] - '0');
+            out[o++] = (char)val;
+            i += 4;
+        } else {
+            out[o++] = in[i++];
+        }
+    }
+    out[o] = '\0';
+}
+
+static int dev_is_removable(const char *dev) {
+    if (!dev || strncmp(dev, "/dev/", 5) != 0) return 0;
+    const char *base = dev + 5;
+    char blk[64];
+    snprintf(blk, sizeof(blk), "%.63s", base);
+    size_t len = strlen(blk);
+    /* Strip partition suffix (e.g. sdb2 -> sdb, nvme0n1p1 -> nvme0n1). */
+    if (strncmp(blk, "nvme", 4) == 0 || strncmp(blk, "mmcblk", 6) == 0) {
+        char *p = strrchr(blk, 'p');
+        if (p && p > blk && isdigit((unsigned char)p[1])) *p = '\0';
+    } else {
+        while (len > 0 && isdigit((unsigned char)blk[len - 1])) blk[--len] = '\0';
+    }
+    char sys_path[128];
+    snprintf(sys_path, sizeof(sys_path), "/sys/block/%s/removable", blk);
+    FILE *fp = fopen(sys_path, "r");
+    if (!fp) return 0;
+    int ch = fgetc(fp);
+    fclose(fp);
+    return (ch == '1');
+}
+
+typedef struct DevLabel {
+    char dev[128];
+    char label[64];
+} DevLabel;
+
+static void refresh_drives(void) {
+    time_t now = time(NULL);
+    if (g_drives_ts && (now - g_drives_ts) < 2) return;
+    g_drives_ts = now;
+    memset(g_drives, 0, sizeof(g_drives));
+
+    DevLabel labels[64];
+    int nlabels = 0;
+    DIR *ld = opendir("/dev/disk/by-label");
+    if (ld) {
+        struct dirent *de;
+        while ((de = readdir(ld)) != NULL && nlabels < 64) {
+            if (de->d_name[0] == '.') continue;
+            char linkp[PATH_MAX], realp[PATH_MAX];
+            snprintf(linkp, sizeof(linkp), "/dev/disk/by-label/%s", de->d_name);
+            if (realpath(linkp, realp)) {
+                snprintf(labels[nlabels].dev, sizeof(labels[nlabels].dev), "%.127s", realp);
+                snprintf(labels[nlabels].label, sizeof(labels[nlabels].label), "%.63s", de->d_name);
+                nlabels++;
+            }
+        }
+        closedir(ld);
+    }
+
+    FILE *fp = fopen("/proc/mounts", "r");
+    int next_fixed = 3; /* D:..Z: */
+    int next_floppy = 0; /* A:..B: */
+    if (fp) {
+        char line[1024];
+        while (fgets(line, sizeof(line), fp)) {
+            char src_raw[256], mnt_raw[256], fs[128];
+            if (sscanf(line, "%255s %255s %127s", src_raw, mnt_raw, fs) != 3) continue;
+            if (is_pseudo_fs(fs)) continue;
+            char mnt[256], src[256];
+            unescape_mount_path(mnt_raw, mnt, sizeof(mnt));
+            unescape_mount_path(src_raw, src, sizeof(src));
+            if (strncmp(mnt, "/proc", 5) == 0 || strncmp(mnt, "/sys", 4) == 0 ||
+                strncmp(mnt, "/dev", 4) == 0 || strncmp(mnt, "/run/user/", 10) == 0) {
+                continue;
+            }
+            /* Skip duplicate mountpoints */
+            int dup = 0;
+            for (int i = 0; i < 26; ++i) {
+                if (g_drives[i].present && strcmp(g_drives[i].mount, mnt) == 0) { dup = 1; break; }
+            }
+            if (dup) continue;
+
+            int slot = -1;
+            int is_cd = (strcmp(fs, "iso9660") == 0 || strcmp(fs, "udf") == 0);
+            int is_net = (strncmp(fs, "nfs", 3) == 0 || strcmp(fs, "cifs") == 0 ||
+                          strcmp(fs, "smbfs") == 0 || strcmp(fs, "fuse.sshfs") == 0);
+            int is_rem = is_cd || dev_is_removable(src) ||
+                         strncmp(mnt, "/media/", 7) == 0 ||
+                         strncmp(mnt, "/run/media/", 11) == 0;
+            if (strcmp(mnt, "/") == 0) {
+                slot = 2; /* C: */
+            } else if (strncmp(src, "/dev/fd", 7) == 0 && next_floppy < 2) {
+                slot = next_floppy++;
+            } else if (next_fixed < 26) {
+                slot = next_fixed++;
+            }
+            if (slot < 0) continue;
+
+            WynDriveInfo *d = &g_drives[slot];
+            d->present = 1;
+            snprintf(d->mount, sizeof(d->mount), "%s", mnt);
+            snprintf(d->source, sizeof(d->source), "%s", src);
+            d->is_cdrom = is_cd;
+            d->type = is_net ? DRIVE_REMOTE : (is_rem ? DRIVE_REMOVABLE : DRIVE_FIXED);
+
+            const char *lbl = NULL;
+            for (int i = 0; i < nlabels; ++i) {
+                if (strcmp(labels[i].dev, src) == 0) { lbl = labels[i].label; break; }
+            }
+            if (!lbl) {
+                if (strcmp(mnt, "/") == 0) lbl = "LINUX";
+                else {
+                    const char *base = strrchr(mnt, '/');
+                    lbl = (base && base[1]) ? base + 1 : "VOLUME";
+                }
+            }
+            snprintf(d->label, sizeof(d->label), "%s", lbl);
+        }
+        fclose(fp);
+    }
+
+    if (!g_drives[2].present) {
+        g_drives[2].present = 1;
+        strcpy(g_drives[2].mount, "/");
+        strcpy(g_drives[2].source, "/");
+        strcpy(g_drives[2].label, "LINUX");
+        g_drives[2].type = DRIVE_FIXED;
+    }
+}
+
+int wyn_drive_get_info(int drive_idx, char *mount_out, size_t mount_sz,
+                       char *label_out, size_t label_sz,
+                       UINT *type_out, int *is_cdrom_out) {
+    if (drive_idx < 0 || drive_idx >= 26) return 0;
+    refresh_drives();
+    const WynDriveInfo *d = &g_drives[drive_idx];
+    if (!d->present) return 0;
+    if (mount_out && mount_sz) snprintf(mount_out, mount_sz, "%s", d->mount);
+    if (label_out && label_sz) snprintf(label_out, label_sz, "%s", d->label);
+    if (type_out) *type_out = d->type;
+    if (is_cdrom_out) *is_cdrom_out = d->is_cdrom;
+    return 1;
+}
+
+int wyn_drive_get_source(int drive_idx, char *src_out, size_t src_sz) {
+    if (drive_idx < 0 || drive_idx >= 26 || !src_out || src_sz == 0) return 0;
+    refresh_drives();
+    if (!g_drives[drive_idx].present) return 0;
+    snprintf(src_out, src_sz, "%s", g_drives[drive_idx].source);
+    return 1;
+}
+
+int wyn_drive_count(void) {
+    refresh_drives();
+    int n = 0;
+    for (int i = 0; i < 26; ++i) if (g_drives[i].present) n++;
+    return n > 0 ? n : 1;
+}
+
+UINT GetDriveType(int nDrive) {
+    UINT type = 0;
+    if (!wyn_drive_get_info(nDrive, NULL, 0, NULL, 0, &type, NULL)) return 0;
+    return type;
+}
 DWORD GetFreeSpace(UINT wFlags) {
     (void)wFlags;
     struct sysinfo si;

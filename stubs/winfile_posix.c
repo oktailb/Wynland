@@ -61,11 +61,38 @@ typedef struct {
     WORD  attr_mask;
 } WF_FindSlot;
 
+extern int wyn_drive_get_info(int drive_idx, char *mount_out, size_t mount_sz,
+                              char *label_out, size_t label_sz,
+                              UINT *type_out, int *is_cdrom_out);
+extern int wyn_drive_get_source(int drive_idx, char *src_out, size_t src_sz);
+extern int wyn_drive_count(void);
+
 #define WF_MAX_FINDS 16
 static WF_FindSlot g_finds[WF_MAX_FINDS];
 static DWORD g_last_dos_err = 0;
 static int g_cur_drive = 2; /* C: */
-static char g_cur_posix_dir[PATH_MAX] = "";
+static char g_drive_cur_dir[26][PATH_MAX];
+
+static void init_drive_dir(int drv) {
+    if (drv < 0 || drv >= 26) drv = 2;
+    if (g_drive_cur_dir[drv][0]) return;
+    char mnt[256] = "";
+    if (!wyn_drive_get_info(drv, mnt, sizeof(mnt), NULL, 0, NULL, NULL)) {
+        strcpy(mnt, "/");
+    }
+    if (drv == 2) {
+        const char *home = getenv("HOME");
+        if (home && home[0] == '/' && access(home, R_OK | X_OK) == 0) {
+            snprintf(g_drive_cur_dir[drv], sizeof(g_drive_cur_dir[drv]), "%s", home);
+            return;
+        }
+    }
+    snprintf(g_drive_cur_dir[drv], sizeof(g_drive_cur_dir[drv]), "%s", mnt);
+}
+
+static void init_cur_dir(void) {
+    init_drive_dir(g_cur_drive);
+}
 
 static DWORD errno_to_dos(int e) {
     switch (e) {
@@ -78,16 +105,6 @@ static DWORD errno_to_dos(int e) {
         case ENOSPC: return 39;
         case EEXIST: return 80;
         default:     return 31;
-    }
-}
-
-static void init_cur_dir(void) {
-    if (g_cur_posix_dir[0]) return;
-    const char *home = getenv("HOME");
-    if (home && home[0] == '/' && access(home, R_OK | X_OK) == 0) {
-        snprintf(g_cur_posix_dir, sizeof(g_cur_posix_dir), "%s", home);
-    } else if (!getcwd(g_cur_posix_dir, sizeof(g_cur_posix_dir))) {
-        strcpy(g_cur_posix_dir, "/");
     }
 }
 
@@ -154,14 +171,17 @@ static void resolve_posix_ci(char *path, size_t out_sz) {
 }
 
 static void wf_win_to_posix(const char *win, char *out, size_t out_sz) {
-    init_cur_dir();
+    int drv = g_cur_drive;
     if (!win || !win[0]) {
-        snprintf(out, out_sz, "%s", g_cur_posix_dir);
+        init_drive_dir(drv);
+        snprintf(out, out_sz, "%s", g_drive_cur_dir[drv]);
         return;
     }
     const char *p = win;
     int absolute = 0;
     if (isalpha((unsigned char)p[0]) && p[1] == ':') {
+        drv = toupper((unsigned char)p[0]) - 'A';
+        if (drv < 0 || drv >= 26) drv = g_cur_drive;
         p += 2;
         if (*p == '\\' || *p == '/') {
             absolute = 1;
@@ -171,14 +191,23 @@ static void wf_win_to_posix(const char *win, char *out, size_t out_sz) {
         absolute = 1;
         p++;
     }
+    init_drive_dir(drv);
+    char root[256] = "/";
+    if (!wyn_drive_get_info(drv, root, sizeof(root), NULL, 0, NULL, NULL)) {
+        strcpy(root, "/");
+    }
     char tmp[PATH_MAX];
     size_t len = 0;
     if (absolute) {
-        tmp[len++] = '/';
+        size_t rl = strlen(root);
+        if (rl >= sizeof(tmp) - 2) rl = sizeof(tmp) - 2;
+        memcpy(tmp, root, rl);
+        len = rl;
+        if (len == 0 || tmp[len - 1] != '/') tmp[len++] = '/';
     } else {
-        size_t bl = strlen(g_cur_posix_dir);
+        size_t bl = strlen(g_drive_cur_dir[drv]);
         if (bl >= sizeof(tmp) - 2) bl = sizeof(tmp) - 2;
-        memcpy(tmp, g_cur_posix_dir, bl);
+        memcpy(tmp, g_drive_cur_dir[drv], bl);
         len = bl;
         if (len > 0 && tmp[len - 1] != '/') tmp[len++] = '/';
     }
@@ -200,19 +229,32 @@ static void wf_win_to_posix(const char *win, char *out, size_t out_sz) {
     }
 }
 
-static void wf_posix_to_win(const char *posix, char *out, size_t out_sz) {
-    if (!posix || !posix[0] || strcmp(posix, "/") == 0) {
-        snprintf(out, out_sz, "C:\\");
-        return;
-    }
-    size_t o = 0;
+static void wf_posix_to_win_drv(int drv, const char *posix, char *out, size_t out_sz) {
     if (out_sz < 4) {
         if (out_sz) out[0] = '\0';
         return;
     }
-    out[o++] = 'C';
+    char root[256] = "/";
+    if (!wyn_drive_get_info(drv, root, sizeof(root), NULL, 0, NULL, NULL)) {
+        strcpy(root, "/");
+        drv = 2;
+    }
+    const char *rel = posix ? posix : "/";
+    if (strcmp(root, "/") != 0) {
+        size_t rl = strlen(root);
+        if (strncmp(rel, root, rl) == 0 && (rel[rl] == '\0' || rel[rl] == '/')) {
+            rel += rl;
+        }
+    }
+    if (!rel[0] || strcmp(rel, "/") == 0) {
+        snprintf(out, out_sz, "%c:\\", (char)('A' + drv));
+        return;
+    }
+    size_t o = 0;
+    out[o++] = (char)('A' + drv);
     out[o++] = ':';
-    for (const char *p = posix; *p && o < out_sz - 1; ++p) {
+    if (rel[0] != '/') out[o++] = '\\';
+    for (const char *p = rel; *p && o < out_sz - 1; ++p) {
         out[o++] = (*p == '/') ? '\\' : *p;
     }
     out[o] = '\0';
@@ -379,52 +421,80 @@ int GetCurrentDrive(void) {
 }
 
 int SetCurrentDrive(int Drive) {
-    (void)Drive;
-    g_cur_drive = 2; /* C: */
-    return 1;
+    if (Drive >= 0 && Drive < 26 && wyn_drive_get_info(Drive, NULL, 0, NULL, 0, NULL, NULL)) {
+        g_cur_drive = Drive;
+        init_drive_dir(Drive);
+    }
+    return wyn_drive_count();
 }
 
 int GetCurrentDirectory(int iDrive, LPSTR lpDest) {
-    (void)iDrive;
-    init_cur_dir();
+    int drv = (iDrive == 0) ? g_cur_drive : (iDrive - 1);
+    if (drv < 0 || drv >= 26) drv = g_cur_drive;
+    init_drive_dir(drv);
     if (!lpDest) return 1;
-    wf_posix_to_win(g_cur_posix_dir, lpDest, 260);
+    wf_posix_to_win_drv(drv, g_drive_cur_dir[drv], lpDest, 260);
     return 0;
 }
 
 int SetCurrentDirectory(LPSTR lpDirName) {
     if (!lpDirName) return 1;
+    int drv = g_cur_drive;
+    if (isalpha((unsigned char)lpDirName[0]) && lpDirName[1] == ':') {
+        int nd = toupper((unsigned char)lpDirName[0]) - 'A';
+        if (nd >= 0 && nd < 26 && wyn_drive_get_info(nd, NULL, 0, NULL, 0, NULL, NULL)) {
+            drv = nd;
+        }
+    }
     char p[PATH_MAX];
     wf_win_to_posix(lpDirName, p, sizeof(p));
     if (chdir(p) != 0) {
         g_last_dos_err = errno_to_dos(errno);
         return (int)g_last_dos_err;
     }
-    snprintf(g_cur_posix_dir, sizeof(g_cur_posix_dir), "%s", p);
+    snprintf(g_drive_cur_dir[drv], sizeof(g_drive_cur_dir[drv]), "%s", p);
+    g_cur_drive = drv;
     g_last_dos_err = 0;
     return 0;
 }
 
 int GetVolumeLabel(int nDrive, LPSTR lpVol, BOOL bBrackets) {
-    (void)nDrive;
-    if (lpVol) strcpy(lpVol, bBrackets ? "[LINUX]" : "LINUX");
+    char lbl[64] = "LINUX";
+    wyn_drive_get_info(nDrive, NULL, 0, lbl, sizeof(lbl), NULL, NULL);
+    if (lpVol) {
+        if (bBrackets) snprintf(lpVol, 64, "[%s]", lbl);
+        else snprintf(lpVol, 64, "%s", lbl);
+    }
     return 0;
 }
 
-WORD GetFirstCDROMDrive(void) { return 0; }
+int wyn_drive_is_cdrom(int nDrive) {
+    int cd = 0;
+    if (!wyn_drive_get_info(nDrive, NULL, 0, NULL, 0, NULL, &cd)) return 0;
+    return cd;
+}
+
+WORD GetFirstCDROMDrive(void) {
+    for (int i = 0; i < 26; ++i) {
+        if (wyn_drive_is_cdrom(i)) return (WORD)i;
+    }
+    return 0;
+}
 
 DWORD GetFreeDiskSpace(WORD wDrive) {
-    (void)wDrive;
+    char mnt[256] = "/";
+    wyn_drive_get_info((int)wDrive, mnt, sizeof(mnt), NULL, 0, NULL, NULL);
     struct statvfs sv;
-    if (statvfs("/", &sv) != 0) return 0;
+    if (statvfs(mnt, &sv) != 0) return 0;
     unsigned long long bytes = (unsigned long long)sv.f_bavail * (unsigned long long)sv.f_frsize;
     return (bytes > 0x7FFFFFFFULL) ? 0x7FFFFFFFU : (DWORD)bytes;
 }
 
 DWORD GetTotalDiskSpace(WORD wDrive) {
-    (void)wDrive;
+    char mnt[256] = "/";
+    wyn_drive_get_info((int)wDrive, mnt, sizeof(mnt), NULL, 0, NULL, NULL);
     struct statvfs sv;
-    if (statvfs("/", &sv) != 0) return 0;
+    if (statvfs(mnt, &sv) != 0) return 0;
     unsigned long long bytes = (unsigned long long)sv.f_blocks * (unsigned long long)sv.f_frsize;
     return (bytes > 0x7FFFFFFFULL) ? 0x7FFFFFFFU : (DWORD)bytes;
 }
@@ -472,7 +542,7 @@ WORD SetFileAttributes(LPSTR lpszPath, WORD wAttrib) {
 int CreateVolumeFile(LPSTR lpVol) { (void)lpVol; return 0; }
 int DeleteVolumeLabel(int nDrive) { (void)nDrive; return 0; }
 int ChangeVolumeLabel(int nDrive, LPSTR lpVol) { (void)nDrive; (void)lpVol; return 0; }
-int GetDriveCount(void) { return 1; }
+int GetDriveCount(void) { return wyn_drive_count(); }
 
 /* ---- wffile.asm / wffsc.asm / lmemcpy.asm replacements ---- */
 int IsSerialDevice(int hFile) { (void)hFile; return 0; }
@@ -522,7 +592,8 @@ int MyReadWriteSector(LPSTR a, WORD b, WORD c, WORD d, WORD e, WORD f) {
 int FormatTrackHead(WORD a, WORD b, WORD c, WORD d, LPSTR e) {
     (void)a; (void)b; (void)c; (void)d; (void)e; return 1;
 }
-int MyGetDriveType(WORD drive) { return (drive == 2) ? DRIVE_FIXED : 0; }
+extern UINT GetDriveType(int nDrive);
+int MyGetDriveType(WORD drive) { return (int)GetDriveType((int)drive); }
 DWORD ReadSerialNumber(int d, LPSTR buf) { (void)d; (void)buf; return 0x19920310U; }
 int ModifyVolLabelInBootSec(int a, LPSTR b, DWORD c, LPSTR d) { (void)a; (void)b; (void)c; (void)d; return 1; }
 int WriteBootSector(WORD a, WORD b, void *c, LPSTR d) { (void)a; (void)b; (void)c; (void)d; return 1; }
@@ -598,8 +669,23 @@ int wf_posix_set_mtime(int fd, WORD wDate, WORD wTime) {
 /* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 BOOL FileCDR(FARPROC lpfn) { (void)lpfn; return FALSE; }
 WORD WNetGetConnection(LPSTR lpLocalName, LPSTR lpRemoteName, LPWORD lpnLength) {
-    (void)lpLocalName; (void)lpRemoteName; (void)lpnLength;
-    return WN_NOT_CONNECTED;
+    if (!lpLocalName || !isalpha((unsigned char)lpLocalName[0]) || !lpRemoteName || !lpnLength) {
+        return WN_NOT_CONNECTED;
+    }
+    int drv = toupper((unsigned char)lpLocalName[0]) - 'A';
+    UINT type = 0;
+    if (!wyn_drive_get_info(drv, NULL, 0, NULL, 0, &type, NULL) || type != DRIVE_REMOTE) {
+        return WN_NOT_CONNECTED;
+    }
+    char src[256] = "";
+    if (!wyn_drive_get_source(drv, src, sizeof(src)) || !src[0]) return WN_NOT_CONNECTED;
+    WORD need = (WORD)(strlen(src) + 1);
+    if (*lpnLength < need) {
+        *lpnLength = need;
+        return 1;
+    }
+    memcpy(lpRemoteName, src, need);
+    return 0; /* WN_SUCCESS */
 }
 WORD WNetGetCaps(WORD nIndex) { (void)nIndex; return 0; }
 WORD WNetConnectionDialog(HWND hwnd, WORD wType) { (void)hwnd; (void)wType; return 0; }

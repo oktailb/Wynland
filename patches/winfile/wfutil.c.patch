@@ -130,7 +130,7 @@
      } else {
  
      	// well, close enough...
-@@ -556,21 +472,7 @@
+@@ -556,21 +472,8 @@
  //
  WORD FAR PASCAL IsCDRomDrive(int iDrive)
  {
@@ -149,11 +149,12 @@
 -	no_mscdex:
 -	}
 -	if (0) return 0;	// remove warning, gets otimized out
-+	return 0;
++	extern int wyn_drive_is_cdrom(int nDrive);
++	return (WORD)wyn_drive_is_cdrom(iDrive);
  }
  
  
-@@ -650,29 +552,8 @@
+@@ -650,29 +553,8 @@
  
  	pTemp = szSector;
  
@@ -185,7 +186,7 @@
  #endif
  }
  
-@@ -694,17 +575,7 @@
+@@ -694,17 +576,7 @@
  
  	// very slow way...
  
