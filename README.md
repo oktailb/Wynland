@@ -18,7 +18,8 @@ Instead of writing a clone or skin inspired by Windows 3.1, Wynland takes the **
 - **No emulator, no Wine, no UI rewrites.** Every application runs the original Microsoft C source code compiled with `gcc` (`-std=gnu89 -fcommon`) and linked against a native compatibility library (`libwyn31.a`).
 - **Real native Wayland desktop.** A custom `wlroots-0.20` compositor renders authentic Windows 3.1 server-side decorations (beveled borders, navy title bar, system/min/max buttons), supports tiled/centered `.bmp` wallpapers from `win.ini`, runs XWayland for legacy Linux apps, and integrates with Program Manager and Task List over a Unix domain socket IPC protocol.
 - **Linux apps live alongside Win3.1 apps.** `scripts/gen_progman_groups.py` scans `/usr/share/applications` and `~/.local/share/applications` to populate classic minimized Program Manager groups (`Internet`, `Office`, `Graphics`, `Multimedia`, `Development`, `Games (Linux)`, `System`, `Utilities`, `Other`) right next to `Main`, `Accessories`, `Games`, and `Screen Savers`.
-- **Real common dialogs & audio.** Microsoft's original `sdk/commdlg` (`Find`, `Replace`, `Font`, `Color`) is compiled into a DLL-scoped object inside `libwyn31.a`, including floating non-modal `Find`/`Replace` windows, and `mmsystem` audio (`sndPlaySound`, `MessageBeep`, MCI `waveaudio`, `mmio*`, `waveOut*`/`waveIn*`) is backed by SDL3.
+- **Real common dialogs & audio.** Microsoft's original `sdk/commdlg` (`Open`/`Save`, `Print`/`Print Setup`, `Find`, `Replace`, `Font`, `Color`) is compiled into a DLL-scoped object inside `libwyn31.a`, including floating non-modal `Find`/`Replace` windows, and `mmsystem` audio (`sndPlaySound`, `MessageBeep`, MCI `waveaudio`, `mmio*`, `waveOut*`/`waveIn*`) is backed by SDL3.
+- **Linux desktop integration.** File Manager (`winfile`) exposes real Linux mounts from `/proc/mounts` (with label and removable/CD-ROM detection), Print Manager (`printman`) talks to CUPS (`lpstat`/`lp`/`cancel`), Control Panel persists colors/patterns/screen savers/keyboard settings in `win.ini` with live compositor updates, and `wynland` automatically launches the configured `SCRNSAVE.EXE` on idle.
 
 ---
 
@@ -53,16 +54,17 @@ flowchart LR
    - `patches/<app>/*.patch` holds only minimal diffs needed for 64-bit pointer safety (`LPARAM`/`LRESULT` instead of truncated 32-bit `LONG`), removing 16-bit segment math, and direct POSIX/Win31 integration.
    - `stubs/<app>_*.c` provides minimal POSIX replacements for small `.asm` routines and legacy DOS/Net/Printer calls.
 4. **Native Win3.1 runtime (`libwyn31.a`)** ([src/libwyn31/](src/libwyn31/))
-   - `wyn_handles.c` / `wyn_kernel.c` — handle table, 32-bit-addressable `GMEM_FIXED`/`LMEM_FIXED` arena (preserving Win16 pointer-in-`HANDLE` assumptions), INI persistence under `~/.config/wynland/`, `OpenFile` / `wsprintf` / `wvsprintf`, per-module resources.
-   - `wyn_gdi.c` — Cairo + FreeType2 rendering (pens, brushes, ROP2, DIBs, bitmaps, palettes, `ENUMLOGFONT` enumeration, fonts).
-   - `wyn_user.c` — windows, MDI frames & child scrollbars/resizing, menus, accelerators, built-in controls (`button`, `edit`, `static`, `listbox`, `combobox` including `CBS_SIMPLE`, `scrollbar`), modal dialogs, floating **non-modal dialogs**, `RegisterWindowMessage` deduplication, window properties (`SetProp`/`GetProp`/`RemoveProp`), drag-and-drop/clipboard.
-   - `wyn_shell.c` — `ShellExecute` with DOS-to-POSIX path resolution, file associations (e.g., `.txt` → `notepad`), Linux executable & `.desktop` launching, `ExitWindows` session shutdown via IPC, `ShellAbout`, `GrayString`.
+   - `wyn_handles.c` / `wyn_kernel.c` — handle table, 32-bit-addressable `GMEM_FIXED`/`LMEM_FIXED` arena (preserving Win16 pointer-in-`HANDLE` assumptions), INI & unified `reg.ini` Registry persistence under `~/.config/wynland/`, DOS DTA directory enumeration (`wyn_dos_find_first`/`next`), `GetFreeSpace`, `OpenFile` / `wsprintf` / `wvsprintf`, per-module resources.
+   - `wyn_gdi.c` — Cairo + FreeType2 rendering (pens, hatch brushes, `cairo_region_t` clipping & polygon regions, brush org, mapping transforms, ROP2, `StretchDIBits`/DIBs, bitmap bits/dimensions, palettes, `ENUMLOGFONT` enumeration, fonts).
+   - `wyn_user.c` — windows, MDI frames & child scrollbars/resizing, menus & popup menus (`CreatePopupMenu`/`TrackPopupMenu`/`WM_INITMENUPOPUP`), accelerators, caret overlay, built-in controls (`button`, `edit`, `static`, `listbox` with hscroll/multicolumn/tabstops/`LBS_SORT`/`WM_COMPAREITEM`/keyboard nav, `combobox` with real dropdown popups & `CBS_SIMPLE`, `scrollbar`), modal & floating **non-modal dialogs**, `RegisterWindowMessage` deduplication, window properties (`SetProp`/`GetProp`/`RemoveProp`), unified local atoms, `EnumWindows`, `GetKeyboardState`/`GetKeyNameText`/`FlashWindow`, `ShowScrollBar`, drag-and-drop/clipboard.
+   - `wyn_shell.c` — `ShellExecute` with DOS-to-POSIX path resolution, seeded Win3.1 `[extensions]` associations (e.g., `.txt` → `notepad`), Linux executable & `.desktop` launching, `/proc/mounts` drive enumeration & labels, `GetNumTasks` & `ExitWindows` session shutdown via IPC, `ShellAbout`, `GrayString`.
+   - `wyn_comm.c` — POSIX `termios` serial port implementation for Win16 Comm APIs.
    - `wyn_audio.c` — SDL3 audio backend implementing original `mmsystem.h` APIs: `sndPlaySound`, `MessageBeep`, MCI `waveaudio`, `mmio*`, `waveOut*`, `waveIn*`.
-   - `wyn_commdlg_init.c` + compiled `win31/sdk/commdlg` — merged with `ld -r` and localized with `objcopy --keep-global-symbol` so internal Win3.1 symbols (`WantArrows`, `InitColor`, `szNull`, `LoadBitmaps`, `HourGlass`, etc.) behave like an isolated `COMMDLG.DLL` and never collide with apps.
+   - `wyn_commdlg_init.c` + compiled `win31/sdk/commdlg` (`data.c`, `dlgs.c`, `find.c`, `font.c`, `color.c`, `color2.c`, `parse.c`, `filedlg.c`, `fileopen.c`, `prnsetup.c`) — merged with `ld -r` and localized with `objcopy --keep-global-symbol` so internal Win3.1 symbols (`WantArrows`, `InitColor`, `szNull`, `LoadBitmaps`, `HourGlass`, etc.) behave like an isolated `COMMDLG.DLL` and never collide with apps.
    - `backend_sdl3.c` — SDL3 video/input/clipboard backend supporting the main window, modal dialog windows, and up to 8 floating non-modal dialog windows (`SDL_SetWindowParent` + `SDL_SetWindowModal(..., false)`).
 5. **Wayland compositor (`wynland`)** ([src/compositor/](src/compositor/))
    - Built on `wlroots-0.20`, `wayland-server`, `xkbcommon`, `cairo`, `pixman-1`, and `libdrm`.
-   - Enforces authentic Windows 3.1 server-side decorations (`wyn_deco.c`), handles tiled/centered wallpaper rendering (`win.ini` `[Desktop] Wallpaper=...`), lazy XWayland support, and exposes `WYNLAND_SOCK` (`wyn_ipc.c`) for Task List window enumeration/switching/cascade/tile and clean session termination from Program Manager's `Exit Windows` dialog.
+   - Enforces authentic Windows 3.1 server-side decorations (`wyn_deco.c`), loads `win.ini` `[colors]` and `[Desktop]` settings (tiled/centered `.bmp` wallpaper, live Desktop Pattern, tinted backdrop), automatically launches `SCRNSAVE.EXE` on idle, provides lazy XWayland support, and exposes `WYNLAND_SOCK` (`wyn_ipc.c`) for live `COLORS`/`DESKTOP` updates, Task List window enumeration/switching/cascade/tile, `GetNumTasks()`, and clean session termination from Program Manager's `Exit Windows` dialog.
 
 ---
 
@@ -76,7 +78,7 @@ flowchart LR
 | **Multimedia** | `mplayer`, `soundrec` | `sonic/mplayer`, `sonic/soundrec` |
 | **Games** | `winmine`, `sol` | `win31/apps/games/*` |
 | **Screen Savers** | `ssdefault`, `ssstars`, `ssflywin`, `ssmystify`, `ssmarquee` | `win31/core/shell/scrnsave/*` |
-| **Common Dialogs** *(in `libwyn31.a`)* | `FindText`, `ReplaceText`, `ChooseFont`, `ChooseColor`, `CommDlgExtendedError` | `win31/sdk/commdlg/{data,dlgs,find,font,color,color2}.c` |
+| **Common Dialogs** *(in `libwyn31.a`)* | `GetOpenFileName`, `GetSaveFileName`, `PrintDlg`, `FindText`, `ReplaceText`, `ChooseFont`, `ChooseColor`, `CommDlgExtendedError` | `win31/sdk/commdlg/{data,dlgs,find,font,color,color2,parse,filedlg,fileopen,prnsetup}.c` |
 
 ---
 
@@ -84,17 +86,29 @@ flowchart LR
 
 ### Desktop & Shell
 
-| Program Manager (Win3.1 + Linux groups) | Exit Windows Confirmation (ends session) |
+| File Manager (Linux mounts + drives) | Exit Windows Confirmation (ends session) |
 | :---: | :---: |
-| ![Program Manager](docs/screenshots/program-manager.png) | ![Exit Windows](docs/screenshots/exit-windows.png) |
+| ![File Manager](docs/screenshots/file-manager.png) | ![Exit Windows](docs/screenshots/exit-windows.png) |
+
+| Program Manager (Win3.1 + Linux groups) | Task List |
+| :---: | :---: |
+| ![Program Manager](docs/screenshots/program-manager.png) | ![Task List](docs/screenshots/task-list.png) |
 
 | Control Panel | Control Panel (with `SND.CPL` Sound applet) |
 | :---: | :---: |
 | ![Control Panel](docs/screenshots/control-panel.png) | ![Control Panel Sound](docs/screenshots/control-panel-sound.png) |
 
-| Print Manager | Task List |
+| Control Panel — Color Schemes (`cpcolor.c`) | Control Panel — Desktop & Screen Savers (`cpother.c`) |
 | :---: | :---: |
-| ![Print Manager](docs/screenshots/print-manager.png) | ![Task List](docs/screenshots/task-list.png) |
+| ![Control Panel Color](docs/screenshots/control-panel-color.png) | ![Control Panel Desktop](docs/screenshots/control-panel-desktop.png) |
+
+| Control Panel — International (`cpintl.c`) | Control Panel — Keyboard (`cpkbd.c`) |
+| :---: | :---: |
+| ![Control Panel International](docs/screenshots/control-panel-international.png) | ![Control Panel Keyboard](docs/screenshots/control-panel-keyboard.png) |
+
+| Print Manager (CUPS-backed) |
+| :---: |
+| ![Print Manager](docs/screenshots/print-manager.png) |
 
 ### Accessories & Multimedia
 
@@ -119,6 +133,10 @@ flowchart LR
 | ![Terminal](docs/screenshots/terminal.png) | ![Media Player](docs/screenshots/media-player.png)<br><br>![Sound Recorder](docs/screenshots/sound-recorder.png) |
 
 ### Original Common Dialogs (`win31/sdk/commdlg`)
+
+| GetOpenFileName (`fileopen.c`) | PrintDlg (`prnsetup.c`) |
+| :---: | :---: |
+| ![GetOpenFileName](docs/screenshots/commdlg-open.png) | ![PrintDlg](docs/screenshots/commdlg-print.png) |
 
 | ChooseFont (`font.c`) | ChooseColor (`color.c` / `color2.c`) |
 | :---: | :---: |
@@ -283,7 +301,8 @@ User state and INI files are stored under `${XDG_CONFIG_HOME:-$HOME/.config}/wyn
 | `SDL_VIDEODRIVER` | Set to `wayland` by `wynland-session` and `ShellExecute` so Win3.1 and SDL apps connect inside Wynland. |
 | `QT_WAYLAND_DISABLE_WINDOWDECORATION` | Set to `1` so Qt apps use Wynland's Win3.1 server-side decorations instead of CSD. |
 | `GTK_CSD` | Set to `0` so GTK apps prefer server-side decorations. |
-| `WYN_DUMP_FRAME` | Debug/headless helper: dump the first presented app frame to a 24-bit `.ppm` file. |
+| `WYN_DUMP_FRAME` | Debug/headless helper: dump a presented app frame to a 24-bit `.ppm` file. |
+| `WYN_DUMP_LAST` | Keep overwriting `WYN_DUMP_FRAME` on subsequent frames instead of stopping after the first frame. |
 | `WYN_EXIT_AFTER_DUMP` | Exit immediately after `WYN_DUMP_FRAME` writes its image. |
 | `WYN_DUMP_COMPOSITOR` | Debug helper: dump the compositor output to a `.ppm` file after `WYN_DUMP_DELAY_MS`. |
 | `WYN_DUMP_DELAY_MS` | Delay in milliseconds before `WYN_DUMP_COMPOSITOR` captures a frame. |
@@ -320,8 +339,23 @@ Wynland/
 - **Text selection highlight in `edit` controls**: `EM_SETSEL` (used by `notepad` `Search -> Find`) moves the caret accurately, but range highlighting is not yet rendered visually.
 - **Clock bitmap font (`digital.fnt`)**: `digital.fnt` is a 382-byte Windows 2.0 raster font covering only `0x2c..0x3a` (no letters such as `AM`/`PM`) whose FreeType2 charmap returns glyph index `0` as-is; it is not wired yet (Clock defaults to `arial`).
 - **MIDI playback (`canyon.mid`, `passport.mid`)**: not yet wired; requires an installed `.sf2`/`.sf3` SoundFont for `fluidsynth`.
-- **Not yet compiled (optional)**: `win31/sdk/commdlg/{fileopen.c,prnsetup.c}` (Open/Save and Print common dialogs still use `libwyn31` implementations), `win31/apps/packager` (OLE 1.0), `win31/apps/recorder` (global hooks), `sonic/cpl/{midi,drivers}`, `win31/core/shell/control/{cpfont*,cpprn*,cpsetup.c}`, `win31/core/shell/library/dragdrop.c`, `win31/sdk/ver`.
+- **Not yet compiled (optional)**: `win31/apps/packager` (OLE 1.0), `win31/apps/recorder` (global hooks), `sonic/cpl/{midi,drivers}`, `win31/core/shell/control/{cpfont*,cpprn*,cpsetup.c}`, `win31/core/shell/library/dragdrop.c`, `win31/sdk/ver`.
 - **8.3 / short names in File Manager**: `winfile` displays Unix files through DOS-style drive mapping (`C:\`); some long filenames are truncated by the original Win3.1 `winfile` code.
+
+---
+
+## Packaging & Distributables (RPM / DEB)
+
+Because Wynland follows a strict BYOS model, what can be redistributed differs sharply between **Wynland's own code** and **build outputs generated from `payload/`**:
+
+- **Safe to package and redistribute**:
+  - The **`wynland` Wayland compositor** binary (`src/compositor/`), which contains only original Apache-2.0 code and reads wallpapers/settings from disk at runtime without embedding Microsoft assets.
+  - A **BYOS source/builder package** (`Makefile`, `payload_manifest.json`, `include/`, `src/compositor/`, `src/libwyn31/` *sources only*, `tools/win16rc.py`, `scripts/`, `stubs/`, `patches/`, `packaging/wynland.desktop`) so users build locally from their own legally obtained media.
+- **Do NOT redistribute** in `.rpm`, `.deb`, Flatpak, or binary tarballs:
+  - Any compiled Win3.1 application or screen saver binary under `build/bin/` (they compile original Microsoft C code and embed `.ico`/`.bmp`/`.rc` resource tables).
+  - `build/libwyn31.a`, because it currently bundles `commdlg_dll.o` compiled from `win31/sdk/commdlg/*`.
+  - Any extracted asset from `build/extracted/` (`.bmp`, `.ico`, `.cur`, `.wav`, `.fnt`, etc.).
+- Note that `make install-session` is strictly for **local installation** after building from your own media under `payload/`.
 
 ---
 
