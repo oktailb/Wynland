@@ -805,7 +805,24 @@ BOOL SwapMouseButton(BOOL fSwap) {
     WriteProfileString("windows", "SwapMouseButtons", fSwap ? "1" : "0");
     return prev;
 }
-int GetNumTasks(void) { return 1; }
+int GetNumTasks(void) {
+    if (!wyn_ipc_available()) return 1;
+    char buf[4096];
+    if (!wyn_ipc_send_cmd("LIST", buf, sizeof(buf))) return 1;
+    int count = 0;
+    const char *p = buf;
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        if (len > 0 && !(len == 3 && strncmp(p, "END", 3) == 0)) count++;
+        if (!nl) break;
+        p = nl + 1;
+    }
+    extern HWND wyn_get_active_window(void);
+    /* Before our own top-level window is mapped, LIST holds only other tasks. */
+    if (!wyn_get_active_window()) return count + 1;
+    return count > 0 ? count : 1;
+}
 UINT SetErrorMode(UINT uMode) { (void)uMode; return 0; }
 BOOL RegisterShellHook(HWND hwnd, BOOL fInstall) { (void)hwnd; (void)fInstall; return TRUE; }
 __attribute__((weak)) HINSTANCE LoadLibrary(LPCSTR lpLibFileName) { (void)lpLibFileName; return 0; }
