@@ -161,11 +161,25 @@ void DosSetDTAAddress(LPVOID dta) { g_cur_dta = dta; }
 LPVOID DosGetDTAAddress(void) { return g_cur_dta; }
 extern int wyn_dos_find_first(void *lpDTA, const char *szFileSpec, unsigned short attrib);
 extern int wyn_dos_find_next(void *lpDTA);
+static void unpack_dos_dta(const BYTE packed[44], BYTE *dst) {
+    memcpy(dst, packed, 26);           /* Reserved[21], Attrib, Time, Date */
+    memcpy(dst + 28, packed + 26, 17); /* DWORD Length + char szName[13] */
+}
 int DosFindFirst(LPVOID fcb, LPCSTR spec, WORD attr) {
-    return wyn_dos_find_first(fcb, spec, attr);
+    BYTE packed[44];
+    memset(packed, 0, sizeof(packed));
+    int rc = wyn_dos_find_first(packed, spec, attr);
+    if (fcb) unpack_dos_dta(packed, (BYTE *)fcb);
+    return rc == 0 ? 1 : 0;
 }
 int DosFindNext(LPVOID fcb) {
-    return wyn_dos_find_next(fcb);
+    BYTE packed[44];
+    if (!fcb) return 0;
+    memset(packed, 0, sizeof(packed));
+    memcpy(packed, fcb, 26);
+    int rc = wyn_dos_find_next(packed);
+    unpack_dos_dta(packed, (BYTE *)fcb);
+    return rc == 0 ? 1 : 0;
 }
 
 /* ---- Linux-backed Fonts dialog (uses original DLG_FONT template + fc-list) ---- */

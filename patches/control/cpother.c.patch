@@ -1,5 +1,16 @@
 --- cpother.c
 +++ cpother.c
+@@ -21,8 +21,8 @@
+ void NEAR PASCAL SaverDirSearch (HANDLE, LPDOSDTA, LPSTR, LPSTR, BOOL);
+ LPDOSDTA FAR PASCAL DosGetDTAAddress (void);
+ void FAR PASCAL DosSetDTAAddress (LPDOSDTA);
+-BOOL FAR PASCAL DosFindFirst (LPSTR,WORD);
+-BOOL FAR PASCAL DosFindNext (void);
++int FAR PASCAL DosFindFirst (LPVOID,LPSTR,WORD);
++int FAR PASCAL DosFindNext (LPVOID);
+ void PatternPaint (HWND,HDC,LPRECT);
+ void ReadPattern (LPSTR);
+ void PatternUpdate (HWND);
 @@ -292,8 +292,8 @@
          for (nPats = (WORD)SendMessage(hWndComboSrc, CB_GETCOUNT, 0, 0L) - 1;
                                                            nPats > 0; nPats--)
@@ -224,3 +235,21 @@
           SendMessage(hCombo, CB_SETITEMDATA, wIndex, MAKELONG(hSaverItem,0));
        }
        LocalUnlock (hSaverItem);
+@@ -1467,7 +1472,7 @@
+    /* Search for the first file satisfying the file specs */
+ 
+    AnsiToOem(szNewPath, szMessage);
+-   bFound = DosFindFirst(szMessage, ATTR_ALL);
++   bFound = DosFindFirst(lpDTALocal, szMessage, ATTR_ALL);
+ 
+    while (bFound) {
+ 
+@@ -1484,7 +1489,7 @@
+ 
+       /* Search for next file */
+ 
+-      bFound = DosFindNext();
++      bFound = DosFindNext(lpDTALocal);
+    }
+ }
+ 

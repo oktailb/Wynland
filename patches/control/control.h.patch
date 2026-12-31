@@ -7,3 +7,14 @@
  #include <lzexpand.h>
  #include "../lstrfns.h"
  #include "cprc.h"
+@@ -1024,8 +1026,8 @@
+ 
+ LPDOSDTA FAR PASCAL DosGetDTAAddress (void);
+ void FAR PASCAL DosSetDTAAddress (LPDOSDTA);
+-BOOL FAR PASCAL DosFindFirst(LPSTR,WORD);
+-BOOL FAR PASCAL DosFindNext(void);
++int FAR PASCAL DosFindFirst(LPVOID,LPSTR,WORD);
++int FAR PASCAL DosFindNext(LPVOID);
+ BOOL FAR PASCAL SetCurrentDirectory(LPSTR);
+ 
+ int FAR PASCAL SetupCommPort(HWND hDlg, int i);
