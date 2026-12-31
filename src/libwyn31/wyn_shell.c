@@ -685,12 +685,20 @@ BOOL SystemParametersInfo(UINT uiAction, UINT uiParam, void *pvParam, UINT fWinI
         case SPI_GETSCREENSAVETIMEOUT: if (pvParam) *(int *)pvParam = s_ss_timeout; return TRUE;
         case SPI_SETSCREENSAVETIMEOUT:
             s_ss_timeout = (int)uiParam;
-            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_ss_timeout); WriteProfileString("windows", "ScreenSaveTimeOut", num); }
+            if (fWinIni) {
+                snprintf(num, sizeof(num), "%d", s_ss_timeout);
+                WriteProfileString("windows", "ScreenSaveTimeOut", num);
+                if (wyn_ipc_available()) wyn_ipc_send_cmd("DESKTOP", NULL, 0);
+            }
             return TRUE;
         case SPI_GETSCREENSAVEACTIVE: if (pvParam) *(int *)pvParam = s_ss_active; return TRUE;
         case SPI_SETSCREENSAVEACTIVE:
             s_ss_active = (int)uiParam;
-            if (fWinIni) { snprintf(num, sizeof(num), "%d", s_ss_active); WriteProfileString("windows", "ScreenSaveActive", num); }
+            if (fWinIni) {
+                snprintf(num, sizeof(num), "%d", s_ss_active);
+                WriteProfileString("windows", "ScreenSaveActive", num);
+                if (wyn_ipc_available()) wyn_ipc_send_cmd("DESKTOP", NULL, 0);
+            }
             return TRUE;
         case SPI_SETDESKPATTERN: {
             char pat[128] = {0};

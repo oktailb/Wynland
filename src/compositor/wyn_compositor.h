@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include <time.h>
 #include <wayland-server-core.h>
 #include <wlr/backend.h>
@@ -177,6 +178,12 @@ struct WynServer {
     bool                            wallpaper_env_override;
     uint8_t                         pattern_bits[8];
     bool                            has_pattern;
+    bool                            ss_active;
+    int                             ss_timeout_sec;
+    char                            ss_exe[512];
+    pid_t                           ss_pid;
+    struct timespec                 last_input_time;
+    struct wl_event_source         *idle_timer;
     WynColors                       colors;
     char                            self_dir[512];
 
@@ -234,6 +241,7 @@ const char *wyn_deco_hit_to_cursor(WynDecoHit hit);
 void       wyn_render_minimized_icon(WynView *view);
 bool       wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h);
 void       wyn_desktop_load(WynServer *server);
+void       wyn_screensaver_load(WynServer *server);
 void       wyn_desktop_apply(WynServer *server);
 void       wyn_colors_init(WynServer *server);
 bool       wyn_colors_set_by_name(WynServer *server, const char *name, uint32_t rgb);

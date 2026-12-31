@@ -232,6 +232,73 @@ void wyn_desktop_load(WynServer *server) {
     fclose(fp);
 }
 
+void wyn_screensaver_load(WynServer *server) {
+    if (!server) return;
+    server->ss_active = false;
+    server->ss_timeout_sec = 300;
+    server->ss_exe[0] = '\0';
+
+    char win_path[512];
+    if (get_win_ini_path(win_path, sizeof(win_path))) {
+        FILE *fp = fopen(win_path, "r");
+        if (fp) {
+            char line[512];
+            bool in_win = false;
+            while (fgets(line, sizeof(line), fp)) {
+                size_t len = strlen(line);
+                while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+                if (line[0] == '[') {
+                    char *end = strchr(line + 1, ']');
+                    if (end) {
+                        *end = '\0';
+                        in_win = (strcasecmp(line + 1, "windows") == 0);
+                    }
+                    continue;
+                }
+                if (!in_win || line[0] == ';' || line[0] == '#') continue;
+                if (strncasecmp(line, "ScreenSaveActive=", 17) == 0) {
+                    server->ss_active = (atoi(line + 17) != 0);
+                } else if (strncasecmp(line, "ScreenSaveTimeOut=", 18) == 0) {
+                    int t = atoi(line + 18);
+                    if (t > 0) server->ss_timeout_sec = t;
+                }
+            }
+            fclose(fp);
+        }
+        char *slash = strrchr(win_path, '/');
+        if (slash) {
+            *slash = '\0';
+            char sys_path[540];
+            snprintf(sys_path, sizeof(sys_path), "%s/system.ini", win_path);
+            FILE *sfp = fopen(sys_path, "r");
+            if (sfp) {
+                char line[512];
+                bool in_boot = false;
+                while (fgets(line, sizeof(line), sfp)) {
+                    size_t len = strlen(line);
+                    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+                    if (line[0] == '[') {
+                        char *end = strchr(line + 1, ']');
+                        if (end) {
+                            *end = '\0';
+                            in_boot = (strcasecmp(line + 1, "boot") == 0);
+                        }
+                        continue;
+                    }
+                    if (!in_boot || line[0] == ';' || line[0] == '#') continue;
+                    if (strncasecmp(line, "SCRNSAVE.EXE=", 13) == 0) {
+                        const char *v = line + 13;
+                        if (v[0] && strcasecmp(v, "(None)") != 0 && strcasecmp(v, "none") != 0) {
+                            snprintf(server->ss_exe, sizeof(server->ss_exe), "%s", v);
+                        }
+                    }
+                }
+                fclose(sfp);
+            }
+        }
+    }
+}
+
 static void render_desktop_pattern_into(cairo_t *cr, const WynServer *server, int out_w, int out_h) {
     cairo_surface_t *pat_s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
     if (cairo_surface_status(pat_s) != CAIRO_STATUS_SUCCESS) {

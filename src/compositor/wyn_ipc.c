@@ -152,6 +152,7 @@ static void handle_ipc_command(WynServer *server, int cfd, char *line) {
     if (strcmp(line, "DESKTOP") == 0) {
         server->wallpaper_env_override = false;
         wyn_desktop_load(server);
+        wyn_screensaver_load(server);
         wyn_desktop_apply(server);
         ipc_send_all(cfd, "OK\n");
         return;

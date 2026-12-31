@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <wlr/types/wlr_buffer.h>
@@ -429,9 +430,73 @@ static void process_cursor_motion(WynServer *server, uint32_t time) {
     }
 }
 
+static void note_user_activity(WynServer *server) {
+    if (server) clock_gettime(CLOCK_MONOTONIC, &server->last_input_time);
+}
+
+static int resolve_screensaver_exe(const WynServer *server, char *out, size_t out_sz) {
+    if (!server || !server->ss_exe[0]) return 0;
+    if (access(server->ss_exe, X_OK) == 0) {
+        snprintf(out, out_sz, "%s", server->ss_exe);
+        return 1;
+    }
+    const char *base = strrchr(server->ss_exe, '/');
+    base = base ? base + 1 : server->ss_exe;
+    if (server->self_dir[0] && base[0]) {
+        char cand[1024];
+        snprintf(cand, sizeof(cand), "%s/%s", server->self_dir, base);
+        if (access(cand, X_OK) == 0) {
+            snprintf(out, out_sz, "%s", cand);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int idle_timer_cb(void *data) {
+    WynServer *server = data;
+    if (server->ss_pid > 0) {
+        int st = 0;
+        pid_t r = waitpid(server->ss_pid, &st, WNOHANG);
+        if (r == server->ss_pid || r < 0) {
+            server->ss_pid = 0;
+            note_user_activity(server);
+        }
+    }
+    if (server->ss_pid == 0 && server->ss_active && server->ss_timeout_sec > 0) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long idle = (long)(now.tv_sec - server->last_input_time.tv_sec);
+        if (idle >= server->ss_timeout_sec) {
+            wyn_screensaver_load(server);
+            if (server->ss_active && server->ss_timeout_sec > 0 && idle >= server->ss_timeout_sec) {
+                char exe[1024];
+                if (resolve_screensaver_exe(server, exe, sizeof(exe))) {
+                    wlr_log(WLR_INFO, "Idle %lds >= %ds, launching screen saver: %s /s",
+                            idle, server->ss_timeout_sec, exe);
+                    pid_t pid = fork();
+                    if (pid == 0) {
+                        setenv("SDL_VIDEODRIVER", "wayland", 0);
+                        execl(exe, exe, "/s", (char *)NULL);
+                        _exit(127);
+                    } else if (pid > 0) {
+                        server->ss_pid = pid;
+                    }
+                    note_user_activity(server);
+                }
+            }
+        }
+    }
+    if (server->idle_timer) {
+        wl_event_source_timer_update(server->idle_timer, 1000);
+    }
+    return 0;
+}
+
 static void handle_cursor_motion(struct wl_listener *listener, void *data) {
     WynServer *server = wl_container_of(listener, server, cursor_motion);
     struct wlr_pointer_motion_event *ev = data;
+    note_user_activity(server);
     wlr_cursor_move(server->cursor, &ev->pointer->base, ev->delta_x, ev->delta_y);
     process_cursor_motion(server, ev->time_msec);
 }
@@ -439,6 +504,7 @@ static void handle_cursor_motion(struct wl_listener *listener, void *data) {
 static void handle_cursor_motion_absolute(struct wl_listener *listener, void *data) {
     WynServer *server = wl_container_of(listener, server, cursor_motion_absolute);
     struct wlr_pointer_motion_absolute_event *ev = data;
+    note_user_activity(server);
     wlr_cursor_warp_absolute(server->cursor, &ev->pointer->base, ev->x, ev->y);
     process_cursor_motion(server, ev->time_msec);
 }
@@ -446,6 +512,7 @@ static void handle_cursor_motion_absolute(struct wl_listener *listener, void *da
 static void handle_cursor_button(struct wl_listener *listener, void *data) {
     WynServer *server = wl_container_of(listener, server, cursor_button);
     struct wlr_pointer_button_event *ev = data;
+    note_user_activity(server);
 
     if (ev->state == WL_POINTER_BUTTON_STATE_RELEASED) {
         server->cursor_mode = WYN_CURSOR_PASSTHROUGH;
@@ -517,6 +584,7 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
 static void handle_cursor_axis(struct wl_listener *listener, void *data) {
     WynServer *server = wl_container_of(listener, server, cursor_axis);
     struct wlr_pointer_axis_event *ev = data;
+    note_user_activity(server);
     wlr_seat_pointer_notify_axis(server->seat, ev->time_msec, ev->orientation,
                                  ev->delta, ev->delta_discrete, ev->source,
                                  ev->relative_direction);
@@ -582,6 +650,7 @@ static void handle_keyboard_key(struct wl_listener *listener, void *data) {
     WynKeyboard *kb = wl_container_of(listener, kb, key);
     WynServer *server = kb->server;
     struct wlr_keyboard_key_event *ev = data;
+    note_user_activity(server);
 
     uint32_t keycode = ev->keycode + 8;
     const xkb_keysym_t *syms;
@@ -1291,6 +1360,11 @@ int main(int argc, char **argv) {
 
     setenv("WAYLAND_DISPLAY", socket, 1);
     wyn_ipc_init(&server);
+    wyn_screensaver_load(&server);
+    note_user_activity(&server);
+    server.idle_timer = wl_event_loop_add_timer(
+        wl_display_get_event_loop(server.wl_display), idle_timer_cb, &server);
+    if (server.idle_timer) wl_event_source_timer_update(server.idle_timer, 1000);
     wlr_log(WLR_INFO, "Wynland compositor running on WAYLAND_DISPLAY=%s", socket);
 
     if (startup_cmd && startup_cmd[0]) {
@@ -1302,6 +1376,10 @@ int main(int argc, char **argv) {
 
     wl_display_run(server.wl_display);
 
+    if (server.idle_timer) {
+        wl_event_source_remove(server.idle_timer);
+        server.idle_timer = NULL;
+    }
     wyn_ipc_destroy(&server);
     if (server.xwayland) {
         wl_list_remove(&server.new_xwayland_surface.link);
