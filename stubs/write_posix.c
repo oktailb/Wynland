@@ -80,8 +80,7 @@ UINT GetAtomName(ATOM a, LPSTR b, int n) { (void)a; if (b && n > 0) b[0] = '\0';
 /* CreateDC/CreateIC provided by libwyn31 (wyn_gdi.c). */
 HMENU CreatePopupMenu(void) { return 0; }
 /* DialogBoxParam is provided by libwyn31 (wyn_user.c). */
-BOOL DPtoLP(HDC h, POINT *pts, int n) { (void)h;(void)pts;(void)n; return TRUE; }
-BOOL LPtoDP(HDC h, POINT *pts, int n) { (void)h;(void)pts;(void)n; return TRUE; }
+/* DPtoLP, LPtoDP are provided by libwyn31 (wyn_gdi.c). */
 BOOL EnumChildWindows(HWND p, FARPROC cb, LPARAM lp) { (void)p;(void)cb;(void)lp; return TRUE; }
 BOOL EnumWindows(FARPROC cb, LPARAM lp) { (void)cb;(void)lp; return TRUE; }
 /* EnumFonts is provided by libwyn31 (wyn_gdi.c). */

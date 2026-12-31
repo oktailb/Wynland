@@ -112,6 +112,12 @@ typedef struct WynDCObj {
     int              rop2;
     int              cur_x;
     int              cur_y;
+    int              map_mode;
+    int              win_org_x, win_org_y;
+    int              win_ext_x, win_ext_y;
+    int              vp_org_x, vp_org_y;
+    int              vp_ext_x, vp_ext_y;
+    int              brush_org_x, brush_org_y;
     HWND             hwnd;
     int              client_only;
     cairo_region_t  *clip_rgn;

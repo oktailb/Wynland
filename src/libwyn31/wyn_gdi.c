@@ -510,6 +510,11 @@ static WynDCObj *alloc_dc(cairo_surface_t *surface, int owns_surface, int w, int
     dc->bk_color = RGB(255, 255, 255);
     dc->bk_mode = OPAQUE;
     dc->rop2 = R2_COPYPEN;
+    dc->map_mode = MM_TEXT;
+    dc->win_ext_x = 1;
+    dc->win_ext_y = 1;
+    dc->vp_ext_x = 1;
+    dc->vp_ext_y = 1;
     dc->hwnd = hwnd;
     dc->client_only = client_only;
 
@@ -773,6 +778,43 @@ HBRUSH CreatePatternBrush(HBITMAP hbmp) {
     return wyn_handle_alloc(WYN_OBJ_BRUSH, b);
 }
 
+HBRUSH CreateHatchBrush(int fnStyle, COLORREF crColor) {
+    /* Win3.1 8x8 hatch masks: 0=HORZ, 1=VERT, 2=FDIAG, 3=BDIAG, 4=CROSS, 5=DIAGCROSS. */
+    static const uint8_t k_masks[6][8] = {
+        { 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00 }, /* HS_HORIZONTAL */
+        { 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08 }, /* HS_VERTICAL */
+        { 0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01 }, /* HS_FDIAGONAL */
+        { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 }, /* HS_BDIAGONAL */
+        { 0x08, 0x08, 0x08, 0xFF, 0x08, 0x08, 0x08, 0x08 }, /* HS_CROSS */
+        { 0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81 }, /* HS_DIAGCROSS */
+    };
+    if (fnStyle < 0 || fnStyle > 5) return CreateSolidBrush(crColor);
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 8, 8);
+    if (cairo_surface_status(s) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(s);
+        return CreateSolidBrush(crColor);
+    }
+    uint32_t fg = 0xFF000000U | ((uint32_t)GetRValue(crColor) << 16) |
+                  ((uint32_t)GetGValue(crColor) << 8) | GetBValue(crColor);
+    uint32_t *px = (uint32_t *)cairo_image_surface_get_data(s);
+    int stride = cairo_image_surface_get_stride(s) / 4;
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            px[y * stride + x] = ((k_masks[fnStyle][y] >> (7 - x)) & 1) ? fg : 0x00000000U;
+        }
+    }
+    cairo_surface_mark_dirty(s);
+    WynBrushObj *b = calloc(1, sizeof(*b));
+    if (!b) { cairo_surface_destroy(s); return CreateSolidBrush(crColor); }
+    b->style = BS_HATCHED;
+    b->color = crColor;
+    b->pattern = cairo_pattern_create_for_surface(s);
+    cairo_surface_destroy(s);
+    cairo_pattern_set_extend(b->pattern, CAIRO_EXTEND_REPEAT);
+    cairo_pattern_set_filter(b->pattern, CAIRO_FILTER_NEAREST);
+    return wyn_handle_alloc(WYN_OBJ_BRUSH, b);
+}
+
 HGDIOBJ SelectObject(HDC hdc, HGDIOBJ hgdiobj) {
     WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
     if (!dc || !hgdiobj) return 0;
@@ -840,6 +882,87 @@ HRGN CreateRectRgn(int x1, int y1, int x2, int y2) {
 HRGN CreateRectRgnIndirect(const RECT *lprc) {
     if (!lprc) return 0;
     return CreateRectRgn(lprc->left, lprc->top, lprc->right, lprc->bottom);
+}
+
+static int cmp_int(const void *a, const void *b) {
+    int ia = *(const int *)a, ib = *(const int *)b;
+    return (ia > ib) - (ia < ib);
+}
+
+HRGN CreatePolygonRgn(const POINT *lppt, int cPoints, int fnPolyFillMode) {
+    if (!lppt || cPoints < 3) return 0;
+    int min_y = lppt[0].y, max_y = lppt[0].y;
+    for (int i = 1; i < cPoints; ++i) {
+        if (lppt[i].y < min_y) min_y = lppt[i].y;
+        if (lppt[i].y > max_y) max_y = lppt[i].y;
+    }
+    cairo_region_t *rgn = cairo_region_create();
+    if (!rgn) return 0;
+    if (fnPolyFillMode == WINDING) {
+        int cap = cPoints * 2;
+        int *xs = malloc((size_t)cap * sizeof(int));
+        int *ws = malloc((size_t)cap * sizeof(int));
+        if (xs && ws) {
+            for (int y = min_y; y < max_y; ++y) {
+                double sy = (double)y + 0.5;
+                int n = 0;
+                for (int i = 0; i < cPoints; ++i) {
+                    const POINT *a = &lppt[i];
+                    const POINT *b = &lppt[(i + 1) % cPoints];
+                    if ((a->y <= sy && b->y > sy) || (b->y <= sy && a->y > sy)) {
+                        double t = (sy - a->y) / (double)(b->y - a->y);
+                        xs[n] = (int)(a->x + t * (double)(b->x - a->x));
+                        ws[n] = (b->y > a->y) ? 1 : -1;
+                        n++;
+                    }
+                }
+                for (int i = 1; i < n; ++i) {
+                    int tx = xs[i], tw = ws[i], j = i - 1;
+                    while (j >= 0 && xs[j] > tx) { xs[j + 1] = xs[j]; ws[j + 1] = ws[j]; j--; }
+                    xs[j + 1] = tx; ws[j + 1] = tw;
+                }
+                int wind = 0, x0 = 0;
+                for (int i = 0; i < n; ++i) {
+                    int prev = wind;
+                    wind += ws[i];
+                    if (prev == 0 && wind != 0) x0 = xs[i];
+                    else if (prev != 0 && wind == 0 && xs[i] > x0) {
+                        cairo_rectangle_int_t rc = { x0, y, xs[i] - x0, 1 };
+                        cairo_region_union_rectangle(rgn, &rc);
+                    }
+                }
+            }
+        }
+        free(xs); free(ws);
+    } else {
+        int *xs = malloc((size_t)cPoints * 2 * sizeof(int));
+        if (xs) {
+            for (int y = min_y; y < max_y; ++y) {
+                double sy = (double)y + 0.5;
+                int n = 0;
+                for (int i = 0; i < cPoints; ++i) {
+                    const POINT *a = &lppt[i];
+                    const POINT *b = &lppt[(i + 1) % cPoints];
+                    if ((a->y <= sy && b->y > sy) || (b->y <= sy && a->y > sy)) {
+                        double t = (sy - a->y) / (double)(b->y - a->y);
+                        xs[n++] = (int)(a->x + t * (double)(b->x - a->x));
+                    }
+                }
+                qsort(xs, (size_t)n, sizeof(int), cmp_int);
+                for (int i = 0; i + 1 < n; i += 2) {
+                    if (xs[i + 1] > xs[i]) {
+                        cairo_rectangle_int_t rc = { xs[i], y, xs[i + 1] - xs[i], 1 };
+                        cairo_region_union_rectangle(rgn, &rc);
+                    }
+                }
+            }
+        }
+        free(xs);
+    }
+    WynRegionObj *ro = calloc(1, sizeof(*ro));
+    if (!ro) { cairo_region_destroy(rgn); return 0; }
+    ro->rgn = rgn;
+    return wyn_handle_alloc(WYN_OBJ_RGN, ro);
 }
 
 void SetRectRgn(HRGN hrgn, int x1, int y1, int x2, int y2) {
@@ -1188,10 +1311,17 @@ BOOL PatBlt(HDC hdc, int nXLeft, int nYLeft, int nWidth, int nHeight, DWORD dwRo
         cairo_set_source_rgb(dc->cr, 0, 0, 0);
     } else if (dwRop == WHITENESS) {
         cairo_set_source_rgb(dc->cr, 1, 1, 1);
-    } else if (b && b->style == BS_PATTERN && b->pattern) {
+    } else if (b && (b->style == BS_PATTERN || b->style == BS_HATCHED) && b->pattern) {
         cairo_save(dc->cr);
+        if (b->style == BS_HATCHED && dc->bk_mode == OPAQUE) {
+            double r, g, bl;
+            wyn_colorref_to_rgb(dc->bk_color, &r, &g, &bl);
+            cairo_set_source_rgb(dc->cr, r, g, bl);
+            cairo_rectangle(dc->cr, nXLeft, nYLeft, nWidth, nHeight);
+            cairo_fill(dc->cr);
+        }
         cairo_matrix_t m;
-        cairo_matrix_init_identity(&m);
+        cairo_matrix_init_translate(&m, (double)-dc->brush_org_x, (double)-dc->brush_org_y);
         cairo_pattern_set_matrix(b->pattern, &m);
         cairo_set_source(dc->cr, b->pattern);
         cairo_rectangle(dc->cr, nXLeft, nYLeft, nWidth, nHeight);
@@ -1744,10 +1874,17 @@ int FillRect(HDC hDC, const RECT *lprc, HBRUSH hbr) {
     if (!dc || !lprc) return 0;
     COLORREF col = RGB(192, 192, 192);
     WynBrushObj *b = wyn_handle_get(hbr, WYN_OBJ_BRUSH);
-    if (b && b->style == BS_PATTERN && b->pattern) {
+    if (b && (b->style == BS_PATTERN || b->style == BS_HATCHED) && b->pattern) {
         cairo_save(dc->cr);
+        if (b->style == BS_HATCHED && dc->bk_mode == OPAQUE) {
+            double r, g, bl;
+            wyn_colorref_to_rgb(dc->bk_color, &r, &g, &bl);
+            cairo_set_source_rgb(dc->cr, r, g, bl);
+            cairo_rectangle(dc->cr, lprc->left, lprc->top, lprc->right - lprc->left, lprc->bottom - lprc->top);
+            cairo_fill(dc->cr);
+        }
         cairo_matrix_t m;
-        cairo_matrix_init_identity(&m);
+        cairo_matrix_init_translate(&m, (double)-dc->brush_org_x, (double)-dc->brush_org_y);
         cairo_pattern_set_matrix(b->pattern, &m);
         cairo_set_source(dc->cr, b->pattern);
         cairo_rectangle(dc->cr, lprc->left, lprc->top, lprc->right - lprc->left, lprc->bottom - lprc->top);
@@ -2366,15 +2503,104 @@ void wyn_draw_multiline_text(cairo_t *cr, const char *text, int x, int y, int w,
     cairo_restore(cr);
 }
 
-/* ---- Mapping mode, palette, metafile, and printer Escape shims ---- */
-BOOL SetWindowOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
-BOOL SetWindowExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
-DWORD GetWindowExt(HDC hdc) { (void)hdc; return MAKELONG(1, 1); }
-BOOL SetViewportOrg(HDC hdc, int X, int Y) { (void)hdc; (void)X; (void)Y; return TRUE; }
-BOOL SetViewportExt(HDC hdc, int nXExtent, int nYExtent) { (void)hdc; (void)nXExtent; (void)nYExtent; return TRUE; }
-DWORD GetViewportExt(HDC hdc) { (void)hdc; return MAKELONG(1, 1); }
-int  SetMapMode(HDC hdc, int fnMapMode) { (void)hdc; (void)fnMapMode; return MM_TEXT; }
-int  GetMapMode(HDC hdc) { (void)hdc; return MM_TEXT; }
+/* ---- Mapping mode, coordinate transforms, palette, metafile, and printer Escape shims ---- */
+static void dc_scale_params(const WynDCObj *dc, int *wx, int *wy, int *vx, int *vy) {
+    int mode = dc ? dc->map_mode : MM_TEXT;
+    /* Assume standard 96 DPI (~3.7795 px/mm). */
+    switch (mode) {
+        case MM_LOMETRIC:  *wx = 254;  *wy = -254;  *vx = 96; *vy = 96; break;
+        case MM_HIMETRIC:  *wx = 2540; *wy = -2540; *vx = 96; *vy = 96; break;
+        case MM_LOENGLISH: *wx = 100;  *wy = -100;  *vx = 96; *vy = 96; break;
+        case MM_HIENGLISH: *wx = 1000; *wy = -1000; *vx = 96; *vy = 96; break;
+        case MM_TWIPS:     *wx = 1440; *wy = -1440; *vx = 96; *vy = 96; break;
+        case MM_ISOTROPIC:
+        case MM_ANISOTROPIC:
+            *wx = (dc && dc->win_ext_x) ? dc->win_ext_x : 1;
+            *wy = (dc && dc->win_ext_y) ? dc->win_ext_y : 1;
+            *vx = (dc && dc->vp_ext_x) ? dc->vp_ext_x : 1;
+            *vy = (dc && dc->vp_ext_y) ? dc->vp_ext_y : 1;
+            break;
+        default:           *wx = 1; *wy = 1; *vx = 1; *vy = 1; break;
+    }
+}
+
+BOOL SetWindowOrg(HDC hdc, int X, int Y) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    dc->win_org_x = X;
+    dc->win_org_y = Y;
+    return TRUE;
+}
+BOOL SetWindowExt(HDC hdc, int nXExtent, int nYExtent) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || nXExtent == 0 || nYExtent == 0) return FALSE;
+    dc->win_ext_x = nXExtent;
+    dc->win_ext_y = nYExtent;
+    return TRUE;
+}
+DWORD GetWindowExt(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return MAKELONG(1, 1);
+    return MAKELONG((WORD)(short)dc->win_ext_x, (WORD)(short)dc->win_ext_y);
+}
+BOOL SetViewportOrg(HDC hdc, int X, int Y) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return FALSE;
+    dc->vp_org_x = X;
+    dc->vp_org_y = Y;
+    return TRUE;
+}
+BOOL SetViewportExt(HDC hdc, int nXExtent, int nYExtent) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || nXExtent == 0 || nYExtent == 0) return FALSE;
+    dc->vp_ext_x = nXExtent;
+    dc->vp_ext_y = nYExtent;
+    return TRUE;
+}
+DWORD GetViewportExt(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return MAKELONG(1, 1);
+    return MAKELONG((WORD)(short)dc->vp_ext_x, (WORD)(short)dc->vp_ext_y);
+}
+int SetMapMode(HDC hdc, int fnMapMode) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return MM_TEXT;
+    int prev = dc->map_mode ? dc->map_mode : MM_TEXT;
+    if (fnMapMode >= MM_TEXT && fnMapMode <= MM_ANISOTROPIC) {
+        dc->map_mode = fnMapMode;
+        if (fnMapMode == MM_TEXT) {
+            dc->win_ext_x = dc->win_ext_y = 1;
+            dc->vp_ext_x = dc->vp_ext_y = 1;
+        }
+    }
+    return prev;
+}
+int GetMapMode(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    return (dc && dc->map_mode) ? dc->map_mode : MM_TEXT;
+}
+BOOL LPtoDP(HDC hdc, POINT *lpPoints, int nCount) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpPoints || nCount <= 0) return FALSE;
+    int wx, wy, vx, vy;
+    dc_scale_params(dc, &wx, &wy, &vx, &vy);
+    for (int i = 0; i < nCount; ++i) {
+        lpPoints[i].x = (int)((long long)(lpPoints[i].x - dc->win_org_x) * vx / wx) + dc->vp_org_x;
+        lpPoints[i].y = (int)((long long)(lpPoints[i].y - dc->win_org_y) * vy / wy) + dc->vp_org_y;
+    }
+    return TRUE;
+}
+BOOL DPtoLP(HDC hdc, POINT *lpPoints, int nCount) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpPoints || nCount <= 0) return FALSE;
+    int wx, wy, vx, vy;
+    dc_scale_params(dc, &wx, &wy, &vx, &vy);
+    for (int i = 0; i < nCount; ++i) {
+        lpPoints[i].x = (int)((long long)(lpPoints[i].x - dc->vp_org_x) * wx / vx) + dc->win_org_x;
+        lpPoints[i].y = (int)((long long)(lpPoints[i].y - dc->vp_org_y) * wy / vy) + dc->win_org_y;
+    }
+    return TRUE;
+}
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl) { (void)lplgpl; return 0; }
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) { (void)hdc; (void)hpal; (void)bForceBackground; return 0; }
 UINT RealizePalette(HDC hdc) { (void)hdc; return 0; }
@@ -2418,7 +2644,14 @@ int IntersectClipRect(HDC hdc, int nLeftRect, int nTopRect, int nRightRect, int 
     return 2; /* SIMPLEREGION */
 }
 
-DWORD SetBrushOrg(HDC hdc, int nXOrg, int nYOrg) { (void)hdc; (void)nXOrg; (void)nYOrg; return 0; }
+DWORD SetBrushOrg(HDC hdc, int nXOrg, int nYOrg) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    DWORD prev = MAKELONG((WORD)(short)dc->brush_org_x, (WORD)(short)dc->brush_org_y);
+    dc->brush_org_x = nXOrg;
+    dc->brush_org_y = nYOrg;
+    return prev;
+}
 UINT GetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, LPPALETTEENTRY lppe) {
     (void)hpal; (void)iStart; (void)cEntries; (void)lppe;
     return 0;
