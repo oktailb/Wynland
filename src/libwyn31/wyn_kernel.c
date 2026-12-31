@@ -1,7 +1,9 @@
 #define _GNU_SOURCE
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -1256,4 +1258,159 @@ LONG RegSetValue(HKEY hKey, LPCSTR lpSubKey, DWORD dwType, LPCSTR lpData, DWORD 
     reg_set_entry_mem(path, buf);
     reg_save();
     return ERROR_SUCCESS;
+}
+
+/* ---- Shared DOS DTA directory enumeration helper (used by write/terminal/control) ---- */
+typedef struct __attribute__((packed)) WynDosDta {
+    BYTE  Reserved[21];
+    BYTE  Attrib;
+    WORD  Time;
+    WORD  Date;
+    DWORD Length;
+    char  szName[13];
+    char  dummy[1];
+} WynDosDta;
+
+typedef struct WynDosFindSlot {
+    int  active;
+    DIR *dir;
+    char dirpath[PATH_MAX];
+    char pattern[260];
+    WORD attr_mask;
+} WynDosFindSlot;
+
+#define WYN_MAX_DOS_FINDS 8
+static WynDosFindSlot g_dos_finds[WYN_MAX_DOS_FINDS];
+
+static void dos_time_pack(time_t t, WORD *wDate, WORD *wTime) {
+    struct tm *lt = localtime(&t);
+    if (!lt) {
+        if (wDate) *wDate = 0;
+        if (wTime) *wTime = 0;
+        return;
+    }
+    int yr = lt->tm_year + 1900;
+    if (yr < 1980) yr = 1980;
+    if (wDate) *wDate = (WORD)(((yr - 1980) << 9) | ((lt->tm_mon + 1) << 5) | lt->tm_mday);
+    if (wTime) *wTime = (WORD)((lt->tm_hour << 11) | (lt->tm_min << 5) | (lt->tm_sec / 2));
+}
+
+static BYTE dos_stat_attr(const struct stat *st, const char *name) {
+    BYTE a = 0;
+    if (S_ISDIR(st->st_mode)) a |= 0x10;
+    else a |= 0x20;
+    if (!(st->st_mode & 0222)) a |= 0x01;
+    if (name && name[0] == '.' && strcmp(name, ".") != 0 && strcmp(name, "..") != 0) a |= 0x02;
+    return a;
+}
+
+static void dos_spec_to_posix(const char *in, char *out, size_t out_sz) {
+    const char *p = in;
+    if (p[0] && p[1] == ':') p += 2;
+    size_t o = 0;
+    for (; *p && o + 1 < out_sz; ++p) {
+        out[o++] = (*p == '\\') ? '/' : *p;
+    }
+    out[o] = '\0';
+}
+
+static int dos_find_fill(WynDosFindSlot *fs, WynDosDta *dta) {
+    struct dirent *de;
+    while ((de = readdir(fs->dir)) != NULL) {
+        if (strcmp(fs->pattern, "*.*") != 0 && strcmp(fs->pattern, "*") != 0 &&
+            fnmatch(fs->pattern, de->d_name, FNM_CASEFOLD) != 0) {
+            continue;
+        }
+        char full[PATH_MAX + 260];
+        size_t dl = strlen(fs->dirpath);
+        if (dl == 1 && fs->dirpath[0] == '/') snprintf(full, sizeof(full), "/%s", de->d_name);
+        else snprintf(full, sizeof(full), "%s/%s", fs->dirpath, de->d_name);
+        struct stat st;
+        if (stat(full, &st) != 0) continue;
+        BYTE attr = dos_stat_attr(&st, de->d_name);
+        if ((attr & 0x10) && !(fs->attr_mask & 0x10)) continue;
+        if ((attr & 0x02) && !(fs->attr_mask & 0x02)) continue;
+        WORD ddate = 0, dtime = 0;
+        dos_time_pack(st.st_mtime, &ddate, &dtime);
+        dta->Attrib = attr;
+        dta->Date = ddate;
+        dta->Time = dtime;
+        dta->Length = S_ISDIR(st.st_mode) ? 0 : (DWORD)st.st_size;
+        snprintf(dta->szName, sizeof(dta->szName), "%.12s", de->d_name);
+        return 0;
+    }
+    closedir(fs->dir);
+    fs->dir = NULL;
+    fs->active = 0;
+    return 18; /* ERROR_NO_MORE_FILES */
+}
+
+int wyn_dos_find_first(void *lpDTA, const char *szFileSpec, unsigned short attrib) {
+    WynDosDta *dta = (WynDosDta *)lpDTA;
+    if (!dta || !szFileSpec || !szFileSpec[0]) return 2;
+    memset(dta, 0, sizeof(*dta));
+
+    char spec[PATH_MAX];
+    dos_spec_to_posix(szFileSpec, spec, sizeof(spec));
+    char dirpath[PATH_MAX];
+    char pat[260];
+    char *slash = strrchr(spec, '/');
+    if (slash) {
+        if (slash == spec) {
+            strcpy(dirpath, "/");
+        } else {
+            size_t dl = (size_t)(slash - spec);
+            if (dl >= sizeof(dirpath)) dl = sizeof(dirpath) - 1;
+            memcpy(dirpath, spec, dl);
+            dirpath[dl] = '\0';
+        }
+        snprintf(pat, sizeof(pat), "%.259s", slash + 1);
+    } else {
+        strcpy(dirpath, ".");
+        snprintf(pat, sizeof(pat), "%.259s", spec);
+    }
+    if (!pat[0]) strcpy(pat, "*");
+
+    if (!strchr(pat, '*') && !strchr(pat, '?')) {
+        struct stat st;
+        if (stat(spec, &st) != 0) return 2;
+        const char *base = slash ? slash + 1 : spec;
+        WORD ddate = 0, dtime = 0;
+        dos_time_pack(st.st_mtime, &ddate, &dtime);
+        dta->Attrib = dos_stat_attr(&st, base);
+        dta->Date = ddate;
+        dta->Time = dtime;
+        dta->Length = S_ISDIR(st.st_mode) ? 0 : (DWORD)st.st_size;
+        snprintf(dta->szName, sizeof(dta->szName), "%.12s", base);
+        dta->Reserved[0] = 0xFF;
+        return 0;
+    }
+
+    DIR *d = opendir(dirpath);
+    if (!d) return 3;
+    int slot = -1;
+    for (int i = 0; i < WYN_MAX_DOS_FINDS; ++i) {
+        if (!g_dos_finds[i].active) { slot = i; break; }
+    }
+    if (slot < 0) {
+        slot = 0;
+        if (g_dos_finds[0].dir) closedir(g_dos_finds[0].dir);
+    }
+    g_dos_finds[slot].active = 1;
+    g_dos_finds[slot].dir = d;
+    snprintf(g_dos_finds[slot].dirpath, sizeof(g_dos_finds[slot].dirpath), "%s", dirpath);
+    snprintf(g_dos_finds[slot].pattern, sizeof(g_dos_finds[slot].pattern), "%s", pat);
+    g_dos_finds[slot].attr_mask = attrib;
+    dta->Reserved[0] = (BYTE)slot;
+    return dos_find_fill(&g_dos_finds[slot], dta);
+}
+
+int wyn_dos_find_next(void *lpDTA) {
+    WynDosDta *dta = (WynDosDta *)lpDTA;
+    if (!dta) return 18;
+    int slot = (int)dta->Reserved[0];
+    if (slot < 0 || slot >= WYN_MAX_DOS_FINDS || !g_dos_finds[slot].active || !g_dos_finds[slot].dir) {
+        return 18;
+    }
+    return dos_find_fill(&g_dos_finds[slot], dta);
 }

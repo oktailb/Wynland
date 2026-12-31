@@ -66,8 +66,14 @@ int FpeRenameSzFfname(const char *a, const char *b) { return (a && b && rename(a
 int CchReadDoshnd(int fh, void *buf, int cb) { ssize_t n = read(fh, buf, (size_t)cb); return n > 0 ? (int)n : 0; }
 int CchWriteDoshnd(int fh, const void *buf, int cb) { ssize_t n = write(fh, buf, (size_t)cb); return n > 0 ? (int)n : 0; }
 long DwSeekDw(int fh, long pos, int whence) { return (long)lseek(fh, pos, whence); }
-int FFirst(void *dta, const char *pat, int attr) { (void)dta;(void)pat;(void)attr; return -1; }
-int FNext(void *dta) { (void)dta; return -1; }
+extern int wyn_dos_find_first(void *lpDTA, const char *szFileSpec, unsigned short attrib);
+extern int wyn_dos_find_next(void *lpDTA);
+int FFirst(void *dta, const char *pat, int attr) {
+    return wyn_dos_find_first(dta, pat, (unsigned short)attr);
+}
+int FNext(void *dta) {
+    return wyn_dos_find_next(dta);
+}
 
 /* Missing Win16 / Write helpers */
 BOOL fError = FALSE;

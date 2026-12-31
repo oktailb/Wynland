@@ -159,8 +159,14 @@ void doscall(void) {
 
 void DosSetDTAAddress(LPVOID dta) { g_cur_dta = dta; }
 LPVOID DosGetDTAAddress(void) { return g_cur_dta; }
-int DosFindFirst(LPVOID fcb, LPCSTR spec, WORD attr) { (void)fcb; (void)spec; (void)attr; return 0; }
-int DosFindNext(LPVOID fcb) { (void)fcb; return 0; }
+extern int wyn_dos_find_first(void *lpDTA, const char *szFileSpec, unsigned short attrib);
+extern int wyn_dos_find_next(void *lpDTA);
+int DosFindFirst(LPVOID fcb, LPCSTR spec, WORD attr) {
+    return wyn_dos_find_first(fcb, spec, attr);
+}
+int DosFindNext(LPVOID fcb) {
+    return wyn_dos_find_next(fcb);
+}
 
 /* ---- Linux-backed Fonts dialog (uses original DLG_FONT template + fc-list) ---- */
 BOOL CALLBACK FontDlg(HWND hDlg, UINT wMsg, WPARAM wParam, LPARAM lParam) {

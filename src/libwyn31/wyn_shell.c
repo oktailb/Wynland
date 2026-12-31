@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/sysinfo.h>
 #include <unistd.h>
 
 #ifndef PATH_MAX
@@ -509,7 +510,18 @@ UINT GetSystemDirectory(LPSTR lpBuffer, UINT uSize) {
 }
 
 UINT GetDriveType(int nDrive) { return (nDrive == 2) ? DRIVE_FIXED : 0; }
-DWORD GetFreeSpace(UINT wFlags) { (void)wFlags; return 64U * 1024U * 1024U; }
+DWORD GetFreeSpace(UINT wFlags) {
+    (void)wFlags;
+    struct sysinfo si;
+    if (sysinfo(&si) == 0) {
+        unsigned long long free_bytes =
+            ((unsigned long long)si.freeram + (unsigned long long)si.bufferram) *
+            (unsigned long long)si.mem_unit;
+        if (free_bytes > 0x7FFFFFFFULL) free_bytes = 0x7FFFFFFFULL;
+        return (DWORD)free_bytes;
+    }
+    return 64U * 1024U * 1024U;
+}
 UINT GetDoubleClickTime(void) {
     UINT v = GetProfileInt("windows", "DoubleClickSpeed", 400);
     return (v >= 100 && v <= 5000) ? v : 400;
