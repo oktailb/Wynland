@@ -1099,6 +1099,14 @@ BOOL DeleteObject(HGDIOBJ hObject) {
         wyn_handle_free(hObject);
         return TRUE;
     }
+    if (t == WYN_OBJ_PALETTE) {
+        WynPaletteObj *po = wyn_handle_get(hObject, WYN_OBJ_PALETTE);
+        if (!po) return TRUE;
+        free(po->entries);
+        free(po);
+        wyn_handle_free(hObject);
+        return TRUE;
+    }
     return FALSE;
 }
 
@@ -2601,15 +2609,57 @@ BOOL DPtoLP(HDC hdc, POINT *lpPoints, int nCount) {
     }
     return TRUE;
 }
-HPALETTE CreatePalette(const LOGPALETTE *lplgpl) { (void)lplgpl; return 0; }
-HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) { (void)hdc; (void)hpal; (void)bForceBackground; return 0; }
-UINT RealizePalette(HDC hdc) { (void)hdc; return 0; }
-void AnimatePalette(HPALETTE hpal, UINT iStartIndex, UINT cEntries, const PALETTEENTRY *ppe) {
-    (void)hpal; (void)iStartIndex; (void)cEntries; (void)ppe;
+HPALETTE CreatePalette(const LOGPALETTE *lplgpl) {
+    if (!lplgpl || lplgpl->palNumEntries == 0) return 0;
+    WynPaletteObj *po = calloc(1, sizeof(*po));
+    if (!po) return 0;
+    po->count = (int)lplgpl->palNumEntries;
+    po->entries = calloc((size_t)po->count, sizeof(PALETTEENTRY));
+    if (!po->entries) {
+        free(po);
+        return 0;
+    }
+    memcpy(po->entries, lplgpl->palPalEntry, (size_t)po->count * sizeof(PALETTEENTRY));
+    return wyn_handle_alloc(WYN_OBJ_PALETTE, po);
 }
+
+HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground) {
+    (void)bForceBackground;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    HPALETTE prev = dc->selected_palette;
+    dc->selected_palette = hpal;
+    return prev;
+}
+
+UINT RealizePalette(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !dc->selected_palette) return 0;
+    WynPaletteObj *po = wyn_handle_get(dc->selected_palette, WYN_OBJ_PALETTE);
+    return po ? (UINT)po->count : 0;
+}
+
+void AnimatePalette(HPALETTE hpal, UINT iStartIndex, UINT cEntries, const PALETTEENTRY *ppe) {
+    SetPaletteEntries(hpal, iStartIndex, cEntries, ppe);
+}
+
 UINT GetNearestPaletteIndex(HPALETTE hpal, COLORREF crColor) {
-    (void)hpal; (void)crColor;
-    return 0;
+    WynPaletteObj *po = wyn_handle_get(hpal, WYN_OBJ_PALETTE);
+    if (!po || po->count <= 0) return 0;
+    int tr = GetRValue(crColor), tg = GetGValue(crColor), tb = GetBValue(crColor);
+    int best_idx = 0;
+    int best_dist = 0x7FFFFFFF;
+    for (int i = 0; i < po->count; ++i) {
+        int dr = (int)po->entries[i].peRed - tr;
+        int dg = (int)po->entries[i].peGreen - tg;
+        int db = (int)po->entries[i].peBlue - tb;
+        int d = dr * dr + dg * dg + db * db;
+        if (d < best_dist) {
+            best_dist = d;
+            best_idx = i;
+        }
+    }
+    return (UINT)best_idx;
 }
 int  Escape(HDC hdc, int nEscape, int cbInput, LPCSTR lpvInData, void *lpvOutData) {
     (void)hdc; (void)nEscape; (void)cbInput; (void)lpvInData; (void)lpvOutData;
@@ -2659,8 +2709,150 @@ DWORD GetBrushOrg(HDC hdc) {
     return MAKELONG((WORD)(short)dc->brush_org_x, (WORD)(short)dc->brush_org_y);
 }
 UINT GetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, LPPALETTEENTRY lppe) {
-    (void)hpal; (void)iStart; (void)cEntries; (void)lppe;
-    return 0;
+    WynPaletteObj *po = wyn_handle_get(hpal, WYN_OBJ_PALETTE);
+    if (!po || (int)iStart >= po->count) return 0;
+    UINT avail = (UINT)(po->count - (int)iStart);
+    UINT n = cEntries < avail ? cEntries : avail;
+    if (lppe && n > 0) {
+        memcpy(lppe, po->entries + iStart, (size_t)n * sizeof(PALETTEENTRY));
+    }
+    return n;
+}
+
+UINT SetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, const PALETTEENTRY *lppe) {
+    WynPaletteObj *po = wyn_handle_get(hpal, WYN_OBJ_PALETTE);
+    if (!po || !lppe || (int)iStart >= po->count) return 0;
+    UINT avail = (UINT)(po->count - (int)iStart);
+    UINT n = cEntries < avail ? cEntries : avail;
+    if (n > 0) {
+        memcpy(po->entries + iStart, lppe, (size_t)n * sizeof(PALETTEENTRY));
+    }
+    return n;
+}
+
+int StretchDIBits(HDC hdc, int XDest, int YDest, int nDestWidth, int nDestHeight,
+                  int XSrc, int YSrc, int nSrcWidth, int nSrcHeight,
+                  const void *lpBits, const BITMAPINFO *lpBitsInfo, UINT iUsage, DWORD dwRop) {
+    (void)iUsage; (void)dwRop;
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc || !lpBits || !lpBitsInfo || nSrcWidth == 0 || nSrcHeight == 0 ||
+        nDestWidth == 0 || nDestHeight == 0) {
+        return 0;
+    }
+    int sw = nSrcWidth > 0 ? nSrcWidth : -nSrcWidth;
+    int sh = nSrcHeight > 0 ? nSrcHeight : -nSrcHeight;
+    int bh = lpBitsInfo->bmiHeader.biHeight;
+    int abs_bh = bh >= 0 ? bh : -bh;
+    cairo_surface_t *tmp = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, sw, sh);
+    if (cairo_surface_status(tmp) != CAIRO_STATUS_SUCCESS) {
+        cairo_surface_destroy(tmp);
+        return 0;
+    }
+    cairo_surface_flush(tmp);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(tmp);
+    int stride_px = cairo_image_surface_get_stride(tmp) / 4;
+    decode_dib_rows_into(dst, stride_px, 0, 0, sw, sh, XSrc, YSrc,
+                         abs_bh > 0 ? abs_bh : sh,
+                         (const uint8_t *)lpBits, lpBitsInfo, bh > 0);
+    cairo_surface_mark_dirty(tmp);
+
+    cairo_save(dc->cr);
+    cairo_translate(dc->cr, (double)XDest, (double)YDest);
+    cairo_scale(dc->cr, (double)nDestWidth / (double)sw, (double)nDestHeight / (double)sh);
+    cairo_set_source_surface(dc->cr, tmp, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(dc->cr),
+                             (dc->stretch_mode == 4) ? CAIRO_FILTER_BILINEAR : CAIRO_FILTER_NEAREST);
+    cairo_rectangle(dc->cr, 0, 0, sw, sh);
+    cairo_fill(dc->cr);
+    cairo_restore(dc->cr);
+    cairo_surface_destroy(tmp);
+    mark_dc_dirty(dc);
+    return sh;
+}
+
+LONG SetBitmapBits(HBITMAP hbmp, DWORD cbBuffer, const void *lpvBits) {
+    WynBitmapObj *b = wyn_handle_get(hbmp, WYN_OBJ_BITMAP);
+    if (!b || !b->surface || !lpvBits || cbBuffer == 0) return 0;
+    const uint8_t *src = (const uint8_t *)lpvBits;
+    cairo_surface_flush(b->surface);
+    uint32_t *dst = (uint32_t *)cairo_image_surface_get_data(b->surface);
+    int stride_px = cairo_image_surface_get_stride(b->surface) / 4;
+    LONG written = 0;
+    if (b->bpp == 1) {
+        int row_bytes = ((b->width + 15) / 16) * 2;
+        for (int y = 0; y < b->height; ++y) {
+            if ((DWORD)(written + row_bytes) > cbBuffer) break;
+            const uint8_t *row = src + written;
+            for (int x = 0; x < b->width; ++x) {
+                int bit = (row[x >> 3] >> (7 - (x & 7))) & 1;
+                dst[y * stride_px + x] = bit ? 0xFFFFFFFFU : 0xFF000000U;
+            }
+            written += row_bytes;
+        }
+    } else if (b->bpp == 24) {
+        int row_bytes = ((b->width * 3 + 1) / 2) * 2;
+        for (int y = 0; y < b->height; ++y) {
+            if ((DWORD)(written + row_bytes) > cbBuffer) break;
+            const uint8_t *row = src + written;
+            for (int x = 0; x < b->width; ++x) {
+                dst[y * stride_px + x] = 0xFF000000U |
+                    ((uint32_t)row[x * 3 + 2] << 16) |
+                    ((uint32_t)row[x * 3 + 1] << 8) |
+                    (uint32_t)row[x * 3];
+            }
+            written += row_bytes;
+        }
+    } else {
+        int row_bytes = b->width * 4;
+        for (int y = 0; y < b->height; ++y) {
+            if ((DWORD)(written + row_bytes) > cbBuffer) break;
+            memcpy(dst + y * stride_px, src + written, (size_t)row_bytes);
+            written += row_bytes;
+        }
+    }
+    cairo_surface_mark_dirty(b->surface);
+    return written;
+}
+
+DWORD SetBitmapDimension(HBITMAP hbmp, int nWidth, int nHeight) {
+    WynBitmapObj *b = wyn_handle_get(hbmp, WYN_OBJ_BITMAP);
+    if (!b) return 0;
+    DWORD prev = MAKELONG((WORD)(short)b->dim_w, (WORD)(short)b->dim_h);
+    b->dim_w = nWidth;
+    b->dim_h = nHeight;
+    return prev;
+}
+
+DWORD GetBitmapDimension(HBITMAP hbmp) {
+    WynBitmapObj *b = wyn_handle_get(hbmp, WYN_OBJ_BITMAP);
+    if (!b) return 0;
+    return MAKELONG((WORD)(short)b->dim_w, (WORD)(short)b->dim_h);
+}
+
+int SetStretchBltMode(HDC hdc, int nStretchMode) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    int prev = dc->stretch_mode ? dc->stretch_mode : 1;
+    dc->stretch_mode = nStretchMode;
+    return prev;
+}
+
+int GetStretchBltMode(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    return dc ? (dc->stretch_mode ? dc->stretch_mode : 1) : 0;
+}
+
+int SetPolyFillMode(HDC hdc, int nPolyFillMode) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    int prev = dc->poly_fill_mode ? dc->poly_fill_mode : 1;
+    dc->poly_fill_mode = nPolyFillMode;
+    return prev;
+}
+
+int GetPolyFillMode(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    return dc ? (dc->poly_fill_mode ? dc->poly_fill_mode : 1) : 0;
 }
 UINT UpdateColors(HDC hdc) { (void)hdc; return 0; }
 COLORREF PALETTEINDEX(int i) { return RGB((i * 17) & 255, (i * 53) & 255, (i * 97) & 255); }
@@ -2672,8 +2864,49 @@ HBITMAP CreateBitmapIndirect(const BITMAP *lpbm) {
 }
 
 LONG GetBitmapBits(HBITMAP hbmp, LONG cbBuffer, void *lpvBits) {
-    (void)hbmp; (void)cbBuffer; (void)lpvBits;
-    return 0;
+    WynBitmapObj *b = wyn_handle_get(hbmp, WYN_OBJ_BITMAP);
+    if (!b || !b->surface || !lpvBits || cbBuffer <= 0) return 0;
+    uint8_t *dst = (uint8_t *)lpvBits;
+    cairo_surface_flush(b->surface);
+    const uint32_t *src = (const uint32_t *)cairo_image_surface_get_data(b->surface);
+    int stride_px = cairo_image_surface_get_stride(b->surface) / 4;
+    LONG read = 0;
+    if (b->bpp == 1) {
+        int row_bytes = ((b->width + 15) / 16) * 2;
+        for (int y = 0; y < b->height; ++y) {
+            if (read + row_bytes > cbBuffer) break;
+            uint8_t *row = dst + read;
+            memset(row, 0, (size_t)row_bytes);
+            for (int x = 0; x < b->width; ++x) {
+                uint32_t px = src[y * stride_px + x];
+                int lum = (int)(((px >> 16) & 0xFFU) + ((px >> 8) & 0xFFU) + (px & 0xFFU));
+                if (lum >= 384) row[x >> 3] |= (uint8_t)(1U << (7 - (x & 7)));
+            }
+            read += row_bytes;
+        }
+    } else if (b->bpp == 24) {
+        int row_bytes = ((b->width * 3 + 1) / 2) * 2;
+        for (int y = 0; y < b->height; ++y) {
+            if (read + row_bytes > cbBuffer) break;
+            uint8_t *row = dst + read;
+            memset(row, 0, (size_t)row_bytes);
+            for (int x = 0; x < b->width; ++x) {
+                uint32_t px = src[y * stride_px + x];
+                row[x * 3]     = (uint8_t)(px & 0xFFU);
+                row[x * 3 + 1] = (uint8_t)((px >> 8) & 0xFFU);
+                row[x * 3 + 2] = (uint8_t)((px >> 16) & 0xFFU);
+            }
+            read += row_bytes;
+        }
+    } else {
+        int row_bytes = b->width * 4;
+        for (int y = 0; y < b->height; ++y) {
+            if (read + row_bytes > cbBuffer) break;
+            memcpy(dst + read, src + y * stride_px, (size_t)row_bytes);
+            read += row_bytes;
+        }
+    }
+    return read;
 }
 
 HDC CreateDC(LPCSTR lpszDriver, LPCSTR lpszDevice, LPCSTR lpszOutput, const void *lpInitData) {

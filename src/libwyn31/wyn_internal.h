@@ -22,6 +22,7 @@ typedef enum WynObjType {
     WYN_OBJ_MENU,
     WYN_OBJ_ACCEL,
     WYN_OBJ_RGN,
+    WYN_OBJ_PALETTE,
 } WynObjType;
 
 /* Handle table (IDs 1..65534). */
@@ -45,6 +46,8 @@ typedef struct WynBitmapObj {
     int              width;
     int              height;
     int              bpp;
+    int              dim_w;
+    int              dim_h;
     cairo_surface_t *surface; /* CAIRO_FORMAT_ARGB32 */
     int              is_stock;
 } WynBitmapObj;
@@ -66,6 +69,11 @@ typedef struct WynBrushObj {
 typedef struct WynRegionObj {
     cairo_region_t  *rgn;
 } WynRegionObj;
+
+typedef struct WynPaletteObj {
+    int           count;
+    PALETTEENTRY *entries;
+} WynPaletteObj;
 
 typedef struct WynFontObj {
     char family[64];
@@ -118,6 +126,9 @@ typedef struct WynDCObj {
     int              vp_org_x, vp_org_y;
     int              vp_ext_x, vp_ext_y;
     int              brush_org_x, brush_org_y;
+    int              stretch_mode;
+    int              poly_fill_mode;
+    HPALETTE         selected_palette;
     HWND             hwnd;
     int              client_only;
     cairo_region_t  *clip_rgn;

@@ -132,12 +132,7 @@ BOOL GetCharABCWidths(HDC hdc, UINT first, UINT last, LPABC abc) {
     return TRUE;
 }
 /* GetClipBox is provided by libwyn31 (wyn_gdi.c). */
-int StretchDIBits(HDC hdc, int x, int y, int w, int h, int sx, int sy, int sw, int sh,
-                  const void *bits, const BITMAPINFO *bmi, UINT usage, DWORD rop) {
-    (void)hdc;(void)x;(void)y;(void)w;(void)h;(void)sx;(void)sy;(void)sw;(void)sh;
-    (void)bits;(void)bmi;(void)usage;(void)rop;
-    return 0;
-}
+/* StretchDIBits is provided by libwyn31 (wyn_gdi.c). */
 /* GetMenuState is provided by libwyn31 (wyn_user.c). */
 UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {
     (void)d;
@@ -158,10 +153,7 @@ void GlobalNotify(FARPROC p) { (void)p; }
 LPVOID LockSegment(UINT s) { (void)s; return NULL; }
 void UnlockSegment(UINT s) { (void)s; }
 /* SelectClipRgn is provided by libwyn31 (wyn_gdi.c). */
-LONG SetBitmapBits(HBITMAP hbm, DWORD cb, const void *bits) { (void)hbm;(void)cb;(void)bits; return 0; }
-DWORD SetBitmapDimension(HBITMAP hbm, int w, int h) { (void)hbm; return MAKELONG(w, h); }
-int SetPolyFillMode(HDC hdc, int mode) { (void)hdc; return mode; }
-int SetStretchBltMode(HDC hdc, int mode) { (void)hdc; return mode; }
+/* SetBitmapBits, SetBitmapDimension, SetPolyFillMode, SetStretchBltMode are provided by libwyn31 (wyn_gdi.c). */
 /* TrackPopupMenu is provided by libwyn31 (wyn_user.c). */
 
 /* OLE 1.0 server + Registry stubs */

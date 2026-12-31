@@ -114,8 +114,7 @@ UINT LocalFreeze(UINT d) { (void)d; return 0; }
 UINT LocalMelt(UINT d) { (void)d; return 0; }
 /* OutputDebugString is provided by libwyn31 (wyn_kernel.c). */
 /* SelectClipRgn is provided by libwyn31 (wyn_gdi.c). */
-DWORD SetBitmapDimension(HBITMAP h, int w, int hgt) { (void)h; return MAKELONG(w, hgt); }
-int SetStretchBltMode(HDC h, int m) { (void)h; return m; }
+/* SetBitmapDimension, SetStretchBltMode are provided by libwyn31 (wyn_gdi.c). */
 int SetTextJustification(HDC h, int be, int bc) { (void)h;(void)be;(void)bc; return 1; }
 
 /* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */

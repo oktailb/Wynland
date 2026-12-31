@@ -22,8 +22,7 @@ LPARAM MAKELPARAM(WORD l, WORD h) {
     return (LPARAM)(((DWORD)l & 0xFFFFU) | (((DWORD)h & 0xFFFFU) << 16));
 }
 
-int SetStretchBltMode(HDC hdc, int nStretchMode) { (void)hdc; (void)nStretchMode; return 1; }
-/* CreatePatternBrush is provided by libwyn31 (wyn_gdi.c). */
+/* SetStretchBltMode, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
 /* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 
 OLESTATUS OleRegisterServer(LPCSTR a, LPOLESERVER s, LHSERVER *lh, HINSTANCE hi, UINT u) {

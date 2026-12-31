@@ -1943,6 +1943,19 @@ BOOL    DragQueryPoint(HANDLE hDrop, LPPOINT lppt);
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl);
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground);
 UINT    RealizePalette(HDC hdc);
+UINT    GetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, LPPALETTEENTRY lppe);
+UINT    SetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, const PALETTEENTRY *lppe);
+int     StretchDIBits(HDC hdc, int XDest, int YDest, int nDestWidth, int nDestHeight,
+                      int XSrc, int YSrc, int nSrcWidth, int nSrcHeight,
+                      const void *lpBits, const BITMAPINFO *lpBitsInfo, UINT iUsage, DWORD dwRop);
+LONG    SetBitmapBits(HBITMAP hbmp, DWORD cbBuffer, const void *lpvBits);
+LONG    GetBitmapBits(HBITMAP hbmp, LONG cbBuffer, void *lpvBits);
+DWORD   SetBitmapDimension(HBITMAP hbmp, int nWidth, int nHeight);
+DWORD   GetBitmapDimension(HBITMAP hbmp);
+int     SetStretchBltMode(HDC hdc, int nStretchMode);
+int     GetStretchBltMode(HDC hdc);
+int     SetPolyFillMode(HDC hdc, int nPolyFillMode);
+int     GetPolyFillMode(HDC hdc);
 int     Escape(HDC hdc, int nEscape, int cbInput, LPCSTR lpvInData, void *lpvOutData);
 BOOL    PlayMetaFile(HDC hdc, HMETAFILE hmf);
 HMETAFILE CopyMetaFile(HMETAFILE hmfSrc, LPCSTR lpszFile);

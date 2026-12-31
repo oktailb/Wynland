@@ -23,9 +23,4 @@ UINT LocalCompact(UINT uMinFree) {
 
 /* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 
-int SetStretchBltMode(HDC hdc, int nStretchMode) {
-    (void)hdc; (void)nStretchMode;
-    return 1;
-}
-
-/* CreatePatternBrush is provided by libwyn31 (wyn_gdi.c). */
+/* SetStretchBltMode, CreatePatternBrush are provided by libwyn31 (wyn_gdi.c). */
