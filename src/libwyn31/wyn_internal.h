@@ -237,6 +237,7 @@ int              wyn_menu_hit_bar(WynWindow *win, int mx, int my);
 /* User internal helpers. */
 void             wyn_user_init(HINSTANCE hinst);
 void             wyn_user_shutdown(void);
+void             wyn_seed_default_extensions(void);
 void             wyn_audio_message_beep(UINT uType);
 void             wyn_audio_maybe_play_startup(void);
 void             wyn_audio_shutdown(void);

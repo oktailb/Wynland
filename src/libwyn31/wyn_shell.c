@@ -290,6 +290,27 @@ static const char *builtin_assoc_for_ext(const char *ext) {
     return NULL;
 }
 
+void wyn_seed_default_extensions(void) {
+    static const struct { const char *ext; const char *cmd; } k_defaults[] = {
+        { "txt", "notepad.exe ^.txt" },
+        { "ini", "notepad.exe ^.ini" },
+        { "log", "notepad.exe ^.log" },
+        { "wri", "write.exe ^.wri" },
+        { "crd", "cardfile.exe ^.crd" },
+        { "cal", "calendar.exe ^.cal" },
+        { "bmp", "pbrush.exe ^.bmp" },
+        { "pcx", "pbrush.exe ^.pcx" },
+        { "trm", "terminal.exe ^.trm" },
+        { NULL, NULL }
+    };
+    char existing[128];
+    for (int i = 0; k_defaults[i].ext; ++i) {
+        if (GetProfileString("extensions", k_defaults[i].ext, "", existing, (int)sizeof(existing)) == 0) {
+            WriteProfileString("extensions", k_defaults[i].ext, k_defaults[i].cmd);
+        }
+    }
+}
+
 static int split_simple_args(const char *params, char *buf, size_t buf_sz,
                              const char **argv, int max_args, int argc) {
     if (!params || !params[0] || !buf || buf_sz == 0) return argc;

@@ -3432,6 +3432,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 void wyn_user_init(HINSTANCE hinst) {
     g_hinst = hinst;
     load_sys_colors_from_ini();
+    wyn_seed_default_extensions();
     WNDCLASS wc;
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc = std_control_proc;
