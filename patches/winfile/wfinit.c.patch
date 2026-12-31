@@ -9,3 +9,47 @@
  
  					if (ls.dwSize != sizeof(FMS_LOAD) || !ls.hMenu)
  						goto LoadFail;
+@@ -633,30 +633,20 @@
+ 	pint = (PINT)&pwin->rc;		// start by filling the rect
+ 
+ 	while (*szBuf && count < 11) {
+-
+-#if 0
+-		case (count)
+-
+-		case 4:
+-			pint = (PINT)&pwin->pt;	// now fill the point
+-			break;
+-		case 6:
+-			pint = &pwin->sw;		// and the show window
+-			break;
+-		case 7:
+-			pint = &pwin->view;
+-			break;
+-		case 8:
+-			pint = &pwin->sort;
+-			break;
+-		case 9:
+-			pint = &pwin->attribs;
+-			break;
++		int val = atoi(szBuf);
++		switch (count) {
++		case 0: pwin->rc.left = val; break;
++		case 1: pwin->rc.top = val; break;
++		case 2: pwin->rc.right = val; break;
++		case 3: pwin->rc.bottom = val; break;
++		case 4: pwin->pt.x = val; break;
++		case 5: pwin->pt.y = val; break;
++		case 6: pwin->sw = (WORD)val; break;
++		case 7: pwin->view = (WORD)val; break;
++		case 8: pwin->sort = (WORD)val; break;
++		case 9: pwin->attribs = (WORD)val; break;
++		case 10: pwin->split = (WORD)val; break;
+ 		}
+-#endif
+-
+-
+-		*pint++ = atoi(szBuf);	// advance to next field
+ 
+ 		while (*szBuf && *szBuf != ',')
+ 			szBuf++;

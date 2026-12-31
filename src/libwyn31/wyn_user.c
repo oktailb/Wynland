@@ -3050,8 +3050,42 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 win->lb_cap = ncap;
             }
             int pos = win->lb_count;
-            if (msg == LB_INSERTSTRING && (SHORT)wp >= 0 && (int)(SHORT)wp < win->lb_count) {
-                pos = (int)(SHORT)wp;
+            if (msg == LB_INSERTSTRING) {
+                if ((SHORT)wp >= 0 && (int)(SHORT)wp < win->lb_count) {
+                    pos = (int)(SHORT)wp;
+                }
+            } else if ((win->style & LBS_SORT) && win->lb_count > 0) {
+                if (owner_raw && win->parent) {
+                    DWORD new_data = (DWORD)lp;
+                    int lo = 0, hi = win->lb_count;
+                    while (lo < hi) {
+                        int mid = (lo + hi) / 2;
+                        COMPAREITEMSTRUCT cis;
+                        memset(&cis, 0, sizeof(cis));
+                        cis.CtlType = 2; /* ODT_LISTBOX */
+                        cis.CtlID = (UINT)win->ctrl_id;
+                        cis.hwndItem = hwnd;
+                        cis.itemID1 = (UINT)-1;
+                        cis.itemData1 = new_data;
+                        cis.itemID2 = (UINT)mid;
+                        cis.itemData2 = win->lb_items[mid].data;
+                        LRESULT cmp = SendMessage(win->parent, WM_COMPAREITEM, (WPARAM)win->ctrl_id, (LPARAM)&cis);
+                        if ((int)cmp < 0) hi = mid;
+                        else lo = mid + 1;
+                    }
+                    pos = lo;
+                } else if (!owner_raw) {
+                    int lo = 0, hi = win->lb_count;
+                    while (lo < hi) {
+                        int mid = (lo + hi) / 2;
+                        const char *ms = win->lb_items[mid].text ? win->lb_items[mid].text : "";
+                        if (strcasecmp(s, ms) < 0) hi = mid;
+                        else lo = mid + 1;
+                    }
+                    pos = lo;
+                }
+            }
+            if (pos < win->lb_count) {
                 memmove(&win->lb_items[pos + 1], &win->lb_items[pos],
                         (size_t)(win->lb_count - pos) * sizeof(*win->lb_items));
             }
@@ -3556,12 +3590,28 @@ BOOL DestroyWindow(HWND hWnd) {
     while (win->first_child) {
         WynWindow *ch = win->first_child;
         win->first_child = ch->next_sibling;
+        if (win->first_child) win->first_child->prev_sibling = NULL;
+        ch->parent = 0;
+        ch->prev_sibling = NULL;
+        ch->next_sibling = NULL;
         if (g_focus_hwnd == ch->hwnd) g_focus_hwnd = 0;
         DestroyWindow(ch->hwnd);
     }
     if (g_focus_hwnd == hWnd || (win->dlg_focus_hwnd && g_focus_hwnd == win->dlg_focus_hwnd)) {
         g_focus_hwnd = 0;
     }
+    if (g_capture_hwnd == hWnd) g_capture_hwnd = 0;
+    if (g_sb_drag_hwnd == hWnd) { g_sb_drag_hwnd = 0; g_sb_drag_bar = -1; }
+    if (win->parent) {
+        WynWindow *par = wyn_get_window(win->parent);
+        if (par) {
+            if (win->prev_sibling) win->prev_sibling->next_sibling = win->next_sibling;
+            else if (par->first_child == win) par->first_child = win->next_sibling;
+            if (win->next_sibling) win->next_sibling->prev_sibling = win->prev_sibling;
+        }
+    }
+    win->prev_sibling = NULL;
+    win->next_sibling = NULL;
     if (win->edit_buf) free(win->edit_buf);
     if (win->lb_items) {
         for (int i = 0; i < win->lb_count; ++i) free(win->lb_items[i].text);
@@ -4292,6 +4342,10 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                 if (g_active_menu_idx < 0) SendMessage(top->hwnd, WM_ENTERMENULOOP, 0, 0);
                 g_active_menu_idx = bar_hit;
                 g_menu_hover_idx = -1;
+                WynMenuNode *top_node = get_menu_node_at(wyn_get_menu_obj(top->hmenu), bar_hit);
+                if (top_node && top_node->submenu) {
+                    SendMessage(top->hwnd, WM_INITMENUPOPUP, (WPARAM)top_node->submenu, MAKELONG(bar_hit, 0));
+                }
             }
             paint_top_window(top);
             return;
@@ -4316,6 +4370,10 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         if (bar_hit >= 0 && bar_hit != g_active_menu_idx) {
             g_active_menu_idx = bar_hit;
             g_menu_hover_idx = -1;
+            WynMenuNode *top_node = get_menu_node_at(wyn_get_menu_obj(top->hmenu), bar_hit);
+            if (top_node && top_node->submenu) {
+                SendMessage(top->hwnd, WM_INITMENUPOPUP, (WPARAM)top_node->submenu, MAKELONG(bar_hit, 0));
+            }
             wyn_present_top_window(top);
             return;
         }
