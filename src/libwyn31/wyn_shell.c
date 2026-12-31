@@ -762,11 +762,7 @@ BOOL UnionRect(LPRECT lprcDst, const RECT *lprcSrc1, const RECT *lprcSrc2) {
 /* CreateRectRgn, SetRectRgn, CombineRgn are provided by libwyn31 (wyn_gdi.c). */
 void InvalidateRgn(HWND hwnd, HANDLE hrgn, BOOL bErase) { (void)hrgn; InvalidateRect(hwnd, NULL, bErase); }
 
-void CreateCaret(HWND hwnd, HBITMAP hbmp, int w, int h) { (void)hwnd; (void)hbmp; (void)w; (void)h; }
-void DestroyCaret(void) {}
-void ShowCaret(HWND hwnd) { (void)hwnd; }
-void HideCaret(HWND hwnd) { (void)hwnd; }
-void SetCaretPos(int x, int y) { (void)x; (void)y; }
+/* CreateCaret, DestroyCaret, ShowCaret, HideCaret, SetCaretPos are provided by libwyn31 (wyn_user.c). */
 
 void DrawFocusRect(HDC hdc, const RECT *lprc) {
     if (!lprc) return;

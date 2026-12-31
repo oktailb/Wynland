@@ -78,15 +78,7 @@ LONG GetSpoolJob(int op, long arg) {
     return 0;
 }
 
-/* Comm stubs */
-int OpenComm(LPCSTR d, UINT iq, UINT oq) { (void)d;(void)iq;(void)oq; return -1; }
-int CloseComm(int cid) { (void)cid; return 0; }
-int FlushComm(int cid, int q) { (void)cid;(void)q; return 0; }
-int WriteComm(int cid, const void *b, int n) { (void)cid;(void)b;(void)n; return 0; }
-int GetCommError(int cid, COMSTAT *cs) { (void)cid; if (cs) memset(cs, 0, sizeof(*cs)); return 0; }
-int GetCommState(int cid, DCB *dcb) { (void)cid; if (dcb) memset(dcb, 0, sizeof(*dcb)); return -1; }
-int SetCommState(const DCB *dcb) { (void)dcb; return -1; }
-LONG EscapeCommFunction(int cid, int fn) { (void)cid;(void)fn; return 0; }
+/* Comm (termios) APIs are provided by libwyn31 (wyn_comm.c). */
 
 /* WNet stubs (0 = no network spooler) */
 WORD WNetGetCaps(WORD idx) { (void)idx; return 0; }

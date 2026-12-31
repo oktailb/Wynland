@@ -24,11 +24,7 @@ LPARAM MAKELPARAM(WORD l, WORD h) {
 
 int SetStretchBltMode(HDC hdc, int nStretchMode) { (void)hdc; (void)nStretchMode; return 1; }
 /* CreatePatternBrush is provided by libwyn31 (wyn_gdi.c). */
-LONG RegQueryValue(DWORD h, LPCSTR k, LPSTR v, LONG *n) { (void)h; (void)k; if (v && n && *n > 0) v[0] = 0; return 2; }
-LONG RegSetValue(DWORD h, LPCSTR k, DWORD t, LPCSTR d, DWORD c) { (void)h; (void)k; (void)t; (void)d; (void)c; return 0; }
-LONG RegCloseKey(DWORD h) { (void)h; return 0; }
-LONG RegCreateKey(DWORD h, LPCSTR k, DWORD *out) { (void)h; (void)k; if (out) *out = 1; return 0; }
-LONG RegOpenKey(DWORD h, LPCSTR k, DWORD *out) { (void)h; (void)k; (void)out; return 2; }
+/* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 
 OLESTATUS OleRegisterServer(LPCSTR a, LPOLESERVER s, LHSERVER *lh, HINSTANCE hi, UINT u) {
     (void)a; (void)s; (void)hi; (void)u;

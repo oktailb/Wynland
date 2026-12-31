@@ -903,8 +903,12 @@ typedef struct tagABC {
 #define ONESTOPBIT         0
 #define ONE5STOPBITS       1
 #define TWOSTOPBITS        2
-#define SETXON             1
+#define SETXOFF            1
+#define SETXON             2
 #define SETRTS             3
+#define CLRRTS             4
+#define SETDTR             5
+#define CLRDTR             6
 #define CSTF_CTSHOLD       0x01
 #define CSTF_DSRHOLD       0x02
 #define CSTF_XOFFHOLD      0x08
@@ -1079,6 +1083,8 @@ typedef DWORD HKEY;
 #define HKEY_CLASSES_ROOT   ((HKEY)1)
 #define REG_SZ              1
 #define ERROR_SUCCESS       0L
+#define ERROR_FILE_NOT_FOUND 2L
+#define ERROR_NO_MORE_ITEMS 259L
 #define SEM_FAILCRITICALERRORS 0x0001
 #define SEM_NOOPENFILEERRORBOX 0x8000
 
@@ -1878,8 +1884,46 @@ BOOL    SetWindowOrg(HDC hdc, int X, int Y);
 BOOL    SetWindowExt(HDC hdc, int nXExtent, int nYExtent);
 BOOL    SetViewportOrg(HDC hdc, int X, int Y);
 BOOL    SetViewportExt(HDC hdc, int nXExtent, int nYExtent);
-int     SetMapMode(HDC hdc, int fnMapMode);
+BOOL    SetMapMode(HDC hdc, int fnMapMode);
 DWORD   GetBrushOrg(HDC hdc);
+DWORD   SetBrushOrg(HDC hdc, int nXOrg, int nYOrg);
+HBRUSH  CreateHatchBrush(int fnStyle, COLORREF clrref);
+HRGN    CreatePolygonRgn(const POINT *lppt, int cPoints, int fnPolyFillMode);
+BOOL    PtInRegion(HRGN hrgn, int X, int Y);
+BOOL    LPtoDP(HDC hdc, LPPOINT lpPoints, int nCount);
+BOOL    DPtoLP(HDC hdc, LPPOINT lpPoints, int nCount);
+
+/* ---- Caret API ---- */
+void    CreateCaret(HWND hWnd, HBITMAP hBitmap, int nWidth, int nHeight);
+void    DestroyCaret(void);
+void    ShowCaret(HWND hWnd);
+void    HideCaret(HWND hWnd);
+void    SetCaretPos(int X, int Y);
+UINT    GetCaretBlinkTime(void);
+void    SetCaretBlinkTime(UINT ms);
+
+/* ---- Win3.1 Registry API (reg.ini) ---- */
+LONG    RegOpenKey(HKEY hKey, LPCSTR lpSubKey, HKEY *phkResult);
+LONG    RegCreateKey(HKEY hKey, LPCSTR lpSubKey, HKEY *phkResult);
+LONG    RegCloseKey(HKEY hKey);
+LONG    RegDeleteKey(HKEY hKey, LPCSTR lpSubKey);
+LONG    RegEnumKey(HKEY hKey, DWORD dwIndex, LPSTR lpName, DWORD cbName);
+LONG    RegQueryValue(HKEY hKey, LPCSTR lpSubKey, LPSTR lpValue, LONG *lpcbValue);
+LONG    RegSetValue(HKEY hKey, LPCSTR lpSubKey, DWORD dwType, LPCSTR lpData, DWORD cbData);
+
+/* ---- Win3.1 Serial Comm API (POSIX termios) ---- */
+int     OpenComm(LPCSTR lpszDevControl, UINT cbInQueue, UINT cbOutQueue);
+int     CloseComm(int idComDev);
+int     ReadComm(int idComDev, void *lpvBuf, int cbRead);
+int     WriteComm(int idComDev, const void *lpvBuf, int cbWrite);
+int     FlushComm(int idComDev, int fnQueue);
+int     GetCommState(int idComDev, DCB *lpdcb);
+int     SetCommState(const DCB *lpdcb);
+int     GetCommError(int idComDev, COMSTAT *lpStat);
+int     SetCommBreak(int idComDev);
+int     ClearCommBreak(int idComDev);
+UINT   *SetCommEventMask(int idComDev, UINT fuEvtMask);
+LONG    EscapeCommFunction(int idComDev, int nFunction);
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl);
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground);
 UINT    RealizePalette(HDC hdc);

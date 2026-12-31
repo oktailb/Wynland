@@ -187,7 +187,4 @@ OLESTATUS OleRevokeServer(LHSERVER s) {
 }
 OLESTATUS OleRevokeServerDoc(LHSERVERDOC d) { (void)d; return OLE_OK; }
 OLESTATUS OleSavedServerDoc(LHSERVERDOC d) { (void)d; return OLE_OK; }
-LONG RegCreateKey(DWORD k, LPCSTR sub, DWORD *out) { (void)k;(void)sub; if (out) *out = 0; return 1; }
-LONG RegCloseKey(DWORD k) { (void)k; return 0; }
-LONG RegQueryValue(DWORD k, LPCSTR sub, LPSTR b, LONG *cb) { (void)k;(void)sub;(void)b;(void)cb; return 1; }
-LONG RegSetValue(DWORD k, LPCSTR sub, DWORD t, LPCSTR d, DWORD cb) { (void)k;(void)sub;(void)t;(void)d;(void)cb; return 1; }
+/* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */

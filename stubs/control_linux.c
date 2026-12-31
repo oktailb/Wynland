@@ -309,7 +309,7 @@ LPSTR StrStrI(LPCSTR s, LPCSTR sub) { return (s && sub) ? strcasestr((char *)s, 
 BOOL IsMinimized(HWND hWnd) { return IsIconic(hWnd); }
 /* SetCaretBlinkTime, SetDoubleClickTime, SwapMouseButton are provided by libwyn31 (wyn_shell.c). */
 /* SetSysColors is provided by libwyn31 (wyn_user.c). */
-LONG EscapeCommFunction(int id, int func) { (void)id; (void)func; return 0; }
+/* EscapeCommFunction is provided by libwyn31 (wyn_comm.c). */
 BOOL SetCurrentDirectory(LPCSTR p) { return p ? (chdir(p) == 0) : FALSE; }
 DWORD VerFindFile(DWORD flags, LPSTR fn, LPSTR wd, LPSTR ad, LPSTR cd, PUINT cl, LPSTR dd, PUINT dl) {
     (void)flags; (void)fn; (void)wd; (void)ad;

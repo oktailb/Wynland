@@ -2161,6 +2161,8 @@ static void draw_combo_popup(WynWindow *dlg, WynWindow *c) {
     cairo_destroy(pcr);
 }
 
+static void draw_caret_overlay(cairo_t *cr, WynWindow *host);
+
 static void render_dialog_window(WynWindow *dlg) {
     if (!dlg || !dlg->fb || s_in_render_dlg) return;
     s_in_render_dlg = 1;
@@ -2185,6 +2187,11 @@ static void render_dialog_window(WynWindow *dlg) {
             strcasecmp(c->wndclass->name, "combobox") == 0 && (c->style & 0x0FL) != 1) {
             draw_combo_popup(dlg, c);
         }
+    }
+    {
+        cairo_t *ccr = cairo_create(dlg->fb);
+        draw_caret_overlay(ccr, dlg);
+        cairo_destroy(ccr);
     }
     cairo_surface_flush(dlg->fb);
     if (dlg->modeless_slot > 0) {
@@ -2313,6 +2320,109 @@ static void paint_direct_custom_children(WynWindow *top, WynWindow *parent, int 
     }
 }
 
+typedef struct WynCaretState {
+    HWND  hwnd;
+    int   w, h;
+    int   x, y;
+    int   show_count;
+    int   blink_on;
+    DWORD last_toggle;
+} WynCaretState;
+
+static WynCaretState g_caret = {0};
+
+static int caret_origin_in_host(WynWindow *host, int *out_x, int *out_y) {
+    if (!host || !g_caret.hwnd || g_caret.show_count <= 0 || !g_caret.blink_on) return 0;
+    WynWindow *w = wyn_get_window(g_caret.hwnd);
+    if (!w) return 0;
+    int ox = 0, oy = 0;
+    while (w && w != host) {
+        ox += w->x + w->client_x;
+        oy += w->y + w->client_y;
+        w = w->parent ? wyn_get_window(w->parent) : NULL;
+    }
+    if (w != host) return 0;
+    if (out_x) *out_x = ox + host->client_x;
+    if (out_y) *out_y = oy + host->client_y;
+    return 1;
+}
+
+static void draw_caret_overlay(cairo_t *cr, WynWindow *host) {
+    int ox = 0, oy = 0;
+    if (!caret_origin_in_host(host, &ox, &oy)) return;
+    cairo_save(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_DIFFERENCE);
+    cairo_set_source_rgb(cr, 1.0, 1.0, 1.0);
+    cairo_rectangle(cr, ox + g_caret.x, oy + g_caret.y, g_caret.w, g_caret.h);
+    cairo_fill(cr);
+    cairo_restore(cr);
+}
+
+static void wyn_caret_request_redraw(void) {
+    if (!g_caret.hwnd || g_in_paint || g_in_present || s_in_render_dlg) return;
+    WynWindow *host = wyn_get_window(g_caret.hwnd);
+    while (host && !host->is_top_level && !host->is_dialog && host->parent) {
+        host = wyn_get_window(host->parent);
+    }
+    if (!host || !host->visible) return;
+    if (host->is_dialog) render_dialog_window(host);
+    else wyn_present_top_window(host);
+}
+
+void CreateCaret(HWND hWnd, HBITMAP hBitmap, int nWidth, int nHeight) {
+    (void)hBitmap;
+    g_caret.hwnd = hWnd;
+    g_caret.w = nWidth > 0 ? nWidth : 2;
+    g_caret.h = nHeight > 0 ? nHeight : 14;
+    g_caret.x = 0;
+    g_caret.y = 0;
+    g_caret.show_count = 0;
+    g_caret.blink_on = 1;
+    g_caret.last_toggle = GetTickCount();
+}
+
+void DestroyCaret(void) {
+    HWND prev = g_caret.hwnd;
+    int was_vis = (g_caret.show_count > 0);
+    memset(&g_caret, 0, sizeof(g_caret));
+    if (prev && was_vis && !g_in_paint && !g_in_present && !s_in_render_dlg) {
+        WynWindow *host = wyn_get_window(prev);
+        while (host && !host->is_top_level && !host->is_dialog && host->parent) {
+            host = wyn_get_window(host->parent);
+        }
+        if (host && host->visible) {
+            if (host->is_dialog) render_dialog_window(host);
+            else wyn_present_top_window(host);
+        }
+    }
+}
+
+void ShowCaret(HWND hWnd) {
+    if (!g_caret.hwnd || (hWnd && g_caret.hwnd != hWnd)) return;
+    if (g_caret.show_count <= 0) {
+        g_caret.show_count = 1;
+        g_caret.blink_on = 1;
+        g_caret.last_toggle = GetTickCount();
+        wyn_caret_request_redraw();
+    } else {
+        g_caret.show_count++;
+    }
+}
+
+void HideCaret(HWND hWnd) {
+    if (!g_caret.hwnd || (hWnd && g_caret.hwnd != hWnd)) return;
+    g_caret.show_count--;
+    if (g_caret.show_count == 0) wyn_caret_request_redraw();
+}
+
+void SetCaretPos(int X, int Y) {
+    g_caret.x = X;
+    g_caret.y = Y;
+    g_caret.blink_on = 1;
+    g_caret.last_toggle = GetTickCount();
+    if (g_caret.show_count > 0) wyn_caret_request_redraw();
+}
+
 void wyn_present_top_window(WynWindow *top) {
     if (!top || !top->fb || g_in_present) return;
     g_in_present = 1;
@@ -2322,7 +2432,8 @@ void wyn_present_top_window(WynWindow *top) {
         g_in_paint = 0;
     }
 
-    int has_overlay = (top->hmenu && g_active_menu_idx >= 0) || (top->first_child != NULL);
+    int has_caret = caret_origin_in_host(top, NULL, NULL);
+    int has_overlay = (top->hmenu && g_active_menu_idx >= 0) || (top->first_child != NULL) || has_caret;
     if (has_overlay) {
         int w = cairo_image_surface_get_width(top->fb);
         int h = cairo_image_surface_get_height(top->fb);
@@ -2337,6 +2448,7 @@ void wyn_present_top_window(WynWindow *top) {
         if (top->hmenu) {
             wyn_menu_draw_bar(cr, top, g_active_menu_idx);
         }
+        if (has_caret) draw_caret_overlay(cr, top);
         cairo_destroy(cr);
         cairo_surface_flush(comp);
         wyn_be_present((const uint32_t *)cairo_image_surface_get_data(comp),
@@ -3687,6 +3799,14 @@ static void pump_timers(void) {
             } else {
                 queue_push(g_timers[i].hwnd, WM_TIMER, g_timers[i].id, 0);
             }
+        }
+    }
+    if (g_caret.hwnd && g_caret.show_count > 0) {
+        DWORD blink = GetCaretBlinkTime();
+        if ((int32_t)(now - g_caret.last_toggle) >= (int32_t)blink) {
+            g_caret.last_toggle = now;
+            g_caret.blink_on = !g_caret.blink_on;
+            wyn_caret_request_redraw();
         }
     }
 }

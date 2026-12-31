@@ -115,11 +115,7 @@ DWORD SetBitmapDimension(HBITMAP h, int w, int hgt) { (void)h; return MAKELONG(w
 int SetStretchBltMode(HDC h, int m) { (void)h; return m; }
 int SetTextJustification(HDC h, int be, int bc) { (void)h;(void)be;(void)bc; return 1; }
 
-/* Registry stubs */
-LONG RegOpenKey(DWORD k, LPCSTR sub, DWORD *out) { (void)k;(void)sub; if (out) *out = 0; return 1; }
-LONG RegCloseKey(DWORD k) { (void)k; return 0; }
-LONG RegEnumKey(DWORD k, DWORD i, LPSTR b, DWORD cb) { (void)k;(void)i;(void)b;(void)cb; return 1; }
-LONG RegQueryValue(DWORD k, LPCSTR sub, LPSTR b, LONG *cb) { (void)k;(void)sub;(void)b;(void)cb; return 1; }
+/* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 
 /* OLE 1.0 client stubs */
 OLESTATUS OleActivate(LPOLEOBJECT o, UINT v, BOOL s, BOOL t, HWND h, const RECT *r) { (void)o;(void)v;(void)s;(void)t;(void)h;(void)r; return OLE_ERROR_STATIC; }

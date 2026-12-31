@@ -101,18 +101,7 @@ UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {
     return id ? id : 1;
 }
 
-/* Registry / Comm stubs (no modem/Win16 registry on Linux) */
-LONG RegOpenKey(DWORD k, LPCSTR sub, DWORD *out) { (void)k;(void)sub; if (out) *out = 0; return 1; }
-LONG RegCloseKey(DWORD k) { (void)k; return 0; }
-LONG RegEnumKey(DWORD k, DWORD i, LPSTR b, DWORD cb) { (void)k;(void)i;(void)b;(void)cb; return 1; }
-LONG RegQueryValue(DWORD k, LPCSTR sub, LPSTR b, LONG *cb) { (void)k;(void)sub;(void)b;(void)cb; return 1; }
-int OpenComm(LPCSTR d, UINT iq, UINT oq) { (void)d;(void)iq;(void)oq; return -1; }
-int CloseComm(int cid) { (void)cid; return 0; }
-int FlushComm(int cid, int q) { (void)cid;(void)q; return 0; }
-int WriteComm(int cid, const void *b, int n) { (void)cid;(void)b;(void)n; return 0; }
-int GetCommError(int cid, COMSTAT *cs) { (void)cid; if (cs) memset(cs, 0, sizeof(*cs)); return 0; }
-int GetCommState(int cid, DCB *dcb) { (void)cid; if (dcb) memset(dcb, 0, sizeof(*dcb)); return -1; }
-int SetCommState(const DCB *dcb) { (void)dcb; return -1; }
+/* Registry (reg.ini) and Comm (termios) APIs are provided by libwyn31 (wyn_kernel.c, wyn_comm.c). */
 
 /* Common string helpers (lstrfns.c) */
 LPSTR StrCpyN(LPSTR dst, LPCSTR src, int n) {

@@ -945,3 +945,315 @@ UINT DragQueryFile(HANDLE hDrop, UINT iFile, LPSTR lpszFile, UINT cch) {
     (void)hDrop; (void)iFile; (void)lpszFile; (void)cch;
     return 0;
 }
+
+/* ---- Unified Win3.1 Registry API (persisted in <windir>/reg.ini) ---- */
+#define WYN_REG_MAX_HANDLES 64
+#define WYN_REG_HANDLE_BASE 0x1000U
+
+typedef struct WynRegEntry {
+    char *key;
+    char *val;
+    struct WynRegEntry *next;
+} WynRegEntry;
+
+typedef struct WynRegHandle {
+    int  in_use;
+    char path[256];
+} WynRegHandle;
+
+static WynRegHandle g_reg_handles[WYN_REG_MAX_HANDLES];
+static WynRegEntry *g_reg_entries = NULL;
+
+static void reg_get_file_path(char *out, size_t out_sz) {
+    char dir[512] = {0};
+    GetWindowsDirectory(dir, (UINT)sizeof(dir));
+    snprintf(out, out_sz, "%s/reg.ini", dir[0] ? dir : "/tmp/wynland");
+}
+
+static void reg_free_entries(void) {
+    WynRegEntry *e = g_reg_entries;
+    while (e) {
+        WynRegEntry *next = e->next;
+        free(e->key);
+        free(e->val);
+        free(e);
+        e = next;
+    }
+    g_reg_entries = NULL;
+}
+
+static void reg_normalize_key(const char *in, char *out, size_t out_sz) {
+    size_t o = 0;
+    int prev_sep = 1;
+    if (!in) {
+        out[0] = '\0';
+        return;
+    }
+    for (const char *p = in; *p && o + 1 < out_sz; ++p) {
+        char c = (*p == '/') ? '\\' : *p;
+        if (c == '\\') {
+            if (!prev_sep) {
+                out[o++] = '\\';
+                prev_sep = 1;
+            }
+        } else {
+            out[o++] = c;
+            prev_sep = 0;
+        }
+    }
+    while (o > 0 && out[o - 1] == '\\') o--;
+    out[o] = '\0';
+}
+
+static void reg_combine_path(HKEY hKey, LPCSTR lpSubKey, char *out, size_t out_sz) {
+    const char *base = "";
+    if (hKey >= WYN_REG_HANDLE_BASE && hKey < WYN_REG_HANDLE_BASE + WYN_REG_MAX_HANDLES) {
+        WynRegHandle *h = &g_reg_handles[hKey - WYN_REG_HANDLE_BASE];
+        if (h->in_use) base = h->path;
+    }
+    char nb[256], ns[256];
+    reg_normalize_key(base, nb, sizeof(nb));
+    reg_normalize_key(lpSubKey, ns, sizeof(ns));
+    if (nb[0] && ns[0]) {
+        size_t bl = strlen(nb);
+        if (bl >= out_sz - 1) bl = out_sz - 1;
+        memcpy(out, nb, bl);
+        if (bl + 1 < out_sz) {
+            out[bl++] = '\\';
+            size_t sl = strlen(ns);
+            if (sl > out_sz - 1 - bl) sl = out_sz - 1 - bl;
+            memcpy(out + bl, ns, sl);
+            bl += sl;
+        }
+        out[bl] = '\0';
+    } else if (nb[0]) snprintf(out, out_sz, "%s", nb);
+    else snprintf(out, out_sz, "%s", ns);
+}
+
+static WynRegEntry *reg_find_entry(const char *key) {
+    for (WynRegEntry *e = g_reg_entries; e; e = e->next) {
+        if (strcasecmp(e->key, key) == 0) return e;
+    }
+    return NULL;
+}
+
+static void reg_set_entry_mem(const char *key, const char *val) {
+    WynRegEntry *e = reg_find_entry(key);
+    if (e) {
+        free(e->val);
+        e->val = strdup(val ? val : "");
+        return;
+    }
+    e = calloc(1, sizeof(*e));
+    if (!e) return;
+    e->key = strdup(key);
+    e->val = strdup(val ? val : "");
+    WynRegEntry **tail = &g_reg_entries;
+    while (*tail) tail = &(*tail)->next;
+    *tail = e;
+}
+
+static void reg_load(void) {
+    reg_free_entries();
+    char path[600];
+    reg_get_file_path(path, sizeof(path));
+    FILE *fp = fopen(path, "r");
+    if (!fp) return;
+    char line[1024];
+    while (fgets(line, sizeof(line), fp)) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = '\0';
+        if (len == 0 || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char norm[256];
+        reg_normalize_key(line, norm, sizeof(norm));
+        if (norm[0]) reg_set_entry_mem(norm, eq + 1);
+    }
+    fclose(fp);
+}
+
+static void reg_save(void) {
+    char dir[512] = {0};
+    GetWindowsDirectory(dir, (UINT)sizeof(dir));
+    if (dir[0]) mkdir(dir, 0755);
+    char path[600];
+    reg_get_file_path(path, sizeof(path));
+    FILE *fp = fopen(path, "w");
+    if (!fp) return;
+    fputs("[HKEY_CLASSES_ROOT]\n", fp);
+    for (WynRegEntry *e = g_reg_entries; e; e = e->next) {
+        fprintf(fp, "%s=%s\n", e->key, e->val ? e->val : "");
+    }
+    fclose(fp);
+}
+
+static int reg_key_or_child_exists(const char *path) {
+    if (!path[0]) return 1;
+    size_t plen = strlen(path);
+    for (WynRegEntry *e = g_reg_entries; e; e = e->next) {
+        if (strcasecmp(e->key, path) == 0) return 1;
+        if (strncasecmp(e->key, path, plen) == 0 && e->key[plen] == '\\') return 1;
+    }
+    return 0;
+}
+
+static HKEY reg_alloc_handle(const char *path) {
+    if (!path[0]) return HKEY_CLASSES_ROOT;
+    for (int i = 0; i < WYN_REG_MAX_HANDLES; ++i) {
+        if (!g_reg_handles[i].in_use) {
+            g_reg_handles[i].in_use = 1;
+            snprintf(g_reg_handles[i].path, sizeof(g_reg_handles[i].path), "%s", path);
+            return (HKEY)(WYN_REG_HANDLE_BASE + (UINT)i);
+        }
+    }
+    return 0;
+}
+
+LONG RegOpenKey(HKEY hKey, LPCSTR lpSubKey, HKEY *phkResult) {
+    char path[256];
+    reg_combine_path(hKey, lpSubKey, path, sizeof(path));
+    reg_load();
+    if (!reg_key_or_child_exists(path)) {
+        if (phkResult) *phkResult = 0;
+        return ERROR_FILE_NOT_FOUND;
+    }
+    HKEY h = reg_alloc_handle(path);
+    if (!h) {
+        if (phkResult) *phkResult = 0;
+        return ERROR_FILE_NOT_FOUND;
+    }
+    if (phkResult) *phkResult = h;
+    return ERROR_SUCCESS;
+}
+
+LONG RegCreateKey(HKEY hKey, LPCSTR lpSubKey, HKEY *phkResult) {
+    char path[256];
+    reg_combine_path(hKey, lpSubKey, path, sizeof(path));
+    reg_load();
+    if (path[0] && !reg_find_entry(path)) {
+        reg_set_entry_mem(path, "");
+        reg_save();
+    }
+    HKEY h = reg_alloc_handle(path);
+    if (phkResult) *phkResult = h;
+    return h ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+}
+
+LONG RegCloseKey(HKEY hKey) {
+    if (hKey >= WYN_REG_HANDLE_BASE && hKey < WYN_REG_HANDLE_BASE + WYN_REG_MAX_HANDLES) {
+        g_reg_handles[hKey - WYN_REG_HANDLE_BASE].in_use = 0;
+        g_reg_handles[hKey - WYN_REG_HANDLE_BASE].path[0] = '\0';
+    }
+    return ERROR_SUCCESS;
+}
+
+LONG RegDeleteKey(HKEY hKey, LPCSTR lpSubKey) {
+    char path[256];
+    reg_combine_path(hKey, lpSubKey, path, sizeof(path));
+    if (!path[0]) return ERROR_FILE_NOT_FOUND;
+    reg_load();
+    size_t plen = strlen(path);
+    int removed = 0;
+    WynRegEntry **pp = &g_reg_entries;
+    while (*pp) {
+        WynRegEntry *e = *pp;
+        int match = (strcasecmp(e->key, path) == 0) ||
+                    (strncasecmp(e->key, path, plen) == 0 && e->key[plen] == '\\');
+        if (match) {
+            *pp = e->next;
+            free(e->key);
+            free(e->val);
+            free(e);
+            removed = 1;
+        } else {
+            pp = &e->next;
+        }
+    }
+    if (removed) reg_save();
+    return removed ? ERROR_SUCCESS : ERROR_FILE_NOT_FOUND;
+}
+
+LONG RegEnumKey(HKEY hKey, DWORD dwIndex, LPSTR lpName, DWORD cbName) {
+    char base[256];
+    reg_combine_path(hKey, NULL, base, sizeof(base));
+    size_t blen = strlen(base);
+    reg_load();
+    char seen[256][128];
+    int seen_count = 0;
+    for (WynRegEntry *e = g_reg_entries; e; e = e->next) {
+        const char *rel = NULL;
+        if (blen == 0) {
+            rel = e->key;
+        } else if (strncasecmp(e->key, base, blen) == 0 && e->key[blen] == '\\') {
+            rel = e->key + blen + 1;
+        }
+        if (!rel || !rel[0]) continue;
+        const char *sep = strchr(rel, '\\');
+        size_t slen = sep ? (size_t)(sep - rel) : strlen(rel);
+        if (slen == 0 || slen >= 128) continue;
+        char child[128];
+        memcpy(child, rel, slen);
+        child[slen] = '\0';
+        int dup = 0;
+        for (int i = 0; i < seen_count; ++i) {
+            if (strcasecmp(seen[i], child) == 0) { dup = 1; break; }
+        }
+        if (dup) continue;
+        if ((DWORD)seen_count == dwIndex) {
+            if (lpName && cbName > 0) {
+                size_t cp = slen < (size_t)cbName - 1 ? slen : (size_t)cbName - 1;
+                memcpy(lpName, child, cp);
+                lpName[cp] = '\0';
+            }
+            return ERROR_SUCCESS;
+        }
+        if (seen_count < 256) {
+            snprintf(seen[seen_count], sizeof(seen[seen_count]), "%s", child);
+            seen_count++;
+        }
+    }
+    return ERROR_NO_MORE_ITEMS;
+}
+
+LONG RegQueryValue(HKEY hKey, LPCSTR lpSubKey, LPSTR lpValue, LONG *lpcbValue) {
+    char path[256];
+    reg_combine_path(hKey, lpSubKey, path, sizeof(path));
+    reg_load();
+    WynRegEntry *e = reg_find_entry(path);
+    if (!e) return ERROR_FILE_NOT_FOUND;
+    const char *v = e->val ? e->val : "";
+    LONG need = (LONG)strlen(v) + 1;
+    if (!lpValue || !lpcbValue || *lpcbValue <= 0) {
+        if (lpcbValue) *lpcbValue = need;
+        return ERROR_SUCCESS;
+    }
+    LONG avail = *lpcbValue;
+    LONG cp = need - 1 < avail - 1 ? need - 1 : avail - 1;
+    memcpy(lpValue, v, (size_t)cp);
+    lpValue[cp] = '\0';
+    *lpcbValue = cp + 1;
+    return ERROR_SUCCESS;
+}
+
+LONG RegSetValue(HKEY hKey, LPCSTR lpSubKey, DWORD dwType, LPCSTR lpData, DWORD cbData) {
+    (void)dwType;
+    char path[256];
+    reg_combine_path(hKey, lpSubKey, path, sizeof(path));
+    if (!path[0]) return ERROR_FILE_NOT_FOUND;
+    reg_load();
+    char buf[768];
+    if (!lpData) {
+        buf[0] = '\0';
+    } else if (cbData > 0 && cbData < sizeof(buf)) {
+        size_t len = strnlen(lpData, cbData);
+        memcpy(buf, lpData, len);
+        buf[len] = '\0';
+    } else {
+        snprintf(buf, sizeof(buf), "%s", lpData);
+    }
+    reg_set_entry_mem(path, buf);
+    reg_save();
+    return ERROR_SUCCESS;
+}

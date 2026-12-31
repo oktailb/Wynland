@@ -595,23 +595,7 @@ int wf_posix_set_mtime(int fd, WORD wDate, WORD wTime) {
 }
 
 /* ---- Misc Win16 API stubs specific to winfile ---- */
-LONG RegOpenKey(HKEY hKey, LPCSTR lpSubKey, HKEY *phkResult) {
-    (void)hKey; (void)lpSubKey;
-    if (phkResult) *phkResult = 0;
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-LONG RegEnumKey(HKEY hKey, DWORD dwIndex, LPSTR lpName, DWORD cbName) {
-    (void)hKey; (void)dwIndex; (void)lpName; (void)cbName;
-    return 259; /* ERROR_NO_MORE_ITEMS */
-}
-LONG RegCloseKey(HKEY hKey) { (void)hKey; return 0; }
-LONG RegQueryValue(HKEY hKey, LPCSTR lpSubKey, LPSTR lpValue, LONG *lpcbValue) {
-    (void)hKey; (void)lpSubKey; (void)lpValue; (void)lpcbValue; return 2;
-}
-LONG RegSetValue(HKEY hKey, LPCSTR lpSubKey, DWORD dwType, LPCSTR lpData, DWORD cbData) {
-    (void)hKey; (void)lpSubKey; (void)dwType; (void)lpData; (void)cbData; return 2;
-}
-LONG RegDeleteKey(HKEY hKey, LPCSTR lpSubKey) { (void)hKey; (void)lpSubKey; return 2; }
+/* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 BOOL FileCDR(FARPROC lpfn) { (void)lpfn; return FALSE; }
 WORD WNetGetConnection(LPSTR lpLocalName, LPSTR lpRemoteName, LPWORD lpnLength) {
     (void)lpLocalName; (void)lpRemoteName; (void)lpnLength;

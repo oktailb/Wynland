@@ -21,16 +21,7 @@ UINT LocalCompact(UINT uMinFree) {
     return 65536;
 }
 
-LONG RegQueryValue(DWORD hKey, LPCSTR lpSubKey, LPSTR lpValue, LONG *lpcbValue) {
-    (void)hKey; (void)lpSubKey;
-    if (lpValue && lpcbValue && *lpcbValue > 0) lpValue[0] = '\0';
-    return 2; /* ERROR_FILE_NOT_FOUND */
-}
-
-LONG RegSetValue(DWORD hKey, LPCSTR lpSubKey, DWORD dwType, LPCSTR lpData, DWORD cbData) {
-    (void)hKey; (void)lpSubKey; (void)dwType; (void)lpData; (void)cbData;
-    return 0;
-}
+/* Registry (reg.ini) APIs are provided by libwyn31 (wyn_kernel.c). */
 
 int SetStretchBltMode(HDC hdc, int nStretchMode) {
     (void)hdc; (void)nStretchMode;

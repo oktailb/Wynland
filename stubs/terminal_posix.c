@@ -60,16 +60,4 @@ void nextFKeyLevel(void) {}
 void testFKeyLevel(void) {}
 void sndBPre(void) {}
 
-/* Comm stubs (ready for optional Linux PTY backend) */
-int OpenComm(LPCSTR d, UINT iq, UINT oq) { (void)d;(void)iq;(void)oq; return -1; }
-int CloseComm(int cid) { (void)cid; return 0; }
-int FlushComm(int cid, int q) { (void)cid;(void)q; return 0; }
-int ReadComm(int cid, void *b, int n) { (void)cid;(void)b;(void)n; return 0; }
-int WriteComm(int cid, const void *b, int n) { (void)cid;(void)b;(void)n; return 0; }
-int GetCommError(int cid, COMSTAT *cs) { (void)cid; if (cs) memset(cs, 0, sizeof(*cs)); return 0; }
-int GetCommState(int cid, DCB *dcb) { (void)cid; if (dcb) memset(dcb, 0, sizeof(*dcb)); return -1; }
-int SetCommState(const DCB *dcb) { (void)dcb; return -1; }
-int SetCommBreak(int cid) { (void)cid; return 0; }
-int ClearCommBreak(int cid) { (void)cid; return 0; }
-UINT *SetCommEventMask(int cid, UINT m) { (void)cid;(void)m; static UINT ev = 0; return &ev; }
-LONG EscapeCommFunction(int cid, int fn) { (void)cid;(void)fn; return 0; }
+/* Comm (termios) APIs are provided by libwyn31 (wyn_comm.c). */

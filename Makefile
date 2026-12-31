@@ -24,6 +24,7 @@ LIBWYN_SRCS   := \
 	src/libwyn31/wyn_ipc_client.c \
 	src/libwyn31/wyn_shell.c \
 	src/libwyn31/wyn_audio.c \
+	src/libwyn31/wyn_comm.c \
 	src/libwyn31/backend_sdl3.c
 LIBWYN_OBJS   := $(patsubst src/libwyn31/%.c,$(OBJ_DIR)/libwyn_%.o,$(LIBWYN_SRCS))
 COMMDLG_SRC   := $(EXTRACTED_DIR)/win31/sdk/commdlg
