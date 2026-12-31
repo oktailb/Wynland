@@ -69,7 +69,7 @@ void GetDosTime(BYTE *pdt) {
 }
 
 BOOL AnyPopup(void) { return FALSE; }
-BOOL FlashWindow(HWND hWnd, BOOL bInvert) { (void)hWnd; (void)bInvert; return FALSE; }
+/* FlashWindow is provided by libwyn31 (wyn_user.c). */
 BOOL HiliteMenuItem(HWND hWnd, HMENU hMenu, UINT uItem, UINT uHilite) {
     (void)hWnd; (void)hMenu; (void)uItem; (void)uHilite;
     return TRUE;

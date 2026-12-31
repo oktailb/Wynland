@@ -6277,3 +6277,45 @@ BOOL EnumChildWindows(HWND hWndParent, FARPROC lpEnumFunc, LPARAM lParam) {
     if (!p) return FALSE;
     return enum_children_rec(p, (WynEnumWndProc)(void *)lpEnumFunc, lParam);
 }
+
+static BYTE g_kb_state[256];
+static int  g_kb_override[256];
+
+void GetKeyboardState(BYTE *lpKeyState) {
+    if (!lpKeyState) return;
+    for (int vk = 0; vk < 256; ++vk) {
+        if (g_kb_override[vk]) {
+            lpKeyState[vk] = g_kb_state[vk];
+        } else {
+            int ks = wyn_be_get_key_state(vk);
+            lpKeyState[vk] = (BYTE)(((ks & 0x8000) ? 0x80 : 0) | ((ks & 1) ? 0x01 : 0));
+        }
+    }
+}
+
+void SetKeyboardState(const BYTE *lpKeyState) {
+    if (!lpKeyState) {
+        memset(g_kb_override, 0, sizeof(g_kb_override));
+        return;
+    }
+    for (int vk = 0; vk < 256; ++vk) {
+        g_kb_state[vk] = lpKeyState[vk];
+        g_kb_override[vk] = 1;
+    }
+}
+
+BOOL FlashWindow(HWND hWnd, BOOL bInvert) {
+    static HWND s_flashed_hwnd = 0;
+    static int  s_flashed_state = 0;
+    WynWindow *w = wyn_get_window(hWnd);
+    if (!w) return FALSE;
+    BOOL prev = (s_flashed_hwnd == hWnd) ? (s_flashed_state ? TRUE : FALSE) : FALSE;
+    if (bInvert) {
+        s_flashed_hwnd = hWnd;
+        s_flashed_state = !prev;
+    } else if (s_flashed_hwnd == hWnd) {
+        s_flashed_state = 0;
+    }
+    InvalidateRect(hWnd, NULL, TRUE);
+    return prev;
+}

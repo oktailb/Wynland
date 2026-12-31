@@ -87,7 +87,7 @@ void MdocVscrollClipboard(void) {}
 /* DPtoLP, LPtoDP are provided by libwyn31 (wyn_gdi.c). */
 /* EnumChildWindows, EnumWindows are provided by libwyn31 (wyn_user.c). */
 /* EnumFonts is provided by libwyn31 (wyn_gdi.c). */
-BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
+/* FlashWindow is provided by libwyn31 (wyn_user.c). */
 /* GetCaretBlinkTime is provided by libwyn31 (wyn_shell.c). */
 /* GetMenuState is provided by libwyn31 (wyn_user.c). */
 UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {

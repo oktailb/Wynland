@@ -35,7 +35,7 @@ int DeletePathname(LPCSTR path) { return (path && unlink(path) == 0) ? 0 : -1; }
 DWORD GlobalHandle(WORD seg) { return MAKELONG(seg, seg); }
 /* LocalShrink is provided by libwyn31 (wyn_kernel.c). */
 /* GetCapture is provided by libwyn31 (wyn_user.c). */
-BOOL FlashWindow(HWND h, BOOL inv) { (void)h; (void)inv; return FALSE; }
+/* FlashWindow is provided by libwyn31 (wyn_user.c). */
 void ReplyMessage(LRESULT r) { (void)r; }
 int OKToClose(int flags) { (void)flags; return 1; }
 LONG GetSpoolJob(int op, long arg) {

@@ -131,12 +131,7 @@ void _searchenv(const char *fn, const char *var, char *out) {
     (void)fn; (void)var; if (out) out[0] = '\0';
 }
 int AccessResource(HINSTANCE hi, HRSRC hr) { (void)hi;(void)hr; return -1; }
-BOOL FlashWindow(HWND h, BOOL inv) { (void)h;(void)inv; return FALSE; }
-/* GetCaretBlinkTime, GetClipBox are provided by libwyn31. */
-/* CreateRectRgn, CreateRectRgnIndirect, SelectClipRgn are provided by libwyn31 (wyn_gdi.c). */
-/* DlgDirList, DlgDirSelect, EnumFonts are provided by libwyn31. */
-void GetKeyboardState(BYTE *ks) { if (ks) memset(ks, 0, 256); }
-void SetKeyboardState(const BYTE *ks) { (void)ks; }
+/* FlashWindow, GetKeyboardState, SetKeyboardState are provided by libwyn31 (wyn_user.c). */
 HWND GetTopWindow(HWND h) { return h ? GetWindow(h, GW_CHILD) : 0; }
 HWND GetNextWindow(HWND h, UINT cmd) { return GetWindow(h, cmd); }
 LPVOID GlobalWire(HGLOBAL h) { return GlobalLock(h); }

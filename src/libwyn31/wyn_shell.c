@@ -962,9 +962,68 @@ BOOL SetWindowPlacement(HWND hWnd, const WINDOWPLACEMENT *lpwndpl) {
     return TRUE;
 }
 int GetKeyNameText(LONG lParam, LPSTR lpString, int nSize) {
-    (void)lParam;
-    if (lpString && nSize > 0) lpString[0] = '\0';
-    return 0;
+    if (!lpString || nSize <= 0) return 0;
+    unsigned int sc = ((unsigned int)lParam >> 16) & 0xFFU;
+    int ext = ((unsigned int)lParam >> 24) & 1U;
+    const char *name = NULL;
+    char single[2] = {0, 0};
+    switch (sc) {
+        case 0x01: name = "Esc"; break;
+        case 0x0E: name = "Backspace"; break;
+        case 0x0F: name = "Tab"; break;
+        case 0x1C: name = ext ? "Num Enter" : "Enter"; break;
+        case 0x1D: name = ext ? "Right Ctrl" : "Ctrl"; break;
+        case 0x2A: name = "Shift"; break;
+        case 0x36: name = "Right Shift"; break;
+        case 0x38: name = ext ? "Right Alt" : "Alt"; break;
+        case 0x39: name = "Space"; break;
+        case 0x3A: name = "Caps Lock"; break;
+        case 0x3B: name = "F1"; break;
+        case 0x3C: name = "F2"; break;
+        case 0x3D: name = "F3"; break;
+        case 0x3E: name = "F4"; break;
+        case 0x3F: name = "F5"; break;
+        case 0x40: name = "F6"; break;
+        case 0x41: name = "F7"; break;
+        case 0x42: name = "F8"; break;
+        case 0x43: name = "F9"; break;
+        case 0x44: name = "F10"; break;
+        case 0x45: name = "Num Lock"; break;
+        case 0x46: name = "Scroll Lock"; break;
+        case 0x47: name = ext ? "Home" : "Num 7"; break;
+        case 0x48: name = ext ? "Up" : "Num 8"; break;
+        case 0x49: name = ext ? "Page Up" : "Num 9"; break;
+        case 0x4B: name = ext ? "Left" : "Num 4"; break;
+        case 0x4D: name = ext ? "Right" : "Num 6"; break;
+        case 0x4F: name = ext ? "End" : "Num 1"; break;
+        case 0x50: name = ext ? "Down" : "Num 2"; break;
+        case 0x51: name = ext ? "Page Down" : "Num 3"; break;
+        case 0x52: name = ext ? "Insert" : "Num 0"; break;
+        case 0x53: name = ext ? "Delete" : "Num Del"; break;
+        case 0x57: name = "F11"; break;
+        case 0x58: name = "F12"; break;
+        default: {
+            static const char k_row1[] = "1234567890-=";
+            static const char k_row2[] = "QWERTYUIOP[]";
+            static const char k_row3[] = "ASDFGHJKL;'`";
+            static const char k_row4[] = "\\ZXCVBNM,./";
+            if (sc >= 0x02 && sc <= 0x0D) single[0] = k_row1[sc - 0x02];
+            else if (sc >= 0x10 && sc <= 0x1B) single[0] = k_row2[sc - 0x10];
+            else if (sc >= 0x1E && sc <= 0x29) single[0] = k_row3[sc - 0x1E];
+            else if (sc >= 0x2B && sc <= 0x35) single[0] = k_row4[sc - 0x2B];
+            if (single[0]) name = single;
+            break;
+        }
+    }
+    if (!name) {
+        lpString[0] = '\0';
+        return 0;
+    }
+    int len = (int)strlen(name);
+    if (len >= nSize) len = nSize - 1;
+    memcpy(lpString, name, (size_t)len);
+    lpString[len] = '\0';
+    return len;
 }
 UINT MapVirtualKey(UINT uCode, UINT uMapType) { (void)uMapType; return uCode; }
 HWND SetSysModalWindow(HWND hWnd) { (void)hWnd; return 0; }
