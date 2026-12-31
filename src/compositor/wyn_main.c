@@ -62,24 +62,54 @@ WynView *wyn_find_view_by_id(WynServer *server, uint32_t id) {
     return NULL;
 }
 
-void wyn_get_primary_output_size(WynServer *server, int *w, int *h) {
-    int ow = 1280, oh = 720;
-    if (!wl_list_empty(&server->outputs)) {
-        WynOutput *wo = wl_container_of(server->outputs.next, wo, link);
-        struct wlr_box box;
-        wlr_output_layout_get_box(server->output_layout, wo->wlr_output, &box);
-        if (box.width > 0 && box.height > 0) {
-            ow = box.width;
-            oh = box.height;
+static WynOutput *get_primary_output(WynServer *server) {
+    if (!server || wl_list_empty(&server->outputs)) return NULL;
+    const char *pref = getenv("WYN_OUTPUT");
+    if (pref && pref[0]) {
+        WynOutput *wo;
+        wl_list_for_each(wo, &server->outputs, link) {
+            if (wo->wlr_output && wo->wlr_output->name &&
+                strcmp(wo->wlr_output->name, pref) == 0) {
+                return wo;
+            }
         }
     }
-    if (w) *w = ow;
-    if (h) *h = oh;
+    WynOutput *first = NULL;
+    first = wl_container_of(server->outputs.next, first, link);
+    return first;
+}
+
+void wyn_get_primary_output_box(WynServer *server, struct wlr_box *out_box) {
+    struct wlr_box box = { .x = 0, .y = 0, .width = 1280, .height = 720 };
+    WynOutput *wo = get_primary_output(server);
+    if (wo) {
+        struct wlr_box ob;
+        wlr_output_layout_get_box(server->output_layout, wo->wlr_output, &ob);
+        if (ob.width > 0 && ob.height > 0) box = ob;
+    }
+    if (out_box) *out_box = box;
+}
+
+void wyn_get_primary_output_size(WynServer *server, int *w, int *h) {
+    struct wlr_box box;
+    wyn_get_primary_output_box(server, &box);
+    if (w) *w = box.width;
+    if (h) *h = box.height;
+}
+
+static void update_bg_rect(WynServer *server) {
+    if (!server || !server->bg_rect) return;
+    struct wlr_box full;
+    wlr_output_layout_get_box(server->output_layout, NULL, &full);
+    if (full.width > 0 && full.height > 0) {
+        wlr_scene_node_set_position(&server->bg_rect->node, full.x, full.y);
+        wlr_scene_rect_set_size(server->bg_rect, full.width, full.height);
+    }
 }
 
 void wyn_arrange_icons(WynServer *server) {
-    int ow = 1280, oh = 720;
-    wyn_get_primary_output_size(server, &ow, &oh);
+    struct wlr_box box;
+    wyn_get_primary_output_box(server, &box);
     int idx = 0;
     WynView *v;
     wl_list_for_each(v, &server->views, link) {
@@ -88,12 +118,12 @@ void wyn_arrange_icons(WynServer *server) {
             continue;
         }
         wyn_render_minimized_icon(v);
-        int per_row = (ow - 24) / 108;
+        int per_row = (box.width - 24) / 108;
         if (per_row < 1) per_row = 1;
         int col = idx % per_row;
         int row = idx / per_row;
-        v->icon_x = 12 + col * 108;
-        v->icon_y = oh - 58 - row * 56;
+        v->icon_x = box.x + 12 + col * 108;
+        v->icon_y = box.y + box.height - 58 - row * 56;
         if (v->icon_node) {
             wlr_scene_node_set_position(&v->icon_node->node, v->icon_x, v->icon_y);
             wlr_scene_node_set_enabled(&v->icon_node->node, true);
@@ -228,8 +258,8 @@ void wyn_set_view_minimized(WynView *view, bool minimized) {
 }
 
 void wyn_tile_views(WynServer *server) {
-    int ow = 1280, oh = 720;
-    wyn_get_primary_output_size(server, &ow, &oh);
+    struct wlr_box box;
+    wyn_get_primary_output_box(server, &box);
     int count = 0;
     WynView *v;
     wl_list_for_each(v, &server->views, link) {
@@ -239,9 +269,9 @@ void wyn_tile_views(WynServer *server) {
     int cols = 1;
     while (cols * cols < count) cols++;
     int rows = (count + cols - 1) / cols;
-    int cell_w = ow / cols;
-    int cell_h = (oh - 60) / rows;
-    if (cell_h < 80) cell_h = oh / rows;
+    int cell_w = box.width / cols;
+    int cell_h = (box.height - 60) / rows;
+    if (cell_h < 80) cell_h = box.height / rows;
 
     int i = 0;
     wl_list_for_each(v, &server->views, link) {
@@ -249,7 +279,7 @@ void wyn_tile_views(WynServer *server) {
         int r = i / cols;
         int c = i % cols;
         v->maximized = false;
-        view_move(v, c * cell_w, r * cell_h);
+        view_move(v, box.x + c * cell_w, box.y + r * cell_h);
         if (view_is_resizable(v)) {
             view_set_size(v, cell_w - 2 * WYN_FRAME_BORDER,
                           cell_h - WYN_FRAME_TOP_H - WYN_FRAME_BORDER);
@@ -259,12 +289,14 @@ void wyn_tile_views(WynServer *server) {
 }
 
 void wyn_cascade_views(WynServer *server) {
+    struct wlr_box box;
+    wyn_get_primary_output_box(server, &box);
     int i = 0;
     WynView *v;
     wl_list_for_each(v, &server->views, link) {
         if (!v->mapped || v->minimized) continue;
         v->maximized = false;
-        view_move(v, 24 + (i % 8) * 32, 24 + (i % 8) * 32);
+        view_move(v, box.x + 24 + (i % 8) * 32, box.y + 24 + (i % 8) * 32);
         i++;
     }
 }
@@ -612,6 +644,20 @@ static void handle_request_set_selection(struct wl_listener *listener, void *dat
 
 /* ---- Keyboard ---- */
 static bool handle_compositor_keybinding(WynServer *server, uint32_t mods, xkb_keysym_t sym) {
+    if (sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12) {
+        if (server->session) {
+            wlr_session_change_vt(server->session,
+                                  (unsigned)(sym - XKB_KEY_XF86Switch_VT_1 + 1));
+        }
+        return true;
+    }
+    if ((mods & WLR_MODIFIER_CTRL) && (mods & WLR_MODIFIER_ALT) &&
+        sym >= XKB_KEY_F1 && sym <= XKB_KEY_F12) {
+        if (server->session) {
+            wlr_session_change_vt(server->session, (unsigned)(sym - XKB_KEY_F1 + 1));
+        }
+        return true;
+    }
     if ((mods & WLR_MODIFIER_CTRL) && (mods & WLR_MODIFIER_ALT) && sym == XKB_KEY_BackSpace) {
         wl_display_terminate(server->wl_display);
         return true;
@@ -819,19 +865,18 @@ static void handle_output_request_state(struct wl_listener *listener, void *data
     const struct wlr_output_event_request_state *ev = data;
     if (!ev->state || ev->state->committed == 0) return;
     wlr_output_commit_state(wo->wlr_output, ev->state);
-    if (wo->server->bg_rect) {
-        struct wlr_box box;
-        wlr_output_layout_get_box(wo->server->output_layout, wo->wlr_output, &box);
-        wlr_scene_rect_set_size(wo->server->bg_rect, box.width, box.height);
-        wlr_scene_node_set_position(&wo->server->bg_rect->node, box.x, box.y);
-        wyn_desktop_apply(wo->server);
-        wyn_arrange_icons(wo->server);
-    }
+    update_bg_rect(wo->server);
+    wyn_desktop_apply(wo->server);
+    wyn_arrange_icons(wo->server);
 }
 
 static void handle_output_destroy(struct wl_listener *listener, void *data) {
     (void)data;
     WynOutput *wo = wl_container_of(listener, wo, destroy);
+    if (wo->bg_wallpaper) {
+        wlr_scene_node_destroy(&wo->bg_wallpaper->node);
+        wo->bg_wallpaper = NULL;
+    }
     if (wo->retry_timer) {
         wl_event_source_remove(wo->retry_timer);
         wo->retry_timer = NULL;
@@ -875,21 +920,20 @@ static void handle_new_output(struct wl_listener *listener, void *data) {
     wo->scene_output = wlr_scene_output_create(server->scene, wlr_output);
     wlr_scene_output_layout_add_output(server->scene_layout, lo, wo->scene_output);
 
-    if (server->bg_rect) {
-        struct wlr_box box;
-        wlr_output_layout_get_box(server->output_layout, wlr_output, &box);
-        wlr_scene_rect_set_size(server->bg_rect, box.width, box.height);
-        wlr_scene_node_set_position(&server->bg_rect->node, box.x, box.y);
-        wyn_desktop_apply(server);
-    }
+    update_bg_rect(server);
+    wyn_desktop_apply(server);
 }
 
 /* ---- XDG Shell & Server-Side Decorations ---- */
 static void place_new_view(WynView *view) {
     static int cascade = 0;
+    struct wlr_box box;
+    wyn_get_primary_output_box(view->server, &box);
     int slot = cascade++;
-    int x = 24 + (slot % 3) * 320;
-    int y = 24 + (slot % 3) * 36;
+    int x = box.x + 24 + (slot % 3) * 320;
+    int y = box.y + 24 + (slot % 3) * 36;
+    if (x + view->content_w > box.x + box.width) x = box.x + 24;
+    if (y + view->content_h > box.y + box.height) y = box.y + 24;
     view_move(view, x, y);
 }
 
@@ -1269,7 +1313,7 @@ int main(int argc, char **argv) {
     load_wallpaper_config(&server);
 
     server.wl_display = wl_display_create();
-    server.backend = wlr_backend_autocreate(wl_display_get_event_loop(server.wl_display), NULL);
+    server.backend = wlr_backend_autocreate(wl_display_get_event_loop(server.wl_display), &server.session);
     if (!server.backend) {
         fprintf(stderr, "[wynland] failed to create wlroots backend\n");
         return 1;
@@ -1366,8 +1410,19 @@ int main(int argc, char **argv) {
         wl_display_get_event_loop(server.wl_display), idle_timer_cb, &server);
     if (server.idle_timer) wl_event_source_timer_update(server.idle_timer, 1000);
     wlr_log(WLR_INFO, "Wynland compositor running on WAYLAND_DISPLAY=%s", socket);
+    {
+        WynOutput *po = get_primary_output(&server);
+        struct wlr_box pbox;
+        wyn_get_primary_output_box(&server, &pbox);
+        wlr_log(WLR_INFO, "Primary output: %s (%dx%d at %d,%d)",
+                (po && po->wlr_output && po->wlr_output->name) ? po->wlr_output->name : "none",
+                pbox.width, pbox.height, pbox.x, pbox.y);
+        wlr_cursor_warp(server.cursor, NULL,
+                        pbox.x + pbox.width / 2.0, pbox.y + pbox.height / 2.0);
+    }
 
     if (startup_cmd && startup_cmd[0]) {
+        wlr_log(WLR_INFO, "Launching startup command: %s", startup_cmd);
         if (fork() == 0) {
             execl("/bin/sh", "/bin/sh", "-c", startup_cmd, (char *)NULL);
             _exit(127);

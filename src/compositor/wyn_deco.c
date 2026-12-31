@@ -326,37 +326,124 @@ static void render_desktop_pattern_into(cairo_t *cr, const WynServer *server, in
     cairo_pattern_destroy(pat);
 }
 
+static cairo_surface_t *load_bmp_surface(const char *path, int *out_w, int *out_h);
+
+static bool resolve_wallpaper_path(const WynServer *server, const char *path,
+                                   char *resolved, size_t resolved_sz) {
+    resolved[0] = '\0';
+    if (!path || !path[0]) return false;
+    if (strchr(path, '/')) {
+        snprintf(resolved, resolved_sz, "%s", path);
+        FILE *t = fopen(resolved, "rb");
+        if (t) { fclose(t); return true; }
+        resolved[0] = '\0';
+        return false;
+    }
+
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *home = getenv("HOME");
+    char user_dir1[540] = "";
+    char user_dir2[540] = "";
+    char self_wp[640] = "";
+    if (xdg && xdg[0]) {
+        snprintf(user_dir1, sizeof(user_dir1), "%s/wynland", xdg);
+    } else if (home && home[0]) {
+        snprintf(user_dir1, sizeof(user_dir1), "%s/.config/wynland", home);
+    }
+    if (user_dir1[0]) {
+        snprintf(user_dir2, sizeof(user_dir2), "%s/wallpapers", user_dir1);
+    }
+    if (server->self_dir[0]) {
+        snprintf(self_wp, sizeof(self_wp), "%s/../../build/extracted/win31/apps/wallpape",
+                 server->self_dir);
+    }
+    const char *candidates[] = {
+        user_dir1[0] ? user_dir1 : NULL,
+        user_dir2[0] ? user_dir2 : NULL,
+        "build/extracted/win31/apps/wallpape",
+        "/usr/local/share/wynland/wallpapers",
+        "/usr/share/wynland/wallpapers",
+        self_wp[0] ? self_wp : NULL,
+        NULL
+    };
+    for (int i = 0; i < (int)(sizeof(candidates) / sizeof(candidates[0])) - 1; ++i) {
+        if (!candidates[i]) continue;
+        snprintf(resolved, resolved_sz, "%s/%s", candidates[i], path);
+        FILE *t = fopen(resolved, "rb");
+        if (t) { fclose(t); return true; }
+        resolved[0] = '\0';
+    }
+    return false;
+}
+
+static void render_desktop_output(WynServer *server, WynOutput *wo,
+                                  cairo_surface_t *bmp, int bw, int bh, bool tile) {
+    struct wlr_box box;
+    wlr_output_layout_get_box(server->output_layout, wo->wlr_output, &box);
+    if (box.width <= 0 || box.height <= 0) return;
+
+    if (!bmp && !server->has_pattern) {
+        if (wo->bg_wallpaper) {
+            wlr_scene_node_set_enabled(&wo->bg_wallpaper->node, false);
+        }
+        return;
+    }
+
+    cairo_t *cr = NULL;
+    struct wlr_buffer *buf = create_cairo_buffer(box.width, box.height, &cr);
+    if (!buf) return;
+
+    if (server->has_pattern) {
+        render_desktop_pattern_into(cr, server, box.width, box.height);
+    } else {
+        set_hex_rgb(cr, server->colors.bg);
+        cairo_paint(cr);
+    }
+    if (bmp && bw > 0 && bh > 0) {
+        if (tile) {
+            for (int y = 0; y < box.height; y += bh) {
+                for (int x = 0; x < box.width; x += bw) {
+                    cairo_set_source_surface(cr, bmp, (double)x, (double)y);
+                    cairo_paint(cr);
+                }
+            }
+        } else {
+            cairo_set_source_surface(cr, bmp, (double)((box.width - bw) / 2),
+                                     (double)((box.height - bh) / 2));
+            cairo_paint(cr);
+        }
+    }
+    cairo_destroy(cr);
+
+    if (!wo->bg_wallpaper) {
+        wo->bg_wallpaper = wlr_scene_buffer_create(server->bg_layer, NULL);
+    }
+    wlr_scene_buffer_set_buffer(wo->bg_wallpaper, buf);
+    wlr_scene_node_set_position(&wo->bg_wallpaper->node, box.x, box.y);
+    wlr_scene_node_set_enabled(&wo->bg_wallpaper->node, true);
+    wlr_buffer_drop(buf);
+}
+
 void wyn_desktop_apply(WynServer *server) {
     if (!server || !server->bg_layer) return;
-    int ow = 1280, oh = 720;
-    wyn_get_primary_output_size(server, &ow, &oh);
-    if (ow <= 0 || oh <= 0) return;
 
+    cairo_surface_t *bmp = NULL;
+    int bw = 0, bh = 0;
     if (server->wallpaper_path[0] &&
         strcasecmp(server->wallpaper_path, "(none)") != 0 &&
         strcasecmp(server->wallpaper_path, "none") != 0) {
-        if (wyn_wallpaper_apply(server, server->wallpaper_path, server->wallpaper_tile, ow, oh)) {
-            return;
+        char resolved[1024];
+        if (resolve_wallpaper_path(server, server->wallpaper_path, resolved, sizeof(resolved))) {
+            bmp = load_bmp_surface(resolved, &bw, &bh);
         }
     }
-    if (server->has_pattern) {
-        cairo_t *cr = NULL;
-        struct wlr_buffer *buf = create_cairo_buffer(ow, oh, &cr);
-        if (buf) {
-            render_desktop_pattern_into(cr, server, ow, oh);
-            cairo_destroy(cr);
-            if (!server->bg_wallpaper) {
-                server->bg_wallpaper = wlr_scene_buffer_create(server->bg_layer, NULL);
-            }
-            wlr_scene_buffer_set_buffer(server->bg_wallpaper, buf);
-            wlr_scene_node_set_position(&server->bg_wallpaper->node, 0, 0);
-            wlr_scene_node_set_enabled(&server->bg_wallpaper->node, true);
-            wlr_buffer_drop(buf);
-            return;
-        }
+
+    WynOutput *wo;
+    wl_list_for_each(wo, &server->outputs, link) {
+        render_desktop_output(server, wo, bmp, bw, bh, server->wallpaper_tile);
     }
-    if (server->bg_wallpaper) {
-        wlr_scene_node_set_enabled(&server->bg_wallpaper->node, false);
+    if (bmp) {
+        cairo_surface_destroy(bmp);
     }
 }
 
@@ -774,77 +861,6 @@ static cairo_surface_t *load_bmp_surface(const char *path, int *out_w, int *out_
     if (out_w) *out_w = w;
     if (out_h) *out_h = h;
     return surf;
-}
-
-bool wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h) {
-    if (!server || !server->bg_layer || out_w <= 0 || out_h <= 0) return false;
-    if (!path || !path[0] || strcasecmp(path, "(none)") == 0 || strcasecmp(path, "none") == 0) {
-        if (server->bg_wallpaper) {
-            wlr_scene_node_set_enabled(&server->bg_wallpaper->node, false);
-        }
-        return true;
-    }
-
-    char resolved[1024];
-    resolved[0] = '\0';
-    if (strchr(path, '/')) {
-        snprintf(resolved, sizeof(resolved), "%s", path);
-    } else {
-        const char *candidates[] = {
-            "build/extracted/win31/apps/wallpape",
-            "/usr/share/wynland/wallpapers",
-            NULL
-        };
-        for (int i = 0; candidates[i]; ++i) {
-            snprintf(resolved, sizeof(resolved), "%s/%s", candidates[i], path);
-            FILE *t = fopen(resolved, "rb");
-            if (t) { fclose(t); break; }
-            resolved[0] = '\0';
-        }
-        if (!resolved[0] && server->self_dir[0]) {
-            snprintf(resolved, sizeof(resolved), "%s/../../build/extracted/win31/apps/wallpape/%s",
-                     server->self_dir, path);
-        }
-    }
-
-    int bw = 0, bh = 0;
-    cairo_surface_t *bmp = load_bmp_surface(resolved, &bw, &bh);
-    if (!bmp) return false;
-
-    cairo_t *cr = NULL;
-    struct wlr_buffer *buf = create_cairo_buffer(out_w, out_h, &cr);
-    if (!buf) {
-        cairo_surface_destroy(bmp);
-        return false;
-    }
-    if (server->has_pattern) {
-        render_desktop_pattern_into(cr, server, out_w, out_h);
-    } else {
-        set_hex_rgb(cr, server->colors.bg);
-        cairo_paint(cr);
-    }
-    if (tile) {
-        for (int y = 0; y < out_h; y += bh) {
-            for (int x = 0; x < out_w; x += bw) {
-                cairo_set_source_surface(cr, bmp, (double)x, (double)y);
-                cairo_paint(cr);
-            }
-        }
-    } else {
-        cairo_set_source_surface(cr, bmp, (double)((out_w - bw) / 2), (double)((out_h - bh) / 2));
-        cairo_paint(cr);
-    }
-    cairo_destroy(cr);
-    cairo_surface_destroy(bmp);
-
-    if (!server->bg_wallpaper) {
-        server->bg_wallpaper = wlr_scene_buffer_create(server->bg_layer, NULL);
-    }
-    wlr_scene_buffer_set_buffer(server->bg_wallpaper, buf);
-    wlr_scene_node_set_position(&server->bg_wallpaper->node, 0, 0);
-    wlr_scene_node_set_enabled(&server->bg_wallpaper->node, true);
-    wlr_buffer_drop(buf);
-    return true;
 }
 
 WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly) {

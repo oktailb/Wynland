@@ -11,6 +11,7 @@
 #include <time.h>
 #include <wayland-server-core.h>
 #include <wlr/backend.h>
+#include <wlr/backend/session.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
@@ -123,6 +124,7 @@ typedef struct WynOutput {
     WynServer              *server;
     struct wlr_output      *wlr_output;
     struct wlr_scene_output *scene_output;
+    struct wlr_scene_buffer *bg_wallpaper;
     struct wl_listener      frame;
     struct wl_listener      request_state;
     struct wl_listener      destroy;
@@ -159,12 +161,12 @@ typedef struct WynColors {
 struct WynServer {
     struct wl_display              *wl_display;
     struct wlr_backend             *backend;
+    struct wlr_session             *session;
     struct wlr_renderer            *renderer;
     struct wlr_allocator           *allocator;
     struct wlr_compositor          *compositor;
     struct wlr_scene               *scene;
     struct wlr_scene_rect          *bg_rect;
-    struct wlr_scene_buffer        *bg_wallpaper;
     struct wlr_scene_tree          *bg_layer;
     struct wlr_scene_tree          *icon_layer;
     struct wlr_scene_tree          *view_layer;
@@ -239,7 +241,6 @@ WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly);
 uint32_t   wyn_deco_hit_to_edges(WynDecoHit hit);
 const char *wyn_deco_hit_to_cursor(WynDecoHit hit);
 void       wyn_render_minimized_icon(WynView *view);
-bool       wyn_wallpaper_apply(WynServer *server, const char *path, bool tile, int out_w, int out_h);
 void       wyn_desktop_load(WynServer *server);
 void       wyn_screensaver_load(WynServer *server);
 void       wyn_desktop_apply(WynServer *server);
@@ -255,6 +256,7 @@ void     wyn_close_view(WynView *view);
 void     wyn_tile_views(WynServer *server);
 void     wyn_cascade_views(WynServer *server);
 void     wyn_arrange_icons(WynServer *server);
+void     wyn_get_primary_output_box(WynServer *server, struct wlr_box *out_box);
 void     wyn_get_primary_output_size(WynServer *server, int *w, int *h);
 void     wyn_ipc_init(WynServer *server);
 void     wyn_ipc_destroy(WynServer *server);
