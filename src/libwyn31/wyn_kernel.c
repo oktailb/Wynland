@@ -941,12 +941,7 @@ BOOL OemToAnsi(LPCSTR lpszSrc, LPSTR lpszDst) {
     return TRUE;
 }
 
-void DragAcceptFiles(HWND hWnd, BOOL fAccept) { (void)hWnd; (void)fAccept; }
-void DragFinish(HANDLE hDrop) { (void)hDrop; }
-UINT DragQueryFile(HANDLE hDrop, UINT iFile, LPSTR lpszFile, UINT cch) {
-    (void)hDrop; (void)iFile; (void)lpszFile; (void)cch;
-    return 0;
-}
+/* DragAcceptFiles, DragFinish, DragQueryFile, DragQueryPoint are provided by libwyn31 (wyn_shell.c). */
 
 /* ---- Unified Win3.1 Registry API (persisted in <windir>/reg.ini) ---- */
 #define WYN_REG_MAX_HANDLES 64

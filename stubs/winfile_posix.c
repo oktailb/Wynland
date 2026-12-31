@@ -637,16 +637,7 @@ WORD GlobalDosFree(WORD sel) { (void)sel; return 0; }
 WORD AllocSelector(WORD sel) { return sel; }
 WORD FreeSelector(WORD sel) { (void)sel; return 0; }
 LPVOID LongPtrAdd(LPVOID p, DWORD off) { return (char *)p + off; }
-extern ATOM GlobalAddAtom(LPCSTR);
-extern ATOM GlobalDeleteAtom(ATOM);
-extern UINT GlobalGetAtomName(ATOM, LPSTR, int);
-
-/* DialogBoxParam and GetCapture are provided by libwyn31 (wyn_user.c). */
-/* GetDoubleClickTime is provided by libwyn31 (wyn_shell.c). */
-/* GetMenuItemID, GetMenuString are provided by libwyn31 (wyn_user.c). */
-ATOM AddAtom(LPCSTR s) { return GlobalAddAtom(s); }
-ATOM DeleteAtom(ATOM a) { return GlobalDeleteAtom(a); }
-UINT GetAtomName(ATOM a, LPSTR b, int n) { return GlobalGetAtomName(a, b, n); }
+/* DialogBoxParam, GetCapture, GetDoubleClickTime, and Atom APIs are provided by libwyn31. */
 LPSTR StrCpyN(LPSTR dst, LPCSTR src, int n) {
     if (!dst || n <= 0) return dst;
     if (!src) { dst[0] = '\0'; return dst; }

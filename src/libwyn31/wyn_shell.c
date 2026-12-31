@@ -20,44 +20,81 @@
 #include "wyn_internal.h"
 #include "mmsystem.h"
 
-/* ---- Atoms ---- */
-static char g_atoms[64][128];
-static int  g_atom_used[64];
+/* ---- Atoms (separate global and local tables, case-insensitive) ---- */
+typedef struct WynAtomTable {
+    char names[64][128];
+    int  used[64];
+    int  refs[64];
+} WynAtomTable;
 
-ATOM GlobalFindAtom(LPCSTR lpString) {
-    if (!lpString) return 0;
+static WynAtomTable g_global_atoms;
+static WynAtomTable g_local_atoms;
+
+static ATOM atom_find_in(const WynAtomTable *t, LPCSTR lpString) {
+    if (!lpString || !lpString[0]) return 0;
     for (int i = 0; i < 64; ++i) {
-        if (g_atom_used[i] && strcasecmp(g_atoms[i], lpString) == 0) {
+        if (t->used[i] && strcasecmp(t->names[i], lpString) == 0) {
             return (ATOM)(0xC000 + i);
         }
     }
     return 0;
 }
 
-ATOM GlobalAddAtom(LPCSTR lpString) {
-    if (!lpString) return 0;
-    ATOM existing = GlobalFindAtom(lpString);
-    if (existing) return existing;
+static ATOM atom_add_in(WynAtomTable *t, LPCSTR lpString) {
+    if (!lpString || !lpString[0]) return 0;
+    ATOM existing = atom_find_in(t, lpString);
+    if (existing) {
+        t->refs[(int)existing - 0xC000]++;
+        return existing;
+    }
     for (int i = 0; i < 64; ++i) {
-        if (!g_atom_used[i]) {
-            g_atom_used[i] = 1;
-            snprintf(g_atoms[i], sizeof(g_atoms[i]), "%s", lpString);
+        if (!t->used[i]) {
+            t->used[i] = 1;
+            t->refs[i] = 1;
+            snprintf(t->names[i], sizeof(t->names[i]), "%s", lpString);
             return (ATOM)(0xC000 + i);
         }
     }
     return 0;
 }
 
-ATOM GlobalDeleteAtom(ATOM nAtom) {
+static ATOM atom_delete_in(WynAtomTable *t, ATOM nAtom) {
     int idx = (int)nAtom - 0xC000;
-    if (idx >= 0 && idx < 64) g_atom_used[idx] = 0;
+    if (idx >= 0 && idx < 64 && t->used[idx]) {
+        if (--t->refs[idx] <= 0) {
+            t->used[idx] = 0;
+            t->refs[idx] = 0;
+            t->names[idx][0] = '\0';
+        }
+    }
     return 0;
 }
 
+static UINT atom_get_name_in(const WynAtomTable *t, ATOM nAtom, LPSTR lpBuffer, int nSize) {
+    int idx = (int)nAtom - 0xC000;
+    if (!lpBuffer || nSize <= 0 || idx < 0 || idx >= 64 || !t->used[idx]) {
+        if (lpBuffer && nSize > 0) lpBuffer[0] = '\0';
+        return 0;
+    }
+    int len = (int)strlen(t->names[idx]);
+    if (len >= nSize) len = nSize - 1;
+    memcpy(lpBuffer, t->names[idx], (size_t)len);
+    lpBuffer[len] = '\0';
+    return (UINT)len;
+}
+
+ATOM GlobalFindAtom(LPCSTR lpString) { return atom_find_in(&g_global_atoms, lpString); }
+ATOM GlobalAddAtom(LPCSTR lpString) { return atom_add_in(&g_global_atoms, lpString); }
+ATOM GlobalDeleteAtom(ATOM nAtom) { return atom_delete_in(&g_global_atoms, nAtom); }
 UINT GlobalGetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize) {
-    int idx = (int)nAtom - 0xC000;
-    if (!lpBuffer || nSize <= 0 || idx < 0 || idx >= 64 || !g_atom_used[idx]) return 0;
-    return (UINT)snprintf(lpBuffer, (size_t)nSize, "%s", g_atoms[idx]);
+    return atom_get_name_in(&g_global_atoms, nAtom, lpBuffer, nSize);
+}
+
+ATOM FindAtom(LPCSTR lpString) { return atom_find_in(&g_local_atoms, lpString); }
+ATOM AddAtom(LPCSTR lpString) { return atom_add_in(&g_local_atoms, lpString); }
+ATOM DeleteAtom(ATOM nAtom) { return atom_delete_in(&g_local_atoms, nAtom); }
+UINT GetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize) {
+    return atom_get_name_in(&g_local_atoms, nAtom, lpBuffer, nSize);
 }
 
 /* ---- Shell execution (real fork/exec inheriting WAYLAND_DISPLAY / DISPLAY) ---- */
@@ -747,7 +784,95 @@ DWORD DragObject(HWND hwndParent, HWND hwndFrom, WORD wFmt, DWORD dwData, HCURSO
     (void)hwndParent; (void)hwndFrom; (void)wFmt; (void)dwData; (void)hcur;
     return 0;
 }
-BOOL DragQueryPoint(HANDLE hDrop, LPPOINT lppt) { (void)hDrop; (void)lppt; return FALSE; }
+static HWND g_drop_hwnds[64];
+
+void DragAcceptFiles(HWND hWnd, BOOL fAccept) {
+    if (!hWnd) return;
+    int empty = -1;
+    for (int i = 0; i < 64; ++i) {
+        if (g_drop_hwnds[i] == hWnd) {
+            if (!fAccept) g_drop_hwnds[i] = 0;
+            return;
+        }
+        if (empty < 0 && g_drop_hwnds[i] == 0) empty = i;
+    }
+    if (fAccept && empty >= 0) g_drop_hwnds[empty] = hWnd;
+}
+
+HANDLE wyn_create_drop_handle(const char *const *files, int count, int x, int y, BOOL fNC) {
+    if (!files || count <= 0) return 0;
+    size_t list_bytes = 1; /* final NUL terminator */
+    for (int i = 0; i < count; ++i) {
+        if (files[i]) list_bytes += strlen(files[i]) + 1;
+    }
+    size_t total = sizeof(DROPFILESTRUCT) + list_bytes;
+    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, (DWORD)total);
+    if (!hMem) return 0;
+    DROPFILESTRUCT *dfs = (DROPFILESTRUCT *)GlobalLock(hMem);
+    if (!dfs) {
+        GlobalFree(hMem);
+        return 0;
+    }
+    dfs->pFiles = (WORD)sizeof(DROPFILESTRUCT);
+    dfs->pt.x = x;
+    dfs->pt.y = y;
+    dfs->fNC = fNC ? TRUE : FALSE;
+    dfs->fWide = FALSE;
+    char *dst = (char *)dfs + dfs->pFiles;
+    for (int i = 0; i < count; ++i) {
+        if (!files[i]) continue;
+        size_t len = strlen(files[i]) + 1;
+        memcpy(dst, files[i], len);
+        dst += len;
+    }
+    *dst = '\0';
+    GlobalUnlock(hMem);
+    return (HANDLE)hMem;
+}
+
+UINT DragQueryFile(HANDLE hDrop, UINT iFile, LPSTR lpszFile, UINT cch) {
+    if (!hDrop) return 0;
+    const DROPFILESTRUCT *dfs = (const DROPFILESTRUCT *)GlobalLock((HGLOBAL)hDrop);
+    if (!dfs) return 0;
+    const char *p = (const char *)dfs + dfs->pFiles;
+    UINT count = 0;
+    const char *target = NULL;
+    while (*p) {
+        if (count == iFile) target = p;
+        p += strlen(p) + 1;
+        count++;
+    }
+    UINT ret = 0;
+    if (iFile == 0xFFFFU || iFile == 0xFFFFFFFFU) {
+        ret = count;
+    } else if (target) {
+        UINT len = (UINT)strlen(target);
+        if (!lpszFile || cch == 0) {
+            ret = len;
+        } else {
+            UINT cp = len < cch - 1 ? len : cch - 1;
+            memcpy(lpszFile, target, cp);
+            lpszFile[cp] = '\0';
+            ret = cp;
+        }
+    }
+    GlobalUnlock((HGLOBAL)hDrop);
+    return ret;
+}
+
+BOOL DragQueryPoint(HANDLE hDrop, LPPOINT lppt) {
+    if (!hDrop) return FALSE;
+    const DROPFILESTRUCT *dfs = (const DROPFILESTRUCT *)GlobalLock((HGLOBAL)hDrop);
+    if (!dfs) return FALSE;
+    if (lppt) *lppt = dfs->pt;
+    BOOL in_client = dfs->fNC ? FALSE : TRUE;
+    GlobalUnlock((HGLOBAL)hDrop);
+    return in_client;
+}
+
+void DragFinish(HANDLE hDrop) {
+    if (hDrop) GlobalFree((HGLOBAL)hDrop);
+}
 
 /* ---- Rect / Region / Caret / Draw stubs ---- */
 BOOL IsRectEmpty(const RECT *lprc) {

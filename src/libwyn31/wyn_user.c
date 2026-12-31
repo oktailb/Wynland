@@ -6248,3 +6248,32 @@ UINT RegisterWindowMessage(LPCSTR lpString) {
     snprintf(names[count], sizeof(names[count]), "%s", lpString);
     return 0xC000U + count++;
 }
+
+typedef BOOL (*WynEnumWndProc)(HWND, LPARAM);
+
+BOOL EnumWindows(FARPROC lpEnumFunc, LPARAM lParam) {
+    if (!lpEnumFunc) return FALSE;
+    WynEnumWndProc fn = (WynEnumWndProc)(void *)lpEnumFunc;
+    if (g_top_window && !fn(g_top_window->hwnd, lParam)) return FALSE;
+    if (g_modal_dialog && !fn(g_modal_dialog->hwnd, lParam)) return FALSE;
+    for (int i = 0; i < 8; ++i) {
+        if (g_modeless_dlgs[i] && !fn(g_modeless_dlgs[i]->hwnd, lParam)) return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL enum_children_rec(WynWindow *parent, WynEnumWndProc fn, LPARAM lParam) {
+    if (!parent) return TRUE;
+    for (WynWindow *c = parent->first_child; c; c = c->next_sibling) {
+        if (!fn(c->hwnd, lParam)) return FALSE;
+        if (c->first_child && !enum_children_rec(c, fn, lParam)) return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL EnumChildWindows(HWND hWndParent, FARPROC lpEnumFunc, LPARAM lParam) {
+    if (!lpEnumFunc) return FALSE;
+    WynWindow *p = hWndParent ? wyn_get_window(hWndParent) : g_top_window;
+    if (!p) return FALSE;
+    return enum_children_rec(p, (WynEnumWndProc)(void *)lpEnumFunc, lParam);
+}

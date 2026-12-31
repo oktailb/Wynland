@@ -1924,6 +1924,22 @@ int     SetCommBreak(int idComDev);
 int     ClearCommBreak(int idComDev);
 UINT   *SetCommEventMask(int idComDev, UINT fuEvtMask);
 LONG    EscapeCommFunction(int idComDev, int nFunction);
+
+/* ---- Atoms, Window Enumeration, and Shell Drag-and-Drop ---- */
+ATOM    GlobalFindAtom(LPCSTR lpString);
+ATOM    GlobalAddAtom(LPCSTR lpString);
+ATOM    GlobalDeleteAtom(ATOM nAtom);
+UINT    GlobalGetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize);
+ATOM    FindAtom(LPCSTR lpString);
+ATOM    AddAtom(LPCSTR lpString);
+ATOM    DeleteAtom(ATOM nAtom);
+UINT    GetAtomName(ATOM nAtom, LPSTR lpBuffer, int nSize);
+BOOL    EnumWindows(FARPROC lpEnumFunc, LPARAM lParam);
+BOOL    EnumChildWindows(HWND hWndParent, FARPROC lpEnumFunc, LPARAM lParam);
+void    DragAcceptFiles(HWND hWnd, BOOL fAccept);
+void    DragFinish(HANDLE hDrop);
+UINT    DragQueryFile(HANDLE hDrop, UINT iFile, LPSTR lpszFile, UINT cch);
+BOOL    DragQueryPoint(HANDLE hDrop, LPPOINT lppt);
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl);
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground);
 UINT    RealizePalette(HDC hdc);

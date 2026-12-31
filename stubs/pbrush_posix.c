@@ -111,7 +111,7 @@ BOOL VDeleteObject(HANDLE hVBM) {
 void DiscardBand(void) {}
 
 /* ---- Minimal Win16/GDI/OLE stubs needed to link Paintbrush ---- */
-ATOM AddAtom(LPCSTR s) { (void)s; return 1; }
+/* AddAtom is provided by libwyn31 (wyn_shell.c). */
 /* ClipCursor is provided by libwyn31. */
 HDC CreateMetaFile(LPCSTR fn) { (void)fn; return 0; }
 HANDLE CloseMetaFile(HDC hdc) { (void)hdc; return 0; }
