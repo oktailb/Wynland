@@ -799,7 +799,7 @@ typedef struct tagOUTLINETEXTMETRIC {
 #define MOUSETRAILS        39
 #define GETBASEIRQ         4
 #define SHOW_OPENWINDOW    1
-#define LB_SETTABSTOPS     0x0419
+#define LB_SETTABSTOPS     0x0413
 #define SPI_GETBEEP        1
 #define SPI_SETBEEP        2
 #define SPI_GETMOUSE       3

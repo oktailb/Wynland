@@ -116,7 +116,8 @@ void wyn_be_get_screen_size(int *w, int *h) {
 
 static void maybe_dump_frame(const uint32_t *argb, int w, int h, int stride_bytes) {
     const char *dump_path = getenv("WYN_DUMP_FRAME");
-    if (!dump_path || !dump_path[0] || g_dumped) return;
+    if (!dump_path || !dump_path[0]) return;
+    if (g_dumped && !getenv("WYN_DUMP_LAST")) return;
     g_dumped = 1;
     /* Write a minimal top-down 24-bit PPM (zero extra deps, universally viewable). */
     FILE *fp = fopen(dump_path, "wb");

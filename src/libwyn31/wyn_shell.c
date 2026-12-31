@@ -656,7 +656,8 @@ static void refresh_drives(void) {
             unescape_mount_path(mnt_raw, mnt, sizeof(mnt));
             unescape_mount_path(src_raw, src, sizeof(src));
             if (strncmp(mnt, "/proc", 5) == 0 || strncmp(mnt, "/sys", 4) == 0 ||
-                strncmp(mnt, "/dev", 4) == 0 || strncmp(mnt, "/run/user/", 10) == 0) {
+                strncmp(mnt, "/dev", 4) == 0 || strncmp(mnt, "/run/user/", 10) == 0 ||
+                strncmp(mnt, "/tmp/.mount_", 12) == 0 || strstr(mnt, "/.cache/") != NULL) {
                 continue;
             }
             /* Skip duplicate mountpoints */

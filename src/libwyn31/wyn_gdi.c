@@ -591,7 +591,9 @@ HDC wyn_gdi_create_window_dc(WynWindow *win, int client_only) {
     if (!top || !top->fb) return 0;
     cairo_surface_reference(top->fb);
     WynDCObj *dc = alloc_dc(top->fb, 1, w, h, ox, oy, win->hwnd, client_only);
-    return wyn_handle_alloc(WYN_OBJ_DC, dc);
+    HDC hdc = wyn_handle_alloc(WYN_OBJ_DC, dc);
+    if (win->hfont) SelectObject(hdc, win->hfont);
+    return hdc;
 }
 
 static HBITMAP get_stock_1x1_bitmap(void) {
