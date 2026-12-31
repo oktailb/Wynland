@@ -659,12 +659,7 @@ extern UINT GlobalGetAtomName(ATOM, LPSTR, int);
 
 /* DialogBoxParam and GetCapture are provided by libwyn31 (wyn_user.c). */
 /* GetDoubleClickTime is provided by libwyn31 (wyn_shell.c). */
-UINT GetMenuItemID(HMENU hMenu, int nPos) { (void)hMenu; (void)nPos; return (UINT)-1; }
-int GetMenuString(HMENU hMenu, UINT uIDItem, LPSTR lpString, int nMaxCount, UINT uFlag) {
-    (void)hMenu; (void)uIDItem; (void)uFlag;
-    if (lpString && nMaxCount > 0) lpString[0] = '\0';
-    return 0;
-}
+/* GetMenuItemID, GetMenuString are provided by libwyn31 (wyn_user.c). */
 ATOM AddAtom(LPCSTR s) { return GlobalAddAtom(s); }
 ATOM DeleteAtom(ATOM a) { return GlobalDeleteAtom(a); }
 UINT GetAtomName(ATOM a, LPSTR b, int n) { return GlobalGetAtomName(a, b, n); }

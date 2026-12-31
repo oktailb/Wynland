@@ -1300,6 +1300,14 @@ typedef struct tagDROPFILESTRUCT {
 #define MF_BITMAP          0x0004
 #define MF_END             0x0080
 
+/* TrackPopupMenu flags. */
+#define TPM_LEFTBUTTON     0x0000
+#define TPM_RIGHTBUTTON    0x0002
+#define TPM_LEFTALIGN      0x0000
+#define TPM_CENTERALIGN    0x0004
+#define TPM_RIGHTALIGN     0x0008
+#define TPM_RETURNCMD      0x0100
+
 /* Accelerator flags. */
 #define FVIRTKEY  0x01
 #define FNOINVERT 0x02
@@ -1580,6 +1588,7 @@ char   *itoa(int value, char *str, int radix);
 char   *ltoa(long value, char *str, int radix);
 BOOL    IsIconic(HWND hWnd);
 BOOL    IsZoomed(HWND hWnd);
+BOOL    IsChild(HWND hWndParent, HWND hWnd);
 BOOL    IsWindow(HWND hWnd);
 BOOL    IsWindowVisible(HWND hWnd);
 BOOL    IsWindowEnabled(HWND hWnd);
@@ -1629,6 +1638,8 @@ BOOL    SetSysColors(int cElements, const int *lpaElements, const COLORREF *lpaR
 UINT    GetWindowsDirectory(LPSTR lpBuffer, UINT uSize);
 
 HMENU   LoadMenu(HINSTANCE hInstance, LPCSTR lpMenuName);
+HMENU   CreatePopupMenu(void);
+BOOL    TrackPopupMenu(HMENU hMenu, UINT uFlags, int x, int y, int nReserved, HWND hWnd, const RECT *prcRect);
 BOOL    SetMenu(HWND hWnd, HMENU hMenu);
 HMENU   GetMenu(HWND hWnd);
 HMENU   GetSubMenu(HMENU hMenu, int nPos);
@@ -1639,7 +1650,11 @@ BOOL    DeleteMenu(HMENU hMenu, UINT uPosition, UINT uFlags);
 BOOL    DestroyMenu(HMENU hMenu);
 DWORD   CheckMenuItem(HMENU hMenu, UINT uIDCheckItem, UINT uCheck);
 BOOL    EnableMenuItem(HMENU hMenu, UINT uIDEnableItem, UINT uEnable);
+UINT    GetMenuState(HMENU hMenu, UINT uId, UINT uFlags);
+UINT    GetMenuItemID(HMENU hMenu, int nPos);
+int     GetMenuString(HMENU hMenu, UINT uIDItem, LPSTR lpString, int nMaxCount, UINT uFlag);
 BOOL    DrawMenuBar(HWND hWnd);
+void    ShowScrollBar(HWND hWnd, int wBar, BOOL bShow);
 
 HACCEL  LoadAccelerators(HINSTANCE hInstance, LPCSTR lpTableName);
 int     TranslateAccelerator(HWND hWnd, HACCEL hAccTable, LPMSG lpMsg);
@@ -1864,6 +1879,7 @@ BOOL    SetWindowExt(HDC hdc, int nXExtent, int nYExtent);
 BOOL    SetViewportOrg(HDC hdc, int X, int Y);
 BOOL    SetViewportExt(HDC hdc, int nXExtent, int nYExtent);
 int     SetMapMode(HDC hdc, int fnMapMode);
+DWORD   GetBrushOrg(HDC hdc);
 HPALETTE CreatePalette(const LOGPALETTE *lplgpl);
 HPALETTE SelectPalette(HDC hdc, HPALETTE hpal, BOOL bForceBackground);
 UINT    RealizePalette(HDC hdc);

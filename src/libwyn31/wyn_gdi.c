@@ -2652,6 +2652,12 @@ DWORD SetBrushOrg(HDC hdc, int nXOrg, int nYOrg) {
     dc->brush_org_y = nYOrg;
     return prev;
 }
+
+DWORD GetBrushOrg(HDC hdc) {
+    WynDCObj *dc = wyn_handle_get(hdc, WYN_OBJ_DC);
+    if (!dc) return 0;
+    return MAKELONG((WORD)(short)dc->brush_org_x, (WORD)(short)dc->brush_org_y);
+}
 UINT GetPaletteEntries(HPALETTE hpal, UINT iStart, UINT cEntries, LPPALETTEENTRY lppe) {
     (void)hpal; (void)iStart; (void)cEntries; (void)lppe;
     return 0;

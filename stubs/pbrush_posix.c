@@ -120,7 +120,7 @@ int EnumObjects(HDC hdc, int type, FARPROC cb, LPARAM lp) { (void)hdc;(void)type
 /* EqualRect is provided by libwyn31. */
 /* ExcludeClipRect is provided by libwyn31 (wyn_gdi.c). */
 void FastWindowFrame(HDC hdc, const RECT *rc, int x, int y, DWORD rop) { (void)hdc;(void)rc;(void)x;(void)y;(void)rop; }
-DWORD GetBrushOrg(HDC hdc) { (void)hdc; return 0; }
+/* GetBrushOrg is provided by libwyn31 (wyn_gdi.c). */
 BOOL GetCharABCWidths(HDC hdc, UINT first, UINT last, LPABC abc) {
     (void)hdc;
     if (!abc) return FALSE;
@@ -138,7 +138,7 @@ int StretchDIBits(HDC hdc, int x, int y, int w, int h, int sx, int sy, int sw, i
     (void)bits;(void)bmi;(void)usage;(void)rop;
     return 0;
 }
-UINT GetMenuState(HMENU m, UINT id, UINT flags) { (void)m;(void)id;(void)flags; return 0; }
+/* GetMenuState is provided by libwyn31 (wyn_user.c). */
 UINT GetTempFileName(BYTE d, LPCSTR pfx, UINT u, LPSTR out) {
     (void)d;
     static UINT seq = 1;
@@ -162,10 +162,7 @@ LONG SetBitmapBits(HBITMAP hbm, DWORD cb, const void *bits) { (void)hbm;(void)cb
 DWORD SetBitmapDimension(HBITMAP hbm, int w, int h) { (void)hbm; return MAKELONG(w, h); }
 int SetPolyFillMode(HDC hdc, int mode) { (void)hdc; return mode; }
 int SetStretchBltMode(HDC hdc, int mode) { (void)hdc; return mode; }
-BOOL TrackPopupMenu(HMENU m, UINT f, int x, int y, int r, HWND h, const RECT *rc) {
-    (void)m;(void)f;(void)x;(void)y;(void)r;(void)h;(void)rc;
-    return FALSE;
-}
+/* TrackPopupMenu is provided by libwyn31 (wyn_user.c). */
 
 /* OLE 1.0 server + Registry stubs */
 static LPOLESERVER g_ole_srvr = NULL;

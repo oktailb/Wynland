@@ -49,7 +49,7 @@ HWND GetTopWindow(HWND h) { return h ? GetWindow(h, GW_CHILD) : 0; }
 HWND GetNextWindow(HWND h, UINT cmd) { return GetWindow(h, cmd); }
 LPVOID GlobalWire(HGLOBAL h) { return GlobalLock(h); }
 BOOL GlobalUnWire(HGLOBAL h) { return GlobalUnlock(h); }
-BOOL IsChild(HWND p, HWND c) { (void)p;(void)c; return FALSE; }
+/* IsChild is provided by libwyn31 (wyn_user.c). */
 DWORD SetSwapAreaSize(WORD sz) { return MAKELONG(sz, sz); }
 
 /* Terminal internal optional refs */
