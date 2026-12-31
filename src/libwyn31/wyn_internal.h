@@ -190,6 +190,9 @@ typedef struct WynWindow {
     int               lb_sel;
     int               lb_top;
     int               lb_item_h;         /* owner-draw row height (0 = default 16) */
+    int               lb_col_w;          /* LBS_MULTICOLUMN column width (0 = default 120) */
+    int               lb_hext;           /* LB_SETHORIZONTALEXTENT width in pixels */
+    int               lb_hpos;           /* horizontal scroll offset (pixels, or cols for multicol) */
     int               cb_dropped;        /* 1 when CBS_DROPDOWN/LIST popup is open */
     int               cb_top;            /* scroll offset of open combobox popup */
     int               cb_hover;          /* hovered row index in open popup (-1 = none) */

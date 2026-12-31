@@ -989,29 +989,155 @@ static int  g_mdi_drag_mode = 0; /* 1=move, bitmask: 2=R, 4=B, 8=L, 16=T */
 static int  g_mdi_drag_sx = 0, g_mdi_drag_sy = 0;
 static int  g_mdi_drag_ox = 0, g_mdi_drag_oy = 0, g_mdi_drag_ow = 0, g_mdi_drag_oh = 0;
 
-static int lb_sb_geom(const WynWindow *lb, int *out_vis, int *out_track_len, int *out_thumb_len, int *out_thumb_y, int *out_travel) {
-    if (!lb || !(lb->style & WS_VSCROLL) || lb->h < 34) return 0;
-    int vis = (lb->h - 4) / 16;
-    if (vis < 1) vis = 1;
-    if (lb->lb_count <= vis) return 0;
-    int track_len = lb->h - 2 - 32;
-    int max_top = lb->lb_count - vis;
-    int thumb_len = (track_len >= 14) ? (track_len * vis) / lb->lb_count : 0;
-    if (track_len >= 14) {
-        if (thumb_len < 14) thumb_len = 14;
-        if (thumb_len > track_len) thumb_len = track_len;
+typedef struct WynLbLayout {
+    int is_multi;
+    int has_vsb;
+    int has_hsb;
+    int inner_w;
+    int inner_h;
+    int row_h;
+    int col_w;
+    int rows_per_col;
+    int vis_cols;
+    int total_cols;
+    int max_top;
+    int max_hpos;
+    int vsb_track_len, vsb_thumb_len, vsb_thumb_y, vsb_travel;
+    int hsb_track_len, hsb_thumb_len, hsb_thumb_x, hsb_travel;
+} WynLbLayout;
+
+static void lb_compute_layout(const WynWindow *lb, WynLbLayout *out) {
+    memset(out, 0, sizeof(*out));
+    if (!lb) return;
+    int row_h = (lb->lb_item_h > 0) ? lb->lb_item_h : 16;
+    int col_w = (lb->lb_col_w > 0) ? lb->lb_col_w : 120;
+    int is_multi = (lb->style & LBS_MULTICOLUMN) != 0;
+    int has_vsb = 0, has_hsb = 0;
+    int inner_w = lb->w - 2;
+    int inner_h = lb->h - 2;
+    int rows_per_col = 1, vis_cols = 1, total_cols = 1, max_top = 0, max_hpos = 0;
+
+    for (int pass = 0; pass < 2; ++pass) {
+        inner_w = lb->w - (has_vsb ? 17 : 2);
+        inner_h = lb->h - (has_hsb ? 17 : 2);
+        if (inner_w < 1) inner_w = 1;
+        if (inner_h < 1) inner_h = 1;
+        rows_per_col = (inner_h - 2) / row_h;
+        if (rows_per_col < 1) rows_per_col = 1;
+        if (is_multi) {
+            has_vsb = 0;
+            total_cols = (lb->lb_count + rows_per_col - 1) / rows_per_col;
+            if (total_cols < 1) total_cols = 1;
+            vis_cols = inner_w / col_w;
+            if (vis_cols < 1) vis_cols = 1;
+            has_hsb = ((lb->style & WS_HSCROLL) && total_cols > vis_cols && lb->w >= 34 && lb->h >= 20);
+            max_top = 0;
+            max_hpos = total_cols - vis_cols;
+            if (max_hpos < 0) max_hpos = 0;
+        } else {
+            has_vsb = ((lb->style & WS_VSCROLL) && lb->lb_count > rows_per_col && lb->h >= 34);
+            has_hsb = ((lb->style & WS_HSCROLL) && lb->lb_hext > inner_w && lb->w >= 34 && lb->h >= 20);
+            max_top = lb->lb_count - rows_per_col;
+            if (max_top < 0) max_top = 0;
+            max_hpos = lb->lb_hext - inner_w;
+            if (max_hpos < 0) max_hpos = 0;
+        }
     }
-    int travel = track_len - thumb_len;
-    int top = lb->lb_top;
-    if (top < 0) top = 0;
-    if (top > max_top) top = max_top;
-    int off = (travel > 0 && max_top > 0) ? (top * travel) / max_top : 0;
-    if (out_vis) *out_vis = vis;
-    if (out_track_len) *out_track_len = track_len;
-    if (out_thumb_len) *out_thumb_len = thumb_len;
-    if (out_thumb_y) *out_thumb_y = 1 + 16 + off;
-    if (out_travel) *out_travel = travel;
-    return 1;
+
+    inner_w = lb->w - (has_vsb ? 17 : 2);
+    inner_h = lb->h - (has_hsb ? 17 : 2);
+    if (inner_w < 1) inner_w = 1;
+    if (inner_h < 1) inner_h = 1;
+
+    out->is_multi = is_multi;
+    out->has_vsb = has_vsb;
+    out->has_hsb = has_hsb;
+    out->inner_w = inner_w;
+    out->inner_h = inner_h;
+    out->row_h = row_h;
+    out->col_w = col_w;
+    out->rows_per_col = rows_per_col;
+    out->vis_cols = vis_cols;
+    out->total_cols = total_cols;
+    out->max_top = max_top;
+    out->max_hpos = max_hpos;
+
+    if (has_vsb) {
+        int bar_h = has_hsb ? (lb->h - 17) : (lb->h - 2);
+        int track_len = bar_h - 32;
+        if (track_len < 0) track_len = 0;
+        int thumb_len = (track_len >= 14 && lb->lb_count > 0) ? (track_len * rows_per_col) / lb->lb_count : 0;
+        if (track_len >= 14) {
+            if (thumb_len < 14) thumb_len = 14;
+            if (thumb_len > track_len) thumb_len = track_len;
+        }
+        int travel = track_len - thumb_len;
+        int top = lb->lb_top;
+        if (top < 0) top = 0;
+        if (top > max_top) top = max_top;
+        int off = (travel > 0 && max_top > 0) ? (top * travel) / max_top : 0;
+        out->vsb_track_len = track_len;
+        out->vsb_thumb_len = thumb_len;
+        out->vsb_thumb_y = 1 + 16 + off;
+        out->vsb_travel = travel;
+    }
+
+    if (has_hsb) {
+        int bar_w = has_vsb ? (lb->w - 17) : (lb->w - 2);
+        int track_len = bar_w - 32;
+        if (track_len < 0) track_len = 0;
+        int denom = is_multi ? total_cols : lb->lb_hext;
+        int span = is_multi ? vis_cols : inner_w;
+        int thumb_len = (track_len >= 14 && denom > 0) ? (track_len * span) / denom : 0;
+        if (track_len >= 14) {
+            if (thumb_len < 14) thumb_len = 14;
+            if (thumb_len > track_len) thumb_len = track_len;
+        }
+        int travel = track_len - thumb_len;
+        int hp = lb->lb_hpos;
+        if (hp < 0) hp = 0;
+        if (hp > max_hpos) hp = max_hpos;
+        int off = (travel > 0 && max_hpos > 0) ? (hp * travel) / max_hpos : 0;
+        out->hsb_track_len = track_len;
+        out->hsb_thumb_len = thumb_len;
+        out->hsb_thumb_x = 1 + 16 + off;
+        out->hsb_travel = travel;
+    }
+}
+
+static int lb_hit_row(const WynWindow *lb, int tx, int ty) {
+    if (!lb || lb->lb_count <= 0) return -1;
+    WynLbLayout l;
+    lb_compute_layout(lb, &l);
+    if (tx < 1 || tx >= 1 + l.inner_w || ty < 1 || ty >= 1 + l.inner_h) return -1;
+    int row = (ty - 2) / l.row_h;
+    if (row < 0 || row >= l.rows_per_col) return -1;
+    int idx;
+    if (l.is_multi) {
+        int col = (tx - 1) / l.col_w + lb->lb_hpos;
+        idx = col * l.rows_per_col + row;
+    } else {
+        idx = lb->lb_top + row;
+    }
+    return (idx >= 0 && idx < lb->lb_count) ? idx : -1;
+}
+
+static void lb_ensure_visible(WynWindow *lb, int idx) {
+    if (!lb || idx < 0 || idx >= lb->lb_count) return;
+    WynLbLayout l;
+    lb_compute_layout(lb, &l);
+    if (l.is_multi) {
+        int col = idx / l.rows_per_col;
+        if (col < lb->lb_hpos) lb->lb_hpos = col;
+        else if (col >= lb->lb_hpos + l.vis_cols) lb->lb_hpos = col - l.vis_cols + 1;
+        if (lb->lb_hpos < 0) lb->lb_hpos = 0;
+        if (lb->lb_hpos > l.max_hpos) lb->lb_hpos = l.max_hpos;
+    } else {
+        if (idx < lb->lb_top) lb->lb_top = idx;
+        else if (idx >= lb->lb_top + l.rows_per_col) lb->lb_top = idx - l.rows_per_col + 1;
+        if (lb->lb_top < 0) lb->lb_top = 0;
+        if (lb->lb_top > l.max_top) lb->lb_top = l.max_top;
+    }
 }
 
 /* Interactive scrollbar thumb drag state (Win3.1 MDI child & listbox scrollbars). */
@@ -1761,61 +1887,121 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
         }
         cairo_restore(cr);
     } else if (strcasecmp(cls, "listbox") == 0) {
+        WynLbLayout l;
+        lb_compute_layout(win, &l);
+        if (win->lb_top < 0) win->lb_top = 0;
+        if (win->lb_top > l.max_top) win->lb_top = l.max_top;
+        if (win->lb_hpos < 0) win->lb_hpos = 0;
+        if (win->lb_hpos > l.max_hpos) win->lb_hpos = l.max_hpos;
+        int owner_draw = (win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) != 0;
+
         cairo_save(cr);
         cairo_set_source_rgb(cr, 1, 1, 1);
         cairo_rectangle(cr, x, y, w, h);
         cairo_fill(cr);
-        int row_h = (win->lb_item_h > 0) ? win->lb_item_h : 16;
-        int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
-        int has_vsb = lb_sb_geom(win, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav);
-        int inner_w = has_vsb ? (w - 17) : (w - 2);
-        if (inner_w < 1) inner_w = 1;
-        int owner_draw = (win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) != 0;
-        cairo_rectangle(cr, x + 1, y + 1, inner_w, h - 2);
+        cairo_rectangle(cr, x + 1, y + 1, l.inner_w, l.inner_h);
         cairo_clip(cr);
-        for (int i = win->lb_top; i < win->lb_count; ++i) {
-            int ry = y + 2 + (i - win->lb_top) * row_h;
-            if (ry >= y + h - 1) break;
-            int sel = (i == win->lb_sel);
-            if (owner_draw && win->parent) {
-                HDC hdc_lb = wyn_gdi_create_window_dc(win, 1);
-                if (hdc_lb) {
-                    DRAWITEMSTRUCT dis;
-                    memset(&dis, 0, sizeof(dis));
-                    dis.CtlType = 2; /* ODT_LISTBOX */
-                    dis.CtlID = (UINT)win->ctrl_id;
-                    dis.itemID = (UINT)i;
-                    dis.itemAction = ODA_DRAWENTIRE;
-                    dis.itemState = sel ? (ODS_SELECTED | (g_focus_hwnd == win->hwnd ? ODS_FOCUS : 0)) : 0;
-                    dis.hwndItem = win->hwnd;
-                    dis.hDC = hdc_lb;
-                    SetRect(&dis.rcItem, 0, (i - win->lb_top) * row_h, inner_w, (i - win->lb_top + 1) * row_h);
-                    dis.itemData = win->lb_items[i].data;
-                    SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
-                    DeleteDC(hdc_lb);
+
+        if (l.is_multi) {
+            int start_idx = win->lb_hpos * l.rows_per_col;
+            int end_col = win->lb_hpos + l.vis_cols + 1;
+            int end_idx = end_col * l.rows_per_col;
+            if (end_idx > win->lb_count) end_idx = win->lb_count;
+            for (int i = start_idx; i < end_idx; ++i) {
+                int col = i / l.rows_per_col - win->lb_hpos;
+                int row = i % l.rows_per_col;
+                int rx = x + 1 + col * l.col_w;
+                int ry = y + 2 + row * l.row_h;
+                int sel = (i == win->lb_sel);
+                if (owner_draw && win->parent) {
+                    HDC hdc_lb = wyn_gdi_create_window_dc(win, 1);
+                    if (hdc_lb) {
+                        WynDCObj *dco = wyn_handle_get(hdc_lb, WYN_OBJ_DC);
+                        if (dco && dco->cr) {
+                            cairo_rectangle(dco->cr, 0, 0, l.inner_w, l.inner_h);
+                            cairo_clip(dco->cr);
+                        }
+                        DRAWITEMSTRUCT dis;
+                        memset(&dis, 0, sizeof(dis));
+                        dis.CtlType = 2; /* ODT_LISTBOX */
+                        dis.CtlID = (UINT)win->ctrl_id;
+                        dis.itemID = (UINT)i;
+                        dis.itemAction = ODA_DRAWENTIRE;
+                        dis.itemState = sel ? (ODS_SELECTED | (g_focus_hwnd == win->hwnd ? ODS_FOCUS : 0)) : 0;
+                        dis.hwndItem = win->hwnd;
+                        dis.hDC = hdc_lb;
+                        SetRect(&dis.rcItem, col * l.col_w, row * l.row_h,
+                                (col + 1) * l.col_w, (row + 1) * l.row_h);
+                        dis.itemData = win->lb_items[i].data;
+                        SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
+                        DeleteDC(hdc_lb);
+                    }
+                    continue;
                 }
-                continue;
+                if (sel) {
+                    cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
+                    cairo_rectangle(cr, rx, ry, l.col_w, l.row_h);
+                    cairo_fill(cr);
+                }
+                wyn_draw_multiline_text(cr, win->lb_items[i].text, rx + 3, ry + 1,
+                                        l.col_w - 6, l.row_h,
+                                        sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
             }
-            if (sel) {
-                cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
-                cairo_rectangle(cr, x + 1, ry, inner_w, row_h);
-                cairo_fill(cr);
+        } else {
+            int full_w = (win->lb_hext > l.inner_w) ? win->lb_hext : l.inner_w;
+            for (int i = win->lb_top; i < win->lb_count; ++i) {
+                int ry = y + 2 + (i - win->lb_top) * l.row_h;
+                if (ry >= y + 1 + l.inner_h) break;
+                int sel = (i == win->lb_sel);
+                if (owner_draw && win->parent) {
+                    HDC hdc_lb = wyn_gdi_create_window_dc(win, 1);
+                    if (hdc_lb) {
+                        WynDCObj *dco = wyn_handle_get(hdc_lb, WYN_OBJ_DC);
+                        if (dco && dco->cr) {
+                            cairo_rectangle(dco->cr, 0, 0, l.inner_w, l.inner_h);
+                            cairo_clip(dco->cr);
+                        }
+                        DRAWITEMSTRUCT dis;
+                        memset(&dis, 0, sizeof(dis));
+                        dis.CtlType = 2; /* ODT_LISTBOX */
+                        dis.CtlID = (UINT)win->ctrl_id;
+                        dis.itemID = (UINT)i;
+                        dis.itemAction = ODA_DRAWENTIRE;
+                        dis.itemState = sel ? (ODS_SELECTED | (g_focus_hwnd == win->hwnd ? ODS_FOCUS : 0)) : 0;
+                        dis.hwndItem = win->hwnd;
+                        dis.hDC = hdc_lb;
+                        SetRect(&dis.rcItem, -win->lb_hpos, (i - win->lb_top) * l.row_h,
+                                full_w - win->lb_hpos, (i - win->lb_top + 1) * l.row_h);
+                        dis.itemData = win->lb_items[i].data;
+                        SendMessage(win->parent, WM_DRAWITEM, (WPARAM)win->ctrl_id, (LPARAM)&dis);
+                        DeleteDC(hdc_lb);
+                    }
+                    continue;
+                }
+                if (sel) {
+                    cairo_set_source_rgb(cr, 0.0, 0.0, 0.5);
+                    cairo_rectangle(cr, x + 1, ry, l.inner_w, l.row_h);
+                    cairo_fill(cr);
+                }
+                int lpad = (l.inner_w < 36) ? 1 : 4;
+                wyn_draw_multiline_text(cr, win->lb_items[i].text, x + lpad - win->lb_hpos, ry + 1,
+                                        full_w - 2 * lpad, l.row_h,
+                                        sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
             }
-            int lpad = (inner_w < 36) ? 1 : 4;
-            wyn_draw_multiline_text(cr, win->lb_items[i].text, x + lpad, ry + 1, inner_w - 2 * lpad, row_h,
-                                    sel ? RGB(255, 255, 255) : RGB(0, 0, 0), 11, 0, 0);
         }
         cairo_restore(cr);
+
         cairo_save(cr);
         cairo_set_source_rgb(cr, 0, 0, 0);
         cairo_set_line_width(cr, 1.0);
         cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
         cairo_stroke(cr);
         cairo_restore(cr);
-        if (has_vsb) {
+
+        if (l.has_vsb) {
             int sx = x + w - 16;
             int sy = y + 1;
-            int sh = h - 2;
+            int sh = l.has_hsb ? (h - 17) : (h - 2);
             cairo_save(cr);
             cairo_set_line_width(cr, 1.0);
             cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
@@ -1826,16 +2012,49 @@ static void draw_builtin_control(cairo_t *cr, WynWindow *win, int ox, int oy) {
             cairo_stroke(cr);
             mdi_draw_sb_arrow(cr, sx, sy, 0);
             mdi_draw_sb_arrow(cr, sx, sy + sh - 16, 1);
-            if (lb_thlen > 0) {
-                int ty = y + lb_thy;
+            if (l.vsb_thumb_len > 0) {
+                int ty = y + l.vsb_thumb_y;
                 cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
-                cairo_rectangle(cr, sx + 1, ty, 14, lb_thlen);
+                cairo_rectangle(cr, sx + 1, ty, 14, l.vsb_thumb_len);
                 cairo_fill(cr);
                 cairo_set_source_rgb(cr, 0, 0, 0);
-                cairo_rectangle(cr, sx + 0.5, ty + 0.5, 15, lb_thlen - 1);
+                cairo_rectangle(cr, sx + 0.5, ty + 0.5, 15, l.vsb_thumb_len - 1);
                 cairo_stroke(cr);
-                wyn_draw_bevel(cr, sx + 1, ty + 1, 14, lb_thlen - 2, 1, 1);
+                wyn_draw_bevel(cr, sx + 1, ty + 1, 14, l.vsb_thumb_len - 2, 1, 1);
             }
+            cairo_restore(cr);
+        }
+        if (l.has_hsb) {
+            int hx = x + 1;
+            int hy = y + h - 16;
+            int hw = l.has_vsb ? (w - 17) : (w - 2);
+            cairo_save(cr);
+            cairo_set_line_width(cr, 1.0);
+            cairo_set_source_rgb(cr, 0.878, 0.878, 0.878);
+            cairo_rectangle(cr, hx, hy, hw, 16);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+            cairo_rectangle(cr, hx + 0.5, hy + 0.5, hw - 1, 15);
+            cairo_stroke(cr);
+            mdi_draw_sb_arrow(cr, hx, hy, 2);
+            mdi_draw_sb_arrow(cr, hx + hw - 16, hy, 3);
+            if (l.hsb_thumb_len > 0) {
+                int tx = x + l.hsb_thumb_x;
+                cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+                cairo_rectangle(cr, tx, hy + 1, l.hsb_thumb_len, 14);
+                cairo_fill(cr);
+                cairo_set_source_rgb(cr, 0, 0, 0);
+                cairo_rectangle(cr, tx + 0.5, hy + 0.5, l.hsb_thumb_len - 1, 15);
+                cairo_stroke(cr);
+                wyn_draw_bevel(cr, tx + 1, hy + 1, l.hsb_thumb_len - 2, 14, 1, 1);
+            }
+            cairo_restore(cr);
+        }
+        if (l.has_vsb && l.has_hsb) {
+            cairo_save(cr);
+            cairo_set_source_rgb(cr, 0.753, 0.753, 0.753);
+            cairo_rectangle(cr, x + w - 16, y + h - 16, 15, 15);
+            cairo_fill(cr);
             cairo_restore(cr);
         }
     } else if (strcasecmp(cls, "mdiclient") == 0) {
@@ -2809,6 +3028,7 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             win->lb_count = 0;
             win->lb_sel = -1;
             win->lb_top = 0;
+            win->lb_hpos = 0;
             return 0;
         }
         if (msg == LB_GETCOUNT) return win->lb_count;
@@ -2873,12 +3093,23 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg == LB_GETITEMRECT) {
             int idx = (int)wp;
             LPRECT prc = (LPRECT)(uintptr_t)lp;
-            int row_h = (win->lb_item_h > 0) ? win->lb_item_h : 16;
             if (idx < 0 || idx >= win->lb_count || !prc) return LB_ERR;
-            prc->left = 0;
-            prc->top = (idx - win->lb_top) * row_h;
-            prc->right = win->w;
-            prc->bottom = prc->top + row_h;
+            WynLbLayout l;
+            lb_compute_layout(win, &l);
+            if (l.is_multi) {
+                int col = idx / l.rows_per_col - win->lb_hpos;
+                int row = idx % l.rows_per_col;
+                prc->left = col * l.col_w;
+                prc->top = row * l.row_h;
+                prc->right = prc->left + l.col_w;
+                prc->bottom = prc->top + l.row_h;
+            } else {
+                int full_w = (win->lb_hext > l.inner_w) ? win->lb_hext : l.inner_w;
+                prc->left = -win->lb_hpos;
+                prc->top = (idx - win->lb_top) * l.row_h;
+                prc->right = full_w - win->lb_hpos;
+                prc->bottom = prc->top + l.row_h;
+            }
             return 1;
         }
         if (msg == LB_GETSELCOUNT) return (win->lb_sel >= 0) ? 1 : 0;
@@ -2953,7 +3184,116 @@ static LRESULT std_control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (msg == LB_GETTOPINDEX) return win->lb_top;
         if (msg == LB_SETTOPINDEX) { win->lb_top = (int)wp; return 0; }
-        if (msg == LB_SETITEMHEIGHT || msg == LB_SETHORIZONTALEXTENT || msg == LB_SETTABSTOPS) return 0;
+        if (msg == LB_SETITEMHEIGHT) {
+            if ((int)lp > 0) win->lb_item_h = (int)lp;
+            return 0;
+        }
+        if (msg == LB_SETHORIZONTALEXTENT) {
+            win->lb_hext = ((int)wp > 0) ? (int)wp : 0;
+            WynLbLayout l;
+            lb_compute_layout(win, &l);
+            if (win->lb_hpos > l.max_hpos) win->lb_hpos = l.max_hpos;
+            return 0;
+        }
+        if (msg == LB_GETHORIZONTALEXTENT) return win->lb_hext;
+        if (msg == LB_SETCOLUMNWIDTH) {
+            if ((int)wp > 0) win->lb_col_w = (int)wp;
+            return 0;
+        }
+        if (msg == LB_SETTABSTOPS) return TRUE;
+        if (msg == WM_KEYDOWN) {
+            if ((win->style & LBS_WANTKEYBOARDINPUT) && win->parent) {
+                LRESULT vr = SendMessage(win->parent, WM_VKEYTOITEM, wp,
+                                         MAKELONG(hwnd, (WORD)(win->lb_sel >= 0 ? win->lb_sel : 0)));
+                if (vr == -2) return 0;
+                if (vr >= 0 && vr < win->lb_count) {
+                    win->lb_sel = (int)vr;
+                    lb_ensure_visible(win, win->lb_sel);
+                    SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, LBN_SELCHANGE));
+                    if (g_top_window) wyn_present_top_window(g_top_window);
+                    return 0;
+                }
+            }
+            if (win->lb_count <= 0) return 0;
+            WynLbLayout l;
+            lb_compute_layout(win, &l);
+            int cur = win->lb_sel >= 0 ? win->lb_sel : 0;
+            int next = cur;
+            int vk = (int)wp;
+            if (vk == VK_UP) next = cur - 1;
+            else if (vk == VK_DOWN) next = cur + 1;
+            else if (vk == VK_LEFT) {
+                if (l.is_multi) next = cur - l.rows_per_col;
+                else {
+                    win->lb_hpos -= 16;
+                    if (win->lb_hpos < 0) win->lb_hpos = 0;
+                    if (g_top_window) wyn_present_top_window(g_top_window);
+                    return 0;
+                }
+            } else if (vk == VK_RIGHT) {
+                if (l.is_multi) next = cur + l.rows_per_col;
+                else {
+                    win->lb_hpos += 16;
+                    if (win->lb_hpos > l.max_hpos) win->lb_hpos = l.max_hpos;
+                    if (g_top_window) wyn_present_top_window(g_top_window);
+                    return 0;
+                }
+            } else if (vk == VK_PRIOR) next = cur - (l.is_multi ? l.rows_per_col * l.vis_cols : l.rows_per_col);
+            else if (vk == VK_NEXT) next = cur + (l.is_multi ? l.rows_per_col * l.vis_cols : l.rows_per_col);
+            else if (vk == VK_HOME) next = 0;
+            else if (vk == VK_END) next = win->lb_count - 1;
+            else if (vk == VK_RETURN && win->parent) {
+                SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, LBN_DBLCLK));
+                return 0;
+            } else {
+                return 0;
+            }
+            if (next < 0) next = 0;
+            if (next >= win->lb_count) next = win->lb_count - 1;
+            if (next != win->lb_sel) {
+                win->lb_sel = next;
+                lb_ensure_visible(win, next);
+                if (win->parent) {
+                    SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, LBN_SELCHANGE));
+                }
+                if (g_top_window) wyn_present_top_window(g_top_window);
+            }
+            return 0;
+        }
+        if (msg == WM_CHAR) {
+            if ((win->style & LBS_WANTKEYBOARDINPUT) && win->parent) {
+                LRESULT cr = SendMessage(win->parent, WM_CHARTOITEM, wp,
+                                         MAKELONG(hwnd, (WORD)(win->lb_sel >= 0 ? win->lb_sel : 0)));
+                if (cr == -2) return 0;
+                if (cr >= 0 && cr < win->lb_count) {
+                    win->lb_sel = (int)cr;
+                    lb_ensure_visible(win, win->lb_sel);
+                    SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, LBN_SELCHANGE));
+                    if (g_top_window) wyn_present_top_window(g_top_window);
+                    return 0;
+                }
+            }
+            int owner_raw = ((win->style & (LBS_OWNERDRAWFIXED | LBS_OWNERDRAWVARIABLE)) &&
+                             !(win->style & LBS_HASSTRINGS));
+            if (!owner_raw && win->lb_count > 0 && isprint((int)(unsigned char)wp)) {
+                char target_ch = (char)tolower((int)(unsigned char)wp);
+                int start = (win->lb_sel >= 0) ? (win->lb_sel + 1) : 0;
+                for (int off = 0; off < win->lb_count; ++off) {
+                    int idx = (start + off) % win->lb_count;
+                    if (win->lb_items[idx].text &&
+                        tolower((unsigned char)win->lb_items[idx].text[0]) == target_ch) {
+                        win->lb_sel = idx;
+                        lb_ensure_visible(win, idx);
+                        if (win->parent) {
+                            SendMessage(win->parent, WM_COMMAND, (WPARAM)win->ctrl_id, MAKELONG(hwnd, LBN_SELCHANGE));
+                        }
+                        if (g_top_window) wyn_present_top_window(g_top_window);
+                        break;
+                    }
+                }
+            }
+            return 0;
+        }
         if (msg == LB_SETITEMDATA) {
             int idx = (int)wp;
             if (idx < 0 || idx >= win->lb_count) return LB_ERR;
@@ -3537,34 +3877,65 @@ HWND wyn_get_active_window(void) {
     if (g_modal_dialog && g_modal_dialog->visible) return g_modal_dialog->hwnd;
     return g_top_window ? g_top_window->hwnd : 0;
 }
-static int handle_listbox_sb_hit(WynWindow *lb, int tx, int ty, int drag_sy, int is_dblclk) {
-    int lb_vis = 0, lb_tlen = 0, lb_thlen = 0, lb_thy = 0, lb_trav = 0;
-    if (!lb_sb_geom(lb, &lb_vis, &lb_tlen, &lb_thlen, &lb_thy, &lb_trav) ||
-        tx < lb->w - 16) {
-        return 0;
+static int handle_listbox_sb_hit(WynWindow *lb, int tx, int ty, int drag_sx, int drag_sy, int is_dblclk) {
+    WynLbLayout l;
+    lb_compute_layout(lb, &l);
+    if (l.has_vsb && tx >= lb->w - 16 && (!l.has_hsb || ty < lb->h - 16)) {
+        int bar_h = l.has_hsb ? (lb->h - 17) : (lb->h - 2);
+        if (ty < 17) {
+            if (lb->lb_top > 0) lb->lb_top--;
+        } else if (ty >= 1 + bar_h - 16) {
+            if (lb->lb_top < l.max_top) lb->lb_top++;
+        } else if (!is_dblclk && drag_sy >= 0 && l.vsb_thumb_len > 0 &&
+                   ty >= l.vsb_thumb_y && ty < l.vsb_thumb_y + l.vsb_thumb_len) {
+            g_sb_drag_hwnd = lb->hwnd;
+            g_sb_drag_bar = SB_VERT;
+            g_sb_drag_start_px = drag_sy;
+            g_sb_drag_start_pos = lb->lb_top;
+            g_sb_drag_travel = l.vsb_travel;
+            g_sb_drag_min = 0;
+            g_sb_drag_max = l.max_top;
+        } else if (ty < l.vsb_thumb_y) {
+            lb->lb_top -= l.rows_per_col;
+            if (lb->lb_top < 0) lb->lb_top = 0;
+        } else if (ty >= l.vsb_thumb_y + l.vsb_thumb_len) {
+            lb->lb_top += l.rows_per_col;
+            if (lb->lb_top > l.max_top) lb->lb_top = l.max_top;
+        }
+        return 1;
     }
-    int max_top = lb->lb_count - lb_vis;
-    if (max_top < 0) max_top = 0;
-    if (ty < 17) {
-        if (lb->lb_top > 0) lb->lb_top--;
-    } else if (ty >= lb->h - 17) {
-        if (lb->lb_top < max_top) lb->lb_top++;
-    } else if (!is_dblclk && drag_sy >= 0 && lb_thlen > 0 && ty >= lb_thy && ty < lb_thy + lb_thlen) {
-        g_sb_drag_hwnd = lb->hwnd;
-        g_sb_drag_bar = SB_VERT;
-        g_sb_drag_start_px = drag_sy;
-        g_sb_drag_start_pos = lb->lb_top;
-        g_sb_drag_travel = lb_trav;
-        g_sb_drag_min = 0;
-        g_sb_drag_max = max_top;
-    } else if (ty < lb_thy) {
-        lb->lb_top -= lb_vis;
-        if (lb->lb_top < 0) lb->lb_top = 0;
-    } else if (ty >= lb_thy + lb_thlen) {
-        lb->lb_top += lb_vis;
-        if (lb->lb_top > max_top) lb->lb_top = max_top;
+    if (l.has_hsb && ty >= lb->h - 16 && (!l.has_vsb || tx < lb->w - 16)) {
+        int bar_w = l.has_vsb ? (lb->w - 17) : (lb->w - 2);
+        int step = l.is_multi ? 1 : 24;
+        int page = l.is_multi ? l.vis_cols : (l.inner_w > 32 ? l.inner_w - 24 : 32);
+        if (tx < 17) {
+            lb->lb_hpos -= step;
+            if (lb->lb_hpos < 0) lb->lb_hpos = 0;
+        } else if (tx >= 1 + bar_w - 16) {
+            lb->lb_hpos += step;
+            if (lb->lb_hpos > l.max_hpos) lb->lb_hpos = l.max_hpos;
+        } else if (!is_dblclk && drag_sx >= 0 && l.hsb_thumb_len > 0 &&
+                   tx >= l.hsb_thumb_x && tx < l.hsb_thumb_x + l.hsb_thumb_len) {
+            g_sb_drag_hwnd = lb->hwnd;
+            g_sb_drag_bar = SB_HORZ;
+            g_sb_drag_start_px = drag_sx;
+            g_sb_drag_start_pos = lb->lb_hpos;
+            g_sb_drag_travel = l.hsb_travel;
+            g_sb_drag_min = 0;
+            g_sb_drag_max = l.max_hpos;
+        } else if (tx < l.hsb_thumb_x) {
+            lb->lb_hpos -= page;
+            if (lb->lb_hpos < 0) lb->lb_hpos = 0;
+        } else if (tx >= l.hsb_thumb_x + l.hsb_thumb_len) {
+            lb->lb_hpos += page;
+            if (lb->lb_hpos > l.max_hpos) lb->lb_hpos = l.max_hpos;
+        }
+        return 1;
     }
-    return 1;
+    if (l.has_vsb && l.has_hsb && tx >= lb->w - 16 && ty >= lb->h - 16) {
+        return 1;
+    }
+    return 0;
 }
 
 HWND SetFocus(HWND hWnd) {
@@ -3976,7 +4347,12 @@ static void translate_backend_event(const WynBackendEvent *ev) {
         if (new_pos < g_sb_drag_min) new_pos = g_sb_drag_min;
         if (new_pos > g_sb_drag_max) new_pos = g_sb_drag_max;
         if (is_lb) {
-            if (new_pos != mc->lb_top) {
+            if (g_sb_drag_bar == SB_HORZ) {
+                if (new_pos != mc->lb_hpos) {
+                    mc->lb_hpos = new_pos;
+                    wyn_present_top_window(top);
+                }
+            } else if (new_pos != mc->lb_top) {
                 mc->lb_top = new_pos;
                 wyn_present_top_window(top);
             }
@@ -4242,13 +4618,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                         }
                         const char *tcls = target->wndclass ? target->wndclass->name : "";
                         if (strcasecmp(tcls, "listbox") == 0) {
-                            if (handle_listbox_sb_hit(target, tx, ty, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
+                            if (handle_listbox_sb_hit(target, tx, ty, cx, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
                                 wyn_present_top_window(top);
                                 return;
                             }
                             SetFocus(target->hwnd);
-                            int row = (ty - 2) / 16 + target->lb_top;
-                            if (row >= 0 && row < target->lb_count) {
+                            int row = lb_hit_row(target, tx, ty);
+                            if (row >= 0) {
                                 target->lb_sel = row;
                                 UINT notif = (ev->type == WYN_BE_MOUSE_DBLCLK) ? LBN_DBLCLK : LBN_SELCHANGE;
                                 if (target->parent) {
@@ -4324,13 +4700,13 @@ static void translate_backend_event(const WynBackendEvent *ev) {
                     return;
                 }
                 if (strcasecmp(cname, "listbox") == 0) {
-                    if (handle_listbox_sb_hit(c, cx - c->x, cy - c->y, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
+                    if (handle_listbox_sb_hit(c, cx - c->x, cy - c->y, cx, cy, ev->type == WYN_BE_MOUSE_DBLCLK)) {
                         wyn_present_top_window(top);
                         return;
                     }
                     SetFocus(c->hwnd);
-                    int row = (cy - c->y - 2) / 16 + c->lb_top;
-                    if (row >= 0 && row < c->lb_count) {
+                    int row = lb_hit_row(c, cx - c->x, cy - c->y);
+                    if (row >= 0) {
                         c->lb_sel = row;
                         UINT notif = (ev->type == WYN_BE_MOUSE_DBLCLK) ? LBN_DBLCLK : LBN_SELCHANGE;
                         SendMessage(top->hwnd, WM_COMMAND, (WPARAM)c->ctrl_id, MAKELONG(c->hwnd, notif));
@@ -5161,10 +5537,9 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
                         }
                     }
                 } else if (strcasecmp(cname, "listbox") == 0) {
-                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 0)) {
-                        int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
-                        int row = (ev->y - cy - 2) / row_h + c->lb_top;
-                        if (row >= 0 && row < c->lb_count) {
+                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, -1, 0)) {
+                        int row = lb_hit_row(c, ev->x - cx, ev->y - cy);
+                        if (row >= 0) {
                             *focus_slot = c->hwnd;
                             g_focus_hwnd = c->hwnd;
                             c->lb_sel = row;
@@ -5228,10 +5603,9 @@ static void dispatch_dialog_event(WynWindow *dlg, const WynBackendEvent *ev) {
             int cy = coy + c->y;
             if (ev->x >= cx && ev->x < cx + c->w && ev->y >= cy && ev->y < cy + c->h) {
                 if (strcasecmp(cname, "listbox") == 0) {
-                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, 1)) {
-                        int row_h = (c->lb_item_h > 0) ? c->lb_item_h : 16;
-                        int row = (ev->y - cy - 2) / row_h + c->lb_top;
-                        if (row >= 0 && row < c->lb_count) {
+                    if (!handle_listbox_sb_hit(c, ev->x - cx, ev->y - cy, -1, -1, 1)) {
+                        int row = lb_hit_row(c, ev->x - cx, ev->y - cy);
+                        if (row >= 0) {
                             *focus_slot = c->hwnd;
                             g_focus_hwnd = c->hwnd;
                             c->lb_sel = row;
