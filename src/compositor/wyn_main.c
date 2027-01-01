@@ -356,6 +356,17 @@ static WynView *view_at(WynServer *server, double lx, double ly,
     WynView *v;
     wl_list_for_each(v, &server->views, link) {
         if (!v->mapped || v->minimized) continue;
+        if (!v->decorated) {
+            if (!v->content_tree) continue;
+            struct wlr_scene_node *node = wlr_scene_node_at(&v->content_tree->node, lx, ly, sx, sy);
+            if (!node || node->type != WLR_SCENE_NODE_BUFFER) continue;
+            struct wlr_scene_buffer *sb = wlr_scene_buffer_from_node(node);
+            struct wlr_scene_surface *ss = wlr_scene_surface_try_from_buffer(sb);
+            if (!ss) continue;
+            *surface = ss->surface;
+            *out_hit = WYN_HIT_CLIENT;
+            return v;
+        }
         WynDecoHit hit = wyn_deco_hit_test(v, lx, ly);
         if (hit == WYN_HIT_NONE) continue;
         *out_hit = hit;

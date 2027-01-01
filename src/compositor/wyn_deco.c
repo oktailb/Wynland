@@ -864,7 +864,14 @@ static cairo_surface_t *load_bmp_surface(const char *path, int *out_w, int *out_
 }
 
 WynDecoHit wyn_deco_hit_test(const WynView *view, double lx, double ly) {
-    if (!view->decorated) return WYN_HIT_CLIENT;
+    if (!view->decorated) {
+        int cw = view->content_w > 0 ? view->content_w : 0;
+        int ch = view->content_h > 0 ? view->content_h : 0;
+        if (lx >= view->x && ly >= view->y && lx < view->x + cw && ly < view->y + ch) {
+            return WYN_HIT_CLIENT;
+        }
+        return WYN_HIT_NONE;
+    }
     int rx = (int)(lx - view->x);
     int ry = (int)(ly - view->y);
     int cw = view->content_w > 0 ? view->content_w : 100;
